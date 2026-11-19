@@ -343,6 +343,29 @@ Following `docs/design-research/`, the UI combines the strengths of Peterson Aca
   - Student application dynamically serves `/terms`, `/privacy`, `/refund-policy`, and `/support` using live data fetched via `get_public_site_settings()`, falling back to compliant static legal text if the database is unpopulated.
   - Platform Maintenance Mode toggle gracefully halts student application access with a calm branded notice while preserving uninterrupted administrative control room access.
 
+---
+
+## Step 10 Architecture Amendment: Course-Level Imagery & Lesson Thumbnail Removal (2026-11-19)
+
+- **DECISION: Removal of Lesson-Level Thumbnails & Auto-Extracted Candidate Frames:**
+  - Individual lessons do **not** have thumbnails. Only the course itself possesses visual assets.
+  - **Rationale**: Individual lesson thumbnails created redundant visual clutter, complicated lesson authoring, and added unnecessary transcode latency due to extracting and encoding multiple candidate frames at various timestamps via FFmpeg.
+  - **Transcode Worker Optimization**: Removed candidate thumbnail extraction from `services/video` (`transcoder.ts`, `worker.ts`, `ops.ts`, `server.ts`). Transcode jobs now focus purely on multi-bitrate HLS encoding with AES-128 encryption, running faster and with fewer failure modes.
+  - **Database Forward Migration (`20261119000001_remove_lesson_thumbnails.sql`)**: Safely drops `lessons.thumbnail_url`, `lessons.thumbnail_srcset`, `videos.thumbnail_candidates`, and `videos.thumbnail_path`. Rewrote `admin_get_course_content` and `admin_save_lesson` RPCs without lesson thumbnail parameters. Section and bundle thumbnails remain untouched per specifications.
+  - **Player Poster Fallback**: When video players render in admin preview or the student app, the video player poster automatically falls back to the course thumbnail (`programs.thumbnail_url`).
+  - **Clean Student UI**: Lessons in the student curriculum are presented with a clean video icon, lesson title, formatted duration, and free preview badge without distracting placeholder images.
+
+- **Course Visuals in Course Builder & Creator Flow:**
+  - Added "Course Images" button and header preview chips (16:9 Thumbnail, 2:3 Streaming Poster, "Needs Visuals" indicator) directly in the Course Builder header alongside the Publish Checklist.
+  - Modal (`AdminCourseImagesModal.tsx`) provides upload and management for:
+    1. **Catalog Thumbnail (16:9, required to publish)**: Library cards, player poster fallback, search results.
+    2. **Streaming Poster (2:3, required to publish)**: Vertical poster for browse carousels and trending shelves.
+    3. **Hero Banner (wide, optional)**: Atmospheric page header.
+  - Incorporates the Step 4 safe image pipeline: magic bytes verification, client-side canvas re-encoding (EXIF stripped), multi-resolution WebP generation, storage in `program-images` bucket, and live multi-surface preview switcher (*Catalog Card*, *Trending Poster*, *Course Hero*).
+  - Also embedded thumbnail and poster uploads in the "Create Video Course" dialog (`AdminCoursesPage.tsx`) using a scrolling modal body layout and sticky footer.
+  - Publish checklist strictly enforces presence of both Course Thumbnail (16:9) and Streaming Poster (2:3), blocking publication with explicit guidance if either is missing.
+
+
 
 
 

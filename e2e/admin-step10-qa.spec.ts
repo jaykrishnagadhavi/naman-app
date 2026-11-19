@@ -114,11 +114,21 @@ test.describe('Step 10 QA Verification: Video Courses, Curriculum Builder, HLS D
     await page.screenshot({ path: path.join(QA_DIR, '02-bulk-upload-modal-desktop.png') });
     await page.locator('button:has-text("Cancel"), button:has-text("Close")').first().click();
 
+    // Verify and Open Course Images Modal
+    const courseImagesBtn = page.locator('button:has-text("Course Images")');
+    await expect(courseImagesBtn).toBeVisible();
+    await courseImagesBtn.click();
+    await expect(page.locator('h2:has-text("Course Images & Artwork")')).toBeVisible();
+    await expect(page.locator('text=Catalog Thumbnail (16:9)')).toBeVisible();
+    await expect(page.locator('text=Streaming App Poster (2:3)')).toBeVisible();
+    await page.locator('button:has-text("Close")').first().click();
+
     // Verify and Open Publish Checklist Modal
     const checklistBtn = page.locator('button:has-text("Publish Checklist")');
     await expect(checklistBtn).toBeVisible();
     await checklistBtn.click();
     await expect(page.locator('h2:has-text("Course Launch & Publish Checklist")')).toBeVisible();
+    await expect(page.locator('text=Course Thumbnail & Poster Images')).toBeVisible();
 
     // Screenshot Checklist Modal
     await page.screenshot({ path: path.join(QA_DIR, '02-publish-checklist-modal-desktop.png') });

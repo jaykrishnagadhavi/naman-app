@@ -4,6 +4,8 @@ import {
   convertSrtToVtt,
   evaluateLessonDripAccess,
   validateAttachmentFile,
+  LessonFormSchema,
+  validateCoursePublishChecklist,
 } from '../course-builder';
 
 describe('Shared: cleanFilenameToTitle', () => {
@@ -171,6 +173,92 @@ describe('Shared: validateAttachmentFile', () => {
     const res = validateAttachmentFile({ name: 'huge_book.pdf', size: 60 * 1024 * 1024 });
     expect(res.valid).toBe(false);
     expect(res.error).toContain('50 MB limit');
+  });
+});
+
+describe('Shared: LessonFormSchema without lesson thumbnails', () => {
+  it('successfully parses a lesson without thumbnail fields', () => {
+    const result = LessonFormSchema.safeParse({
+      section_id: '11111111-1111-1111-1111-111111111111',
+      program_id: '22222222-2222-2222-2222-222222222222',
+      title: 'Introduction to Somatic Grounding',
+      type: 'video',
+      duration_seconds: 420,
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect((result.data as any).thumbnail_url).toBeUndefined();
+      expect((result.data as any).thumbnail_srcset).toBeUndefined();
+    }
+  });
+
+  it('strips or ignores legacy thumbnail fields when provided', () => {
+    const result = LessonFormSchema.safeParse({
+      section_id: '11111111-1111-1111-1111-111111111111',
+      program_id: '22222222-2222-2222-2222-222222222222',
+      title: 'Breathwork Cadence',
+      type: 'video',
+      thumbnail_url: 'https://example.com/legacy-thumb.webp',
+      thumbnail_candidates: ['https://example.com/frame1.webp'],
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect((result.data as any).thumbnail_url).toBeUndefined();
+      expect((result.data as any).thumbnail_candidates).toBeUndefined();
+    }
+  });
+});
+
+describe('Shared: validateCoursePublishChecklist', () => {
+  const baseValid = {
+    thumbnailUrl: 'https://example.com/thumb-16x9.webp',
+    posterImageUrl: 'https://example.com/poster-2x3.webp',
+    sectionsCount: 1,
+    publishedLessonsCount: 3,
+    unreadyVideosCount: 0,
+    pricePaise: 499900,
+    pastDripDatesCount: 0,
+  };
+
+  it('permits publishing when both course thumbnail and poster are present', () => {
+    const check = validateCoursePublishChecklist(baseValid);
+    expect(check.canPublish).toBe(true);
+    expect(check.missingRequirements).toHaveLength(0);
+  });
+
+  it('blocks publishing when 16:9 thumbnail is missing', () => {
+    const check = validateCoursePublishChecklist({
+      ...baseValid,
+      thumbnailUrl: null,
+    });
+    expect(check.canPublish).toBe(false);
+    expect(check.missingRequirements).toContain('Missing course thumbnail (16:9)');
+  });
+
+  it('blocks publishing when 2:3 poster is missing', () => {
+    const check = validateCoursePublishChecklist({
+      ...baseValid,
+      posterImageUrl: '   ',
+    });
+    expect(check.canPublish).toBe(false);
+    expect(check.missingRequirements).toContain('Missing streaming poster (2:3)');
+  });
+
+  it('blocks publishing when both thumbnail and poster are missing', () => {
+    const check = validateCoursePublishChecklist({
+      ...baseValid,
+      thumbnailUrl: undefined,
+      posterImageUrl: null,
+    });
+    expect(check.canPublish).toBe(false);
+    expect(check.missingRequirements).toContain('Missing course thumbnail (16:9)');
+    expect(check.missingRequirements).toContain('Missing streaming poster (2:3)');
+  });
+
+  it('does NOT check or require lesson-level thumbnails', () => {
+    // Passes without any lesson thumbnail parameters
+    const check = validateCoursePublishChecklist(baseValid);
+    expect(check.canPublish).toBe(true);
   });
 });
 

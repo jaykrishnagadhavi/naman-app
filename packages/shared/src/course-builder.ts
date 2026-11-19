@@ -168,6 +168,40 @@ export function convertSrtToVtt(srtText: string): string {
 export const ALLOWED_ATTACHMENT_EXTENSIONS = ['.pdf', '.docx', '.doc', '.zip'];
 export const MAX_ATTACHMENT_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
 
+export interface CoursePublishChecklistParams {
+  thumbnailUrl?: string | null;
+  posterImageUrl?: string | null;
+  sectionsCount: number;
+  publishedLessonsCount: number;
+  unreadyVideosCount: number;
+  pricePaise?: number | null;
+  pastDripDatesCount: number;
+}
+
+/**
+ * Validates course publishing readiness:
+ * Requires course thumbnail (16:9) and streaming poster (2:3).
+ * Note: Individual lessons do NOT have thumbnails.
+ */
+export function validateCoursePublishChecklist(params: CoursePublishChecklistParams): {
+  canPublish: boolean;
+  missingRequirements: string[];
+} {
+  const missing: string[] = [];
+  if (params.sectionsCount === 0) missing.push('At least one section is required');
+  if (params.publishedLessonsCount === 0) missing.push('At least one published lesson is required');
+  if (params.unreadyVideosCount > 0) missing.push('All attached videos must be processed and ready');
+  if (!params.thumbnailUrl?.trim()) missing.push('Missing course thumbnail (16:9)');
+  if (!params.posterImageUrl?.trim()) missing.push('Missing streaming poster (2:3)');
+  if (typeof params.pricePaise !== 'number' || params.pricePaise < 0) missing.push('Valid price is required');
+  if (params.pastDripDatesCount > 0) missing.push('Fixed release dates in the past are not allowed');
+
+  return {
+    canPublish: missing.length === 0,
+    missingRequirements: missing,
+  };
+}
+
 export function validateAttachmentFile(file: { name: string; size: number; type?: string }): {
   valid: boolean;
   error?: string;
@@ -215,8 +249,6 @@ export const LessonFormSchema = z.object({
   type: z.enum(['video', 'text', 'pdf', 'link']).default('video'),
   sort_order: z.number().int().default(0),
   duration_seconds: z.number().int().min(0).default(0),
-  thumbnail_url: z.string().nullable().optional(),
-  thumbnail_srcset: z.any().nullable().optional(),
   is_free_preview: z.boolean().default(false),
   is_published: z.boolean().default(true),
   release_mode: z.enum(['immediate', 'fixed_date', 'days_after_enrolment']).default('immediate'),

@@ -65,8 +65,10 @@ export const AdminCoursePublishChecklistModal: React.FC<AdminCoursePublishCheckl
   );
   const allVideosReady = pendingOrFailedVideos.length === 0;
 
-  // Check 4: Thumbnail or cover image set
-  const hasMedia = Boolean(program.thumbnail_url || program.cover_image_url || program.poster_image_url);
+  // Check 4: Course Thumbnail (16:9) and Streaming Poster (2:3) are required to publish
+  const hasThumbnail = Boolean(program.thumbnail_url?.trim());
+  const hasPoster = Boolean(program.poster_image_url?.trim());
+  const hasRequiredMedia = hasThumbnail && hasPoster;
 
   // Check 5: Price is configured
   const hasValidPrice = typeof program.price_paise === 'number' && program.price_paise >= 0;
@@ -87,7 +89,7 @@ export const AdminCoursePublishChecklistModal: React.FC<AdminCoursePublishCheckl
     hasSections &&
     hasPublishedLessons &&
     allVideosReady &&
-    hasMedia &&
+    hasRequiredMedia &&
     hasValidPrice &&
     allDripDatesValid;
 
@@ -173,19 +175,23 @@ export const AdminCoursePublishChecklistModal: React.FC<AdminCoursePublishCheckl
               </div>
             </div>
 
-            {/* Condition 4 */}
+            {/* Condition 4: Required Course Imagery */}
             <div className="flex items-start gap-3 rounded-xl border border-[#1A373E] bg-[#040C0E] p-3 text-xs">
-              {hasMedia ? (
+              {hasRequiredMedia ? (
                 <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
               ) : (
-                <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
+                <XCircle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
               )}
               <div className="flex-1">
-                <span className="font-semibold text-white">Card & Cover Imagery</span>
+                <span className="font-semibold text-white">Course Thumbnail & Poster Images</span>
                 <p className="text-[11px] text-[#8D9FA4]">
-                  {hasMedia
-                    ? 'Thumbnail / cover image is configured.'
-                    : 'Missing thumbnail or cover poster image (recommended before publishing).'}
+                  {hasRequiredMedia
+                    ? 'Both 16:9 Catalog Thumbnail and 2:3 Streaming Poster are configured.'
+                    : !hasThumbnail && !hasPoster
+                    ? 'Missing both Course Thumbnail (16:9) and Streaming Poster (2:3). Both are required to publish.'
+                    : !hasThumbnail
+                    ? 'Missing Course Thumbnail (16:9). Required to publish.'
+                    : 'Missing Streaming Poster (2:3). Required to publish.'}
                 </p>
               </div>
             </div>

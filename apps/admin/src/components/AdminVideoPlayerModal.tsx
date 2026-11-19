@@ -17,6 +17,7 @@ import { AlertTriangle, Loader2, Play, RefreshCw, ShieldCheck } from 'lucide-rea
 interface AdminVideoPlayerModalProps {
   videoId: string | null;
   videoTitle?: string;
+  posterUrl?: string;
   isOpen: boolean;
   onClose: () => void;
 }
@@ -24,6 +25,7 @@ interface AdminVideoPlayerModalProps {
 export const AdminVideoPlayerModal: React.FC<AdminVideoPlayerModalProps> = ({
   videoId,
   videoTitle = 'Video Preview',
+  posterUrl,
   isOpen,
   onClose,
 }) => {
@@ -243,6 +245,7 @@ export const AdminVideoPlayerModal: React.FC<AdminVideoPlayerModalProps> = ({
             ref={videoRef}
             controls
             playsInline
+            poster={posterUrl}
             className="w-full h-full object-contain"
           />
         </DialogBody>

@@ -5,6 +5,7 @@ import { Helmet } from 'react-helmet-async';
 import {
   useAuth,
   Button,
+  Badge,
   FaqAccordion,
   CreatorCard,
   ErrorDetailsAlert,
@@ -749,6 +750,70 @@ export const ProgramPage: React.FC = () => {
                       <div className="pt-2 text-xs text-amber-400 flex items-center gap-1.5 border-t border-[#1A373E]/60">
                         <FileText className="h-3.5 w-3.5" />
                         <span>Daily Action: {sess.task_title}</span>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Video Course Curriculum Preview (Modules & Lessons) */}
+          {program.type === 'course' && program.modules && program.modules.length > 0 && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <h2 className="font-serif text-xl font-bold text-white">
+                  Course Curriculum ({program.modules.reduce((acc, m) => acc + (m.lessons?.length || 0), 0)} Lessons)
+                </h2>
+                <span className="text-xs text-[#8D9FA4]">{program.modules.length} Modules</span>
+              </div>
+
+              <div className="space-y-3">
+                {program.modules.map((mod, modIdx) => (
+                  <div
+                    key={mod.id}
+                    className="rounded-xl border border-[#1A373E] bg-[#081619] p-4 space-y-3 hover:border-[#2A5762] transition-colors"
+                  >
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-mono font-bold text-amber-400">
+                        MODULE {modIdx + 1}: {mod.title}
+                      </span>
+                      <span className="text-[#8D9FA4]">
+                        {mod.lessons?.length || 0} lessons
+                      </span>
+                    </div>
+                    {mod.description && (
+                      <p className="text-xs text-[#A0B1B5] leading-relaxed">{mod.description}</p>
+                    )}
+
+                    {/* Lessons list with simple video icon and duration, no thumbnail images */}
+                    {mod.lessons && mod.lessons.length > 0 && (
+                      <div className="space-y-1.5 pt-2 border-t border-[#1A373E]/60">
+                        {mod.lessons.map((les) => {
+                          const mins = Math.floor((les.duration_seconds || 0) / 60);
+                          const secs = (les.duration_seconds || 0) % 60;
+                          return (
+                            <div
+                              key={les.id}
+                              className="flex items-center justify-between gap-3 rounded-lg bg-[#040C0E]/60 px-3 py-2 text-xs text-[#E1E8EA] hover:bg-[#040C0E] transition-colors"
+                            >
+                              <div className="flex items-center gap-2.5 min-w-0">
+                                <Video className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                                <span className="truncate font-medium">{les.title}</span>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0 text-[#8D9FA4]">
+                                {les.is_free_preview && (
+                                  <Badge variant="amber" size="sm">
+                                    Free Preview
+                                  </Badge>
+                                )}
+                                <span className="text-[11px] font-mono">
+                                  {mins > 0 ? `${mins}m ` : ''}{secs}s
+                                </span>
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                   </div>

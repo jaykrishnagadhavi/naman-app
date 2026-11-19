@@ -828,8 +828,6 @@ export type Database = {
           section_id: string
           sort_order: number
           subtitles: Json
-          thumbnail_srcset: Json | null
-          thumbnail_url: string | null
           title: string
           type: Database["public"]["Enums"]["lesson_type"]
           updated_at: string
@@ -851,8 +849,6 @@ export type Database = {
           section_id: string
           sort_order?: number
           subtitles?: Json
-          thumbnail_srcset?: Json | null
-          thumbnail_url?: string | null
           title: string
           type?: Database["public"]["Enums"]["lesson_type"]
           updated_at?: string
@@ -874,8 +870,6 @@ export type Database = {
           section_id?: string
           sort_order?: number
           subtitles?: Json
-          thumbnail_srcset?: Json | null
-          thumbnail_url?: string | null
           title?: string
           type?: Database["public"]["Enums"]["lesson_type"]
           updated_at?: string
@@ -2216,8 +2210,6 @@ export type Database = {
           renditions: Json
           size_bytes: number
           status: Database["public"]["Enums"]["video_status"]
-          thumbnail_candidates: Json
-          thumbnail_path: string | null
           updated_at: string
           width: number | null
         }
@@ -2234,8 +2226,6 @@ export type Database = {
           renditions?: Json
           size_bytes?: number
           status?: Database["public"]["Enums"]["video_status"]
-          thumbnail_candidates?: Json
-          thumbnail_path?: string | null
           updated_at?: string
           width?: number | null
         }
@@ -2252,8 +2242,6 @@ export type Database = {
           renditions?: Json
           size_bytes?: number
           status?: Database["public"]["Enums"]["video_status"]
-          thumbnail_candidates?: Json
-          thumbnail_path?: string | null
           updated_at?: string
           width?: number | null
         }

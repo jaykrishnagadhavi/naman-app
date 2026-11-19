@@ -107,17 +107,7 @@ export async function deleteVideoCompletely(videoId: string): Promise<boolean> {
     }
   }
 
-  // 3. Remove thumbnails
-  if (fs.existsSync(paths.thumbnails)) {
-    const thumbs = fs.readdirSync(paths.thumbnails);
-    for (const thumb of thumbs) {
-      if (thumb.includes(videoId)) {
-        fs.unlinkSync(path.join(paths.thumbnails, thumb));
-      }
-    }
-  }
-
-  // 4. Delete video_keys row
+  // 3. Delete video_keys row
   await supabase.from('video_keys').delete().eq('video_id', videoId);
 
   // 5. Unlink from lessons & lesson_media

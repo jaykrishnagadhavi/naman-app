@@ -36,6 +36,7 @@ import {
 import { AdminVideoPlayerModal } from '../components/AdminVideoPlayerModal';
 import { AdminBulkVideoUploadModal } from '../components/AdminBulkVideoUploadModal';
 import { AdminCoursePublishChecklistModal } from '../components/AdminCoursePublishChecklistModal';
+import { AdminCourseImagesModal } from '../components/AdminCourseImagesModal';
 import {
   ArrowLeft,
   Plus,
@@ -61,6 +62,7 @@ import {
   Layers,
   Save,
   Check,
+  Image as ImageIcon,
 } from 'lucide-react';
 
 export interface VideoData {
@@ -70,7 +72,6 @@ export interface VideoData {
   width?: number;
   height?: number;
   renditions?: string[];
-  thumbnail_candidates?: string[];
   error?: string | null;
 }
 
@@ -104,7 +105,6 @@ export interface LessonData {
   release_offset_days?: number | null;
   body?: string | null;
   external_url?: string | null;
-  thumbnail_url?: string | null;
   video_id?: string | null;
   video?: VideoData | null;
   subtitles?: SubtitleItem[] | null;
@@ -430,6 +430,7 @@ export const AdminCourseBuilderPage: React.FC = () => {
   const [previewVideoId, setPreviewVideoId] = useState<string | null>(null);
   const [previewVideoTitle, setPreviewVideoTitle] = useState<string>('');
   const [publishChecklistOpen, setPublishChecklistOpen] = useState(false);
+  const [imagesModalOpen, setImagesModalOpen] = useState(false);
   const [singleUploading, setSingleUploading] = useState(false);
   const [singleUploadProgress, setSingleUploadProgress] = useState(0);
 
@@ -437,7 +438,6 @@ export const AdminCourseBuilderPage: React.FC = () => {
   const replaceFileInputRef = useRef<HTMLInputElement>(null);
   const attachmentInputRef = useRef<HTMLInputElement>(null);
   const subtitleInputRef = useRef<HTMLInputElement>(null);
-  const thumbnailInputRef = useRef<HTMLInputElement>(null);
 
   // DnD Sensors
   const sensors = useSensors(
@@ -476,7 +476,6 @@ export const AdminCourseBuilderPage: React.FC = () => {
             program_id,
             section_id,
             title,
-            slug,
             type,
             sort_order,
             duration_seconds,
@@ -487,8 +486,6 @@ export const AdminCourseBuilderPage: React.FC = () => {
             release_offset_days,
             body,
             external_url,
-            thumbnail_url,
-            video_id,
             subtitles,
             attachments,
             videos (
@@ -498,7 +495,6 @@ export const AdminCourseBuilderPage: React.FC = () => {
               width,
               height,
               renditions,
-              thumbnail_candidates,
               error
             )
           )
@@ -519,28 +515,30 @@ export const AdminCourseBuilderPage: React.FC = () => {
         release_offset_days: sec.release_offset_days,
         lessons: (sec.lessons || [])
           .sort((a: any, b: any) => a.sort_order - b.sort_order)
-          .map((l: any) => ({
-            id: l.id,
-            program_id: l.program_id,
-            section_id: l.section_id,
-            title: l.title,
-            slug: l.slug,
-            type: l.type || 'video',
-            sort_order: l.sort_order,
-            duration_seconds: l.duration_seconds || 0,
-            is_free_preview: Boolean(l.is_free_preview),
-            is_published: Boolean(l.is_published),
-            release_mode: l.release_mode || 'immediate',
-            release_at: l.release_at,
-            release_offset_days: l.release_offset_days,
-            body: l.body,
-            external_url: l.external_url,
-            thumbnail_url: l.thumbnail_url,
-            video_id: l.video_id,
-            video: l.videos || null,
-            subtitles: l.subtitles || [],
-            attachments: l.attachments || [],
-          })),
+          .map((l: any) => {
+            const videoObj = Array.isArray(l.videos) ? (l.videos[0] || null) : (l.videos || null);
+            return {
+              id: l.id,
+              program_id: l.program_id,
+              section_id: l.section_id,
+              title: l.title,
+              slug: l.slug || '',
+              type: l.type || 'video',
+              sort_order: l.sort_order,
+              duration_seconds: l.duration_seconds || (videoObj?.duration_seconds || 0),
+              is_free_preview: Boolean(l.is_free_preview),
+              is_published: Boolean(l.is_published),
+              release_mode: l.release_mode || 'immediate',
+              release_at: l.release_at,
+              release_offset_days: l.release_offset_days,
+              body: l.body,
+              external_url: l.external_url,
+              video_id: videoObj?.id || null,
+              video: videoObj,
+              subtitles: l.subtitles || [],
+              attachments: l.attachments || [],
+            };
+          }),
       }));
 
       setSections(formattedSections);
@@ -605,7 +603,6 @@ export const AdminCourseBuilderPage: React.FC = () => {
                       width: updatedVid.width,
                       height: updatedVid.height,
                       renditions: updatedVid.renditions,
-                      thumbnail_candidates: updatedVid.thumbnail_candidates,
                       error: updatedVid.error,
                     },
                     duration_seconds: updatedVid.duration_seconds || les.duration_seconds,
@@ -628,7 +625,6 @@ export const AdminCourseBuilderPage: React.FC = () => {
                   width: updatedVid.width,
                   height: updatedVid.height,
                   renditions: updatedVid.renditions,
-                  thumbnail_candidates: updatedVid.thumbnail_candidates,
                   error: updatedVid.error,
                 },
                 duration_seconds: updatedVid.duration_seconds || prev.duration_seconds,
@@ -923,7 +919,6 @@ export const AdminCourseBuilderPage: React.FC = () => {
               : null,
           body: lessonForm.body || null,
           external_url: lessonForm.external_url || null,
-          thumbnail_url: lessonForm.thumbnail_url || null,
           video_id: lessonForm.video_id || null,
           subtitles: lessonForm.subtitles as any,
           attachments: lessonForm.attachments as any,
@@ -1168,27 +1163,6 @@ export const AdminCourseBuilderPage: React.FC = () => {
     }
   };
 
-  // Custom thumbnail upload handler
-  const handleCustomThumbnailUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !lessonForm) return;
-
-    try {
-      const path = `thumbnails/${id}/${lessonForm.id}-${Date.now()}.webp`;
-      const { data, error } = await supabase.storage
-        .from('course-assets')
-        .upload(path, file, { upsert: true });
-
-      if (error) throw error;
-      const url = supabase.storage.from('course-assets').getPublicUrl(data.path).data.publicUrl;
-      setLessonForm({ ...lessonForm, thumbnail_url: url });
-      setToastMessage('Custom thumbnail set. Remember to click Save Lesson.');
-    } catch (err) {
-      console.error('Custom thumbnail upload error:', err);
-      alert('Failed to upload thumbnail.');
-    }
-  };
-
   // Drip preview text generator
   const getDripExplanation = (mode: string, releaseAt?: string | null, offsetDays?: number | null) => {
     if (mode === 'immediate') {
@@ -1282,6 +1256,40 @@ export const AdminCourseBuilderPage: React.FC = () => {
 
         {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {/* Course Visuals Preview & Trigger */}
+          <div
+            onClick={() => setImagesModalOpen(true)}
+            className="flex items-center gap-1.5 rounded-lg border border-[#1A373E] bg-[#040C0E] px-2 py-1 cursor-pointer hover:border-amber-500/50 transition-colors"
+            title="Click to manage course visuals"
+          >
+            <div className="h-6 w-10 rounded overflow-hidden bg-[#081619] border border-[#1A373E] shrink-0">
+              {course?.thumbnail_url ? (
+                <img src={course.thumbnail_url} alt="16:9 Thumbnail" className="h-full w-full object-cover" />
+              ) : (
+                <div className="h-full w-full flex items-center justify-center text-[8px] text-[#8D9FA4]">16:9</div>
+              )}
+            </div>
+            <div className="h-6 w-4 rounded overflow-hidden bg-[#081619] border border-[#1A373E] shrink-0">
+              {course?.poster_image_url ? (
+                <img src={course.poster_image_url} alt="2:3 Poster" className="h-full w-full object-cover" />
+              ) : (
+                <div className="h-full w-full flex items-center justify-center text-[7px] text-[#8D9FA4]">2:3</div>
+              )}
+            </div>
+            {(!course?.thumbnail_url || !course?.poster_image_url) && (
+              <span className="text-[10px] text-amber-400 font-semibold px-1">Needs Visuals</span>
+            )}
+          </div>
+
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => setImagesModalOpen(true)}
+            className="gap-1.5 text-xs text-white border-[#1A373E] hover:border-amber-500/40"
+          >
+            <ImageIcon className="h-3.5 w-3.5 text-amber-500" /> Course Images
+          </Button>
+
           <Button
             size="sm"
             variant="secondary"
@@ -1749,73 +1757,6 @@ export const AdminCourseBuilderPage: React.FC = () => {
                             <strong>Transcode Error:</strong> {lessonForm.video.error}
                           </div>
                         )}
-
-                        {/* Thumbnail Candidate Frames & Custom Upload */}
-                        <div className="space-y-2 pt-2 border-t border-[#1A373E]/60">
-                          <label className="font-semibold text-white block">
-                            Lesson Thumbnail (Auto-Extracted Candidate Frames):
-                          </label>
-
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                            {/* Candidate 10%, 40%, 70% */}
-                            {lessonForm.video.thumbnail_candidates &&
-                            lessonForm.video.thumbnail_candidates.length > 0 ? (
-                              lessonForm.video.thumbnail_candidates.map((thumbPath, idx) => {
-                                const videoBase = getVideoServiceUrl();
-                                const fullThumbUrl = `${videoBase}/${thumbPath}`;
-                                const isSelected = lessonForm.thumbnail_url === fullThumbUrl;
-                                return (
-                                  <div
-                                    key={idx}
-                                    onClick={() =>
-                                      setLessonForm({ ...lessonForm, thumbnail_url: fullThumbUrl })
-                                    }
-                                    className={`relative aspect-video rounded-xl border-2 overflow-hidden cursor-pointer transition-all ${
-                                      isSelected
-                                        ? 'border-amber-500 shadow-lg scale-102'
-                                        : 'border-[#1A373E] hover:border-amber-500/50'
-                                    }`}
-                                  >
-                                    <img
-                                      src={fullThumbUrl}
-                                      alt={`Frame ${idx + 1}`}
-                                      className="h-full w-full object-cover"
-                                    />
-                                    {isSelected && (
-                                      <div className="absolute top-1 right-1 bg-amber-500 text-black rounded-full p-0.5">
-                                        <Check className="h-3 w-3 stroke-[3]" />
-                                      </div>
-                                    )}
-                                    <span className="absolute bottom-1 left-1 bg-black/80 px-1 py-0.2 rounded text-[9px] text-white">
-                                      {idx === 0 ? '10%' : idx === 1 ? '40%' : '70%'}
-                                    </span>
-                                  </div>
-                                );
-                              })
-                            ) : (
-                              <div className="col-span-3 text-[11px] text-[#8D9FA4] py-2">
-                                Auto-extracted WebP thumbnail frames will appear here once video transcoding finishes.
-                              </div>
-                            )}
-
-                            {/* Custom Upload Box */}
-                            <div
-                              onClick={() => thumbnailInputRef.current?.click()}
-                              className="aspect-video rounded-xl border border-dashed border-[#1A373E] bg-[#081619] flex flex-col items-center justify-center p-2 text-center cursor-pointer hover:border-amber-500/50"
-                            >
-                              <input
-                                ref={thumbnailInputRef}
-                                type="file"
-                                accept="image/webp,image/jpeg,image/png"
-                                className="hidden"
-                                onChange={handleCustomThumbnailUpload}
-                              />
-                              <Upload className="h-4 w-4 text-amber-500 mb-1" />
-                              <span className="text-[10px] text-white font-medium">Upload Custom</span>
-                              <span className="text-[9px] text-[#8D9FA4]">WebP, JPG, PNG</span>
-                            </div>
-                          </div>
-                        </div>
                       </div>
                     ) : (
                       /* No video attached yet: Dropzone */
@@ -2107,6 +2048,7 @@ export const AdminCourseBuilderPage: React.FC = () => {
       <AdminVideoPlayerModal
         videoId={previewVideoId}
         videoTitle={previewVideoTitle}
+        posterUrl={course?.thumbnail_url || undefined}
         isOpen={Boolean(previewVideoId)}
         onClose={() => setPreviewVideoId(null)}
       />
@@ -2126,6 +2068,16 @@ export const AdminCourseBuilderPage: React.FC = () => {
           await fetchCurriculum();
         }}
       />
+
+      {/* Course Visuals & Media Modal */}
+      {course && (
+        <AdminCourseImagesModal
+          program={course}
+          isOpen={imagesModalOpen}
+          onClose={() => setImagesModalOpen(false)}
+          onSaved={(updated) => setCourse((prev) => (prev ? { ...prev, ...updated } : prev))}
+        />
+      )}
     </div>
   );
 };

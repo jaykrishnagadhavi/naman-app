@@ -149,65 +149,10 @@ export async function probeVideo(filePath: string): Promise<VideoProbeResult> {
   });
 }
 
-/**
- * Extracts 3 thumbnail frames at 10%, 40%, and 70% as WebP
- */
-export async function extractThumbnailFrames(
-  videoPath: string,
-  outDir: string,
-  durationSeconds: number,
-  videoId: string
-): Promise<string[]> {
-  fs.mkdirSync(outDir, { recursive: true });
-
-  const percentages = [0.1, 0.4, 0.7];
-  const generatedThumbnails: string[] = [];
-
-  for (let i = 0; i < percentages.length; i++) {
-    const timeSec = Math.max(1, Math.round(durationSeconds * percentages[i]));
-    const filename = `thumb_${videoId}_${i}.webp`;
-    const outputPath = path.join(outDir, filename);
-
-    await new Promise<void>((resolve, reject) => {
-      const args = [
-        '-ss',
-        timeSec.toString(),
-        '-i',
-        videoPath,
-        '-vframes',
-        '1',
-        '-vf',
-        'scale=640:-1',
-        '-c:v',
-        'libwebp',
-        '-quality',
-        '80',
-        '-y',
-        outputPath,
-      ];
-
-      const proc = spawn('ffmpeg', args);
-      proc.on('error', (err) => reject(new Error(`Failed to extract thumbnail: ${err.message}`)));
-      proc.on('close', (code) => {
-        if (code === 0) {
-          generatedThumbnails.push(`/thumbnails/${filename}`);
-          resolve();
-        } else {
-          // If webp encoder not present, fallback to jpg or resolve empty
-          resolve();
-        }
-      });
-    });
-  }
-
-  return generatedThumbnails;
-}
-
 export interface TranscodeOptions {
   videoId: string;
   sourcePath: string;
   outputHlsDir: string;
-  thumbnailsDir: string;
   masterKey: string;
   watermarkPath?: string;
   onProgress?: (percent: number) => Promise<void>;
@@ -218,7 +163,6 @@ export interface TranscodeResult {
   width: number;
   height: number;
   renditions: VideoRendition[];
-  thumbnailCandidates: string[];
   keyEncrypted: string;
   iv: string;
 }
@@ -229,25 +173,12 @@ export interface TranscodeResult {
 export async function transcodeToEncryptedHls(
   options: TranscodeOptions
 ): Promise<TranscodeResult> {
-  const { videoId, sourcePath, outputHlsDir, thumbnailsDir, masterKey, onProgress } = options;
+  const { videoId, sourcePath, outputHlsDir, masterKey, onProgress } = options;
 
   // 1. Probe input
   const probe = await probeVideo(sourcePath);
 
-  // 2. Extract thumbnails
-  let thumbnailCandidates: string[] = [];
-  try {
-    thumbnailCandidates = await extractThumbnailFrames(
-      sourcePath,
-      thumbnailsDir,
-      probe.duration,
-      videoId
-    );
-  } catch (err) {
-    console.warn(`[Transcoder] Warning: thumbnail extraction failed for ${videoId}:`, err);
-  }
-
-  // 3. Prepare Rendition ladder
+  // 2. Prepare Rendition ladder
   const renditions = buildRenditionLadder(probe.width, probe.height);
 
   // 4. Create unique 16-byte AES-128 encryption key
@@ -377,7 +308,6 @@ export async function transcodeToEncryptedHls(
       width: probe.width,
       height: probe.height,
       renditions,
-      thumbnailCandidates,
       keyEncrypted: key_encrypted,
       iv,
     };

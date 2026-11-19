@@ -26,7 +26,6 @@ describe('Video Service Integration Endpoints', () => {
 
     // Ensure test directories exist
     fs.mkdirSync(path.join(testStorageDir, 'hls'), { recursive: true });
-    fs.mkdirSync(path.join(testStorageDir, 'thumbnails'), { recursive: true });
 
     app = createServer();
     await app.ready();
@@ -231,7 +230,6 @@ describe('Video Service Integration Endpoints', () => {
     const videoId = 'test-generated-vid-ready';
     const sourceVideoPath = path.join(testStorageDir, 'test_source.mp4');
     const outputHlsDir = path.join(testStorageDir, 'hls', videoId);
-    const thumbnailsDir = path.join(testStorageDir, 'thumbnails');
 
     // 1. Generate real 2-second MP4 test video using ffmpeg
     const gen = spawnSync('ffmpeg', [
@@ -249,7 +247,6 @@ describe('Video Service Integration Endpoints', () => {
       videoId,
       sourcePath: sourceVideoPath,
       outputHlsDir,
-      thumbnailsDir,
       masterKey,
       onProgress: async (p) => {
         reportedProgress.push(p);

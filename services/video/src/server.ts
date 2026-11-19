@@ -18,7 +18,6 @@ export function createServer(): FastifyInstance {
   fs.mkdirSync(paths.incoming, { recursive: true });
   fs.mkdirSync(paths.originals, { recursive: true });
   fs.mkdirSync(paths.hls, { recursive: true });
-  fs.mkdirSync(paths.thumbnails, { recursive: true });
 
   const app = Fastify({
     logger: false,
@@ -529,26 +528,6 @@ export function createServer(): FastifyInstance {
     } catch (err: any) {
       return reply.status(403).send({ error: err.message });
     }
-  });
-
-  /**
-   * Serves extracted WebP thumbnails
-   */
-  app.get('/thumbnails/:filename', async (req: FastifyRequest, reply: FastifyReply) => {
-    const { filename } = req.params as { filename: string };
-
-    // Prevent directory traversal
-    if (!/^[a-zA-Z0-9_-]+\.webp$/.test(filename)) {
-      return reply.status(400).send({ error: 'Invalid thumbnail name' });
-    }
-
-    const thumbPath = path.join(paths.thumbnails, filename);
-    if (!fs.existsSync(thumbPath)) {
-      return reply.status(404).send({ error: 'Thumbnail not found' });
-    }
-
-    const stream = fs.createReadStream(thumbPath);
-    return reply.header('Content-Type', 'image/webp').header('Cache-Control', 'public, max-age=86400').send(stream);
   });
 
   // ---------------------------------------------------------------------------

@@ -10,14 +10,17 @@ On Abraino Conscious, learning content is organized hierarchically:
 
 ```
 Course (Program with type = 'course')
+  ├── Course Artwork (16:9 Thumbnail, 2:3 Streaming Poster, wide Hero Banner)
   └── Section / Module (e.g., "Module 1: Foundations of Breath")
         └── Lessons (e.g., "01: The Science of Pranayama", "02: Box Breathing Exercise")
               ├── Video Content (Encrypted HLS streaming)
-              ├── Candidate Thumbnails (Auto-extracted frames)
               ├── Subtitles (.vtt / .srt)
               ├── Downloadable Attachments (PDFs, worksheets up to 50 MB)
               └── Study Notes / Markdown Body
 ```
+
+> [!NOTE]
+> **Architectural Decision — No Lesson-Level Thumbnails**: Individual lessons do **not** have thumbnails. Only the course itself possesses visual artwork (16:9 Thumbnail, 2:3 Streaming Poster, and optional Hero Banner). In the student app, lessons render with a clean video icon, title, duration, and preview badge. When a video player needs a poster image, it cleanly falls back to the course thumbnail. This eliminates asset clutter, makes transcoding significantly faster, and ensures visual consistency.
 
 ---
 
@@ -25,20 +28,33 @@ Course (Program with type = 'course')
 
 1. Navigate to **Courses** (`/courses`) in the left navigation sidebar of Naman Studio.
 2. Click the teal **Create Course** button in the top right corner.
-3. Fill in the course creation dialog:
+3. Fill in the course creation dialog (equipped with a comfortable scrollable body and sticky footer):
    - **Course Title**: e.g., *Deep Focus & Emotional Equilibrium Masterclass*.
    - **Slug**: Automatically generated from title or customizable (e.g., `deep-focus-masterclass`).
    - **Category**: Select *Pranayama*, *Meditation*, *Mindset*, *Breathwork*, or *Philosophy*.
    - **Short Description**: A compelling 1–2 sentence overview of the transformational outcome.
+   - **Course Images (Optional at creation, required before publish)**:
+     - **Thumbnail (16:9)**: Catalog card, player poster fallback, search results.
+     - **Streaming Poster (2:3)**: Vertical poster for browse rails and hero shelves.
 4. Click **Create & Open Curriculum**. You will be redirected immediately to the visual **Curriculum Builder** (`/courses/:id/content`).
 
 ---
 
-## 3. The Curriculum Builder Interface
+## 3. The Curriculum Builder Interface & Course Artwork
 
-The Curriculum Builder is split into two coordinated panels:
+The Curriculum Builder top header includes:
+- **Header Preview Chips**: Miniature 16:9 Thumbnail and 2:3 Poster chips displaying real uploaded artwork or an amber "Needs Visuals" warning badge.
+- **Course Images Button**: Opens the **Course Images & Artwork Modal** to manage all 3 visual surfaces:
+  1. **Catalog Thumbnail (16:9, Required to Publish)**: Used on library cards, search results, and as the player poster frame.
+  2. **Streaming App Poster (2:3, Required to Publish)**: Vertical cinematic poster used in "Trending" and browse carousels.
+  3. **Course Hero Banner (Wide, Optional)**: Full-width atmospheric background banner.
+  - Features real-time multi-surface previews (*Catalog Card*, *Trending Poster*, *Course Hero*), alt-text configuration, replace/remove buttons, and subtle fallback gradients.
+  - Powered by the client-side safe image pipeline: magic bytes validation, off-screen canvas re-encoding (EXIF and GPS metadata stripped), responsive WebP renditions (480w, 960w, 1600w / 320w, 640w, 1000w), stored in Supabase `program-images`.
+- **Publish Checklist Button**: Pre-flight verification modal ensuring all launch criteria are satisfied before publishing.
+
+The builder workspace is split into two coordinated panels:
 - **Left Panel (Curriculum Outline)**: Tree view showing all modules and lessons. Drag-and-drop handles allow you to rearrange lessons within or between sections.
-- **Right Panel (Editor)**: Context-aware inspector. When a section is selected, edit the section's name, description, and drip unlock rules. When a lesson is selected, edit the lesson's title, video asset, drip rules, thumbnails, subtitles, attachments, and written notes.
+- **Right Panel (Editor)**: Context-aware inspector. When a section is selected, edit the section's name, description, and drip unlock rules. When a lesson is selected, edit the lesson's title, video asset, drip rules, subtitles, attachments, and written notes. (Lesson-level thumbnail fields have been completely removed).
 
 ---
 
@@ -71,23 +87,19 @@ Instead of uploading lessons one by one, use the **Bulk Video Uploader**:
 
 ---
 
-## 6. Video Transcoding, Previews & Thumbnails
+## 6. Video Transcoding & Admin Previews
 
 ### Transcoding Status Badges
 In both the left curriculum outline and right editor, video status updates in real time via live database subscriptions:
 - **Uploading**: File is being transferred from browser to server.
-- **Transcoding**: High-efficiency FFmpeg worker is generating 360p, 540p, 720p, and 1080p encrypted renditions.
+- **Transcoding**: High-efficiency FFmpeg worker generates 360p, 540p, 720p, and 1080p encrypted HLS renditions. Candidate frame extraction has been removed, ensuring transcoding is ultra-fast and reliable.
 - **Ready**: Video has finished encoding and is available for instant streaming.
 - **Error**: Transcoding failed; click *Retry Transcode* in settings or re-upload.
 
 ### Admin Secure Video Preview
 - Click **Preview Video** on any lesson with a `Ready` video.
 - The built-in HLS player loads with a temporary 15-minute encrypted preview token, verifying your high-definition playback, adaptive bitrate switching, and audio clarity.
-
-### Selecting Video Thumbnails
-- Once transcoding completes, the server automatically captures **3 candidate frames** at 10%, 40%, and 70% of the video duration.
-- In the **Video Thumbnail** section of the lesson editor, simply click one of the 3 candidate thumbnails to set it as the lesson poster.
-- Alternatively, click **Upload Custom Image** to upload a branded PNG or JPG cover.
+- The player poster automatically displays the **Course Thumbnail (16:9)**.
 
 ---
 
@@ -135,15 +147,15 @@ Select any section or lesson and choose one of the three **Release Modes**:
 ## 9. Launching & Publishing Your Course
 
 ### Pre-Flight Checklist
-Before publishing a course to the public library, click the **Publish Checklist** button at the top of the builder. The system verifies:
-1. [x] Course title & description are populated.
-2. [x] Pricing and currency are configured.
-3. [x] Cover and poster artwork are uploaded.
-4. [x] At least one section exists.
-5. [x] At least one lesson is published.
-6. [x] All videos have completed transcoding (`Ready`).
+Before publishing a course to the public library, click the **Publish Checklist** button at the top of the builder. The system validates:
+1. [x] At least one section / module exists.
+2. [x] At least one lesson is published.
+3. [x] All attached videos are encrypted and ready (`Ready` status).
+4. [x] **Course Imagery**: Both **Course Thumbnail (16:9)** and **Streaming Poster (2:3)** are configured (required to publish; publishing is blocked if either is missing, with clear instructions to open the Course Images modal).
+5. [x] Pricing and currency are configured.
+6. [x] All drip release dates are valid (future dates).
 
-Once all checklist items are green, toggle **Course Published** to **Live**.
+Once all checklist items are green, click **Publish Course** to go Live. If either image is missing, the button is disabled and the checklist displays an explicit warning.
 
 ---
 
@@ -168,3 +180,21 @@ Bundles allow you to package multiple courses together at an attractive promotio
    - The platform executes `admin_enroll` with bundle support.
    - The student is automatically and idempotently granted full access to every individual course included in the bundle.
 
+---
+
+## 11. Database Migrations & Operational Deployment Commands
+
+To deploy this update to your local or remote environment, execute the following commands in order:
+
+```bash
+# 1. Apply database schema forward migration to remote Supabase
+# Drops lessons.thumbnail_url, lessons.thumbnail_srcset, videos.thumbnail_candidates, videos.thumbnail_path
+# Updates admin_get_course_content and admin_save_lesson RPCs
+pnpm db:push
+
+# 2. Restart the self-hosted video stack to load updated Fastify API and FFmpeg worker
+pnpm video:down && pnpm video:up
+
+# 3. Deploy Edge Functions (if functions were modified)
+pnpm fn:deploy
+```

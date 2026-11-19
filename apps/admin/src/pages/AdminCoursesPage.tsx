@@ -11,11 +11,13 @@ import {
   DialogDescription,
   DialogBody,
   DialogFooter,
+  ImageUploader,
   CATEGORY_LABELS,
   PillarCategory,
 } from '@abrainoconscious/ui';
 import {
   ProgramRow,
+  ImageSrcSetMap,
 } from '@abrainoconscious/shared';
 import {
   Video,
@@ -75,12 +77,26 @@ export const AdminCoursesPage: React.FC = () => {
   // Create Course Modal State
   const [createModalOpen, setCreateModalOpen] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [createProgramId, setCreateProgramId] = useState<string>(() => crypto.randomUUID());
   const [newTitle, setNewTitle] = useState('');
   const [newSlug, setNewSlug] = useState('');
   const [newCategory, setNewCategory] = useState<PillarCategory>('emotional');
   const [newShortDesc, setNewShortDesc] = useState('');
   const [newPriceINR, setNewPriceINR] = useState('1999');
   const [createError, setCreateError] = useState<string | null>(null);
+
+  // Optional course visuals for creation
+  const [createThumbnailUrl, setCreateThumbnailUrl] = useState('');
+  const [createThumbnailAlt, setCreateThumbnailAlt] = useState('');
+  const [createThumbnailSrcset, setCreateThumbnailSrcset] = useState<ImageSrcSetMap | null>(null);
+
+  const [createPosterUrl, setCreatePosterUrl] = useState('');
+  const [createPosterAlt, setCreatePosterAlt] = useState('');
+  const [createPosterSrcset, setCreatePosterSrcset] = useState<ImageSrcSetMap | null>(null);
+
+  const [createCoverUrl, setCreateCoverUrl] = useState('');
+  const [createCoverAlt, setCreateCoverAlt] = useState('');
+  const [createCoverSrcset, setCreateCoverSrcset] = useState<ImageSrcSetMap | null>(null);
 
   // Checklist modal state
   const [checklistCourse, setChecklistCourse] = useState<CourseWithCurriculum | null>(null);
@@ -161,8 +177,14 @@ export const AdminCoursesPage: React.FC = () => {
     if (course.status === 'published' && publishedLessons.length === 0) {
       issues.push('Published but has 0 published lessons');
     }
-    if (!course.thumbnail_url && !course.cover_image_url) {
-      issues.push('Missing thumbnail or cover image');
+    if (!course.thumbnail_url || !course.poster_image_url) {
+      if (!course.thumbnail_url && !course.poster_image_url) {
+        issues.push('Missing course thumbnail (16:9) and poster (2:3)');
+      } else if (!course.thumbnail_url) {
+        issues.push('Missing course thumbnail (16:9)');
+      } else {
+        issues.push('Missing streaming poster (2:3)');
+      }
     }
 
     const needsAttention = issues.length > 0;
@@ -220,6 +242,7 @@ export const AdminCoursesPage: React.FC = () => {
       const { data, error } = await supabase
         .from('programs')
         .insert({
+          id: createProgramId,
           title: newTitle.trim(),
           slug: slugVal,
           type: 'course',
@@ -229,6 +252,15 @@ export const AdminCoursesPage: React.FC = () => {
           price_paise: pricePaise,
           status: 'draft',
           sort_order: courses.length,
+          thumbnail_url: createThumbnailUrl.trim() || null,
+          thumbnail_alt: createThumbnailAlt.trim() || null,
+          thumbnail_srcset: createThumbnailSrcset || null,
+          poster_image_url: createPosterUrl.trim() || null,
+          poster_image_alt: createPosterAlt.trim() || null,
+          poster_srcset: createPosterSrcset || null,
+          cover_image_url: createCoverUrl.trim() || null,
+          cover_image_alt: createCoverAlt.trim() || null,
+          cover_srcset: createCoverSrcset || null,
         })
         .select()
         .single();
@@ -276,10 +308,21 @@ export const AdminCoursesPage: React.FC = () => {
           size="sm"
           variant="primary"
           onClick={() => {
+            setCreateProgramId(crypto.randomUUID());
             setNewTitle('');
             setNewSlug('');
             setNewShortDesc('');
             setNewPriceINR('1999');
+            setCreateThumbnailUrl('');
+            setCreateThumbnailAlt('');
+            setCreateThumbnailSrcset(null);
+            setCreatePosterUrl('');
+            setCreatePosterAlt('');
+            setCreatePosterSrcset(null);
+            setCreateCoverUrl('');
+            setCreateCoverAlt('');
+            setCreateCoverSrcset(null);
+            setCreateError(null);
             setCreateModalOpen(true);
           }}
           className="gap-1.5 shrink-0"
@@ -650,18 +693,18 @@ export const AdminCoursesPage: React.FC = () => {
 
       {/* Create Course Modal */}
       <Dialog open={createModalOpen} onOpenChange={setCreateModalOpen}>
-        <DialogContent size="md" className="bg-[#081619] border-[#1A373E]">
+        <DialogContent size="lg" className="max-w-3xl bg-[#081619] border-[#1A373E]">
           <form onSubmit={handleCreateCourse}>
             <DialogHeader className="border-b border-[#1A373E] pb-3">
               <DialogTitle className="text-white text-base font-serif flex items-center gap-2">
                 <Plus className="h-4 w-4 text-amber-500" /> Create Video Course
               </DialogTitle>
               <DialogDescription className="text-xs text-[#8D9FA4]">
-                Create a new modular video curriculum. You will be redirected straight to the curriculum tree builder.
+                Create a new modular video curriculum. You can optionally upload course visuals now or set them later in the curriculum builder.
               </DialogDescription>
             </DialogHeader>
 
-            <DialogBody className="space-y-3 py-4 text-xs">
+            <DialogBody className="space-y-4 py-4 text-xs max-h-[65vh] overflow-y-auto">
               {createError && (
                 <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
                   {createError}
@@ -679,7 +722,7 @@ export const AdminCoursesPage: React.FC = () => {
                     if (!newSlug) {
                       setNewSlug(
                         e.target.value
-                          .toLowerCase()
+                           .toLowerCase()
                           .replace(/[^a-z0-9]+/g, '-')
                           .replace(/(^-|-$)+/g, '')
                       );
@@ -736,6 +779,73 @@ export const AdminCoursesPage: React.FC = () => {
                   onChange={(e) => setNewShortDesc(e.target.value)}
                   className="w-full rounded-lg border border-[#1A373E] bg-[#040C0E] px-3 py-2 text-xs text-white focus:border-amber-500 focus:outline-none"
                 />
+              </div>
+
+              {/* Optional Course Visuals in Creation Dialog */}
+              <div className="rounded-xl border border-[#1A373E] bg-[#040C0E] p-4 space-y-4 pt-3">
+                <div className="flex items-center justify-between border-b border-[#1A373E]/70 pb-2">
+                  <div>
+                    <h4 className="font-serif text-xs font-bold text-white flex items-center gap-1.5">
+                      <Film className="h-4 w-4 text-amber-500" /> Course Visuals (Optional)
+                    </h4>
+                    <span className="text-[11px] text-[#8D9FA4]">
+                      You can upload now or configure anytime in the Course Builder.
+                    </span>
+                  </div>
+                  <Badge variant="outline" size="sm">Optional</Badge>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {/* Thumbnail */}
+                  <div className="space-y-1.5">
+                    <span className="font-semibold text-white block text-[11px]">
+                      1. Catalog Thumbnail (16:9)
+                    </span>
+                    <ImageUploader
+                      programId={createProgramId}
+                      kind="thumbnail"
+                      initialRatio="16:9"
+                      initialAlt={createThumbnailAlt}
+                      currentImageUrl={createThumbnailUrl}
+                      currentSrcset={createThumbnailSrcset}
+                      supabase={supabase}
+                      onUploadSuccess={({ primaryUrl, srcset }) => {
+                        setCreateThumbnailUrl(primaryUrl);
+                        setCreateThumbnailSrcset(srcset);
+                      }}
+                      onAltChange={setCreateThumbnailAlt}
+                      onRemove={() => {
+                        setCreateThumbnailUrl('');
+                        setCreateThumbnailSrcset(null);
+                      }}
+                    />
+                  </div>
+
+                  {/* Poster */}
+                  <div className="space-y-1.5">
+                    <span className="font-semibold text-white block text-[11px]">
+                      2. Streaming Poster (2:3)
+                    </span>
+                    <ImageUploader
+                      programId={createProgramId}
+                      kind="poster"
+                      initialRatio="2:3"
+                      initialAlt={createPosterAlt}
+                      currentImageUrl={createPosterUrl}
+                      currentSrcset={createPosterSrcset}
+                      supabase={supabase}
+                      onUploadSuccess={({ primaryUrl, srcset }) => {
+                        setCreatePosterUrl(primaryUrl);
+                        setCreatePosterSrcset(srcset);
+                      }}
+                      onAltChange={setCreatePosterAlt}
+                      onRemove={() => {
+                        setCreatePosterUrl('');
+                        setCreatePosterSrcset(null);
+                      }}
+                    />
+                  </div>
+                </div>
               </div>
             </DialogBody>
 

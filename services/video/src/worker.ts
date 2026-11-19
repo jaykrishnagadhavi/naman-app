@@ -47,7 +47,6 @@ export function startWorker(): Worker<VideoTranscodeJob> {
           videoId,
           sourcePath: originalPath,
           outputHlsDir,
-          thumbnailsDir: paths.thumbnails,
           masterKey: config.VIDEO_MASTER_KEY,
           onProgress: async (percent) => {
             await supabase
@@ -73,8 +72,6 @@ export function startWorker(): Worker<VideoTranscodeJob> {
         }
 
         // 4. Update video row to ready
-        const defaultThumb = result.thumbnailCandidates[0] || null;
-
         const { data: videoRow, error: videoError } = await supabase
           .from('videos')
           .update({
@@ -84,8 +81,6 @@ export function startWorker(): Worker<VideoTranscodeJob> {
             width: result.width,
             height: result.height,
             renditions: result.renditions,
-            thumbnail_candidates: result.thumbnailCandidates,
-            thumbnail_path: defaultThumb,
             error: null,
           })
           .eq('id', videoId)
@@ -96,13 +91,12 @@ export function startWorker(): Worker<VideoTranscodeJob> {
           throw new Error(`Failed to update video record: ${videoError.message}`);
         }
 
-        // 5. If attached to a lesson, update lesson duration & thumbnail if missing
+        // 5. If attached to a lesson, update lesson duration
         if (videoRow?.lesson_id) {
           await supabase
             .from('lessons')
             .update({
               duration_seconds: result.duration,
-              ...(defaultThumb ? { thumbnail_url: defaultThumb } : {}),
             })
             .eq('id', videoRow.lesson_id);
 
