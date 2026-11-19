@@ -56,7 +56,7 @@ test.describe('ABrainoConscious Authentication Suite', () => {
   test('5. Student account is denied entry on the admin app with clear Access Denied notice', async ({ page }) => {
     await page.goto('http://127.0.0.1:5174/login');
 
-    await page.fill('input[placeholder="admin@abrainoconcious.com"]', 'arjun.enrolled@example.com');
+    await page.fill('input[placeholder="admin@abrainoconscious.com"]', 'arjun.enrolled@example.com');
     await page.fill('input[placeholder="Your admin password"]', 'Password123!');
     await page.click('button[type="submit"]:has-text("Sign In to Studio")');
 
@@ -68,7 +68,7 @@ test.describe('ABrainoConscious Authentication Suite', () => {
   test('6. Seeded admin account can enter the admin app', async ({ page }) => {
     await page.goto('http://127.0.0.1:5174/login');
 
-    await page.fill('input[placeholder="admin@abrainoconcious.com"]', 'admin@abrainoconcious.com');
+    await page.fill('input[placeholder="admin@abrainoconscious.com"]', 'admin@abrainoconscious.com');
     await page.fill('input[placeholder="Your admin password"]', 'Password123!');
     await page.click('button[type="submit"]:has-text("Sign In to Studio")');
 

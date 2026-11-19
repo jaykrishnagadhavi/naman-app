@@ -1,0 +1,95 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: naman-video-caddy
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - ROOT_DOMAIN=${ROOT_DOMAIN:-abrainoconscious.com}
+    volumes:
+      - ./Caddyfile.prod:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - video-api
+      - tusd
+    networks:
+      - video-net
+
+  tusd:
+    image: tusproject/tusd:latest
+    container_name: naman-video-tusd
+    restart: always
+    command:
+      - "-upload-dir=/data/incoming"
+      - "-base-path=/files/"
+      - "-behind-proxy"
+      - "-cors-allow-headers=Upload-Token,Authorization"
+      - "-cors-expose-headers=Location,Upload-Offset,Upload-Length,Tus-Resumable,Upload-Metadata,Tus-Version,Tus-Extension,Tus-Max-Size"
+      - "-hooks-http=http://video-api:3000/hooks/tus"
+      - "-hooks-http-forward-headers=Upload-Token,Authorization"
+      - "-max-size=10737418240"
+    volumes:
+      - /opt/naman-video/data:/data
+    depends_on:
+      - video-api
+    networks:
+      - video-net
+
+  video-api:
+    image: naman-studio-video:latest
+    container_name: naman-video-api
+    restart: always
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+      - NODE_OPTIONS=--experimental-websocket
+      - PORT=3000
+      - DATA_DIR=/data
+      - REDIS_URL=redis://redis:6379
+    volumes:
+      - /opt/naman-video/data:/data
+    depends_on:
+      - redis
+    networks:
+      - video-net
+
+  worker:
+    image: naman-studio-video:latest
+    container_name: naman-video-worker
+    restart: always
+    command: ["node", "dist/worker-runner.js"]
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+      - NODE_OPTIONS=--experimental-websocket
+      - DATA_DIR=/data
+      - REDIS_URL=redis://redis:6379
+    volumes:
+      - /opt/naman-video/data:/data
+    depends_on:
+      - redis
+    networks:
+      - video-net
+
+  redis:
+    image: redis:7-alpine
+    container_name: naman-video-redis
+    restart: always
+    volumes:
+      - /opt/naman-video/redis:/data
+    networks:
+      - video-net
+
+volumes:
+  caddy_data:
+  caddy_config:
+
+networks:
+  video-net:
+    driver: bridge
+

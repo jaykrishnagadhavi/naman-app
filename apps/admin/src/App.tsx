@@ -27,6 +27,9 @@ import { AdminAttendancePage } from './pages/AdminAttendancePage';
 import { AdminTeamPage } from './pages/AdminTeamPage';
 import { AdminSettingsPage } from './pages/AdminSettingsPage';
 import { AdminAuditLogPage } from './pages/AdminAuditLogPage';
+import { AdminCoursesPage } from './pages/AdminCoursesPage';
+import { AdminCourseBuilderPage } from './pages/AdminCourseBuilderPage';
+import { AdminBundlesPage } from './pages/AdminBundlesPage';
 import { AdminLoginPage } from './pages/auth/AdminLoginPage';
 import { AdminForgotPasswordPage } from './pages/auth/AdminForgotPasswordPage';
 import { AdminResetPasswordPage } from './pages/auth/AdminResetPasswordPage';
@@ -450,17 +453,29 @@ const AdminAppContent: React.FC = () => {
               }
             />
 
-            {/* Placeholders for Future Steps */}
+            {/* Step 10 Course Builder & Video Streaming */}
             <Route
               path="/courses"
               element={
-                <ComingSoonPlaceholder
-                  stepNumber={10}
-                  stepName="Video Course Builder"
-                  title="Video Curriculum & DRM Streaming"
-                  description="Pre-recorded video curriculum builder, encrypted DRM video streaming, and lesson progression will be available in Step 10."
-                  onNavigateToPrograms={() => navigate('/programs')}
-                />
+                <PageErrorBoundary pageName="Courses Manager">
+                  <AdminCoursesPage />
+                </PageErrorBoundary>
+              }
+            />
+            <Route
+              path="/courses/:id/content"
+              element={
+                <PageErrorBoundary pageName="Course Curriculum Builder">
+                  <AdminCourseBuilderPage />
+                </PageErrorBoundary>
+              }
+            />
+            <Route
+              path="/bundles"
+              element={
+                <PageErrorBoundary pageName="Bundles Manager">
+                  <AdminBundlesPage />
+                </PageErrorBoundary>
               }
             />
             <Route

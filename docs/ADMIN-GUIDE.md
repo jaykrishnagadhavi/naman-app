@@ -1,5 +1,5 @@
 # Naman Studio — Administrator & Staff Operations Manual
-## ABrainoConscious Platform (admin.abrainoconcious.com)
+## ABrainoConscious Platform (admin.abrainoconscious.com)
 
 Welcome to the operations and administration manual for **Naman Studio**, the administrative control room for Naman and the ABrainoConscious mentorship team.
 
@@ -13,7 +13,7 @@ This manual outlines daily operational rhythms, student moderation workflows, se
 Naman Studio enforces a **passwordless authentication architecture**:
 - **Staff and Administrators authenticate via Google OAuth or Supabase Magic Link.**
 - No static passwords exist in the database, eliminating password spray and credential-stuffing attack vectors.
-- Invited team members do not receive automated password emails. Direct them to sign in at `admin.abrainoconcious.com` using the exact email address configured in the Team roster.
+- Invited team members do not receive automated password emails. Direct them to sign in at `admin.abrainoconscious.com` using the exact email address configured in the Team roster.
 
 ### 1.2 Role-Based Access Control (RBAC) Matrix
 

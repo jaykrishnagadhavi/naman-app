@@ -216,6 +216,7 @@ $$;
 -- ============================================================================
 -- 5. Student Enrolled Programs Dashboard RPC (get_my_programs)
 -- ============================================================================
+DROP FUNCTION IF EXISTS get_my_programs();
 CREATE OR REPLACE FUNCTION get_my_programs()
 RETURNS JSONB
 SECURITY DEFINER
@@ -1081,6 +1082,7 @@ BEGIN
 END;
 $$;
 
+DROP FUNCTION IF EXISTS mark_announcement_read(UUID);
 CREATE OR REPLACE FUNCTION mark_announcement_read(p_announcement_id UUID)
 RETURNS JSONB
 SECURITY DEFINER
@@ -1103,6 +1105,7 @@ BEGIN
 END;
 $$;
 
+DROP FUNCTION IF EXISTS mark_notification_read(UUID);
 CREATE OR REPLACE FUNCTION mark_notification_read(p_notification_id UUID)
 RETURNS JSONB
 SECURITY DEFINER

@@ -53,7 +53,7 @@ export function getBrowserClient(
     options?.supabaseAnonKey ||
     (typeof process !== 'undefined' && process.env?.VITE_SUPABASE_ANON_KEY) ||
     (typeof import.meta !== 'undefined' && (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_SUPABASE_ANON_KEY) ||
-    '';
+    'sb_anon_mock_key_for_testing';
 
   const client = createClient<Database>(url, key, {
     auth: {

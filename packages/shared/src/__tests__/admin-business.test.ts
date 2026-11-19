@@ -167,10 +167,10 @@ describe('Admin Business & Security Unit Tests (Step 9)', () => {
   describe('Team Management Safety Rules', () => {
     it('validates team addition payloads', () => {
       const valid = AddTeamMemberSchema.parse({
-        email: 'STAFF@ABRAINOCONCIOUS.COM',
+        email: 'STAFF@ABRAINOCONSCIOUS.COM',
         role: 'staff',
       });
-      expect(valid.email).toBe('staff@abrainoconcious.com');
+      expect(valid.email).toBe('staff@abrainoconscious.com');
       expect(valid.role).toBe('staff');
 
       const changeRole = ChangeTeamRoleSchema.parse({

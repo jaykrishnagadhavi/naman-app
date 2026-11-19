@@ -6,7 +6,7 @@ This service powers the private, encrypted, anti-piracy video streaming infrastr
 
 ## 1. Architectural Overview
 
-- **Host Domain:** `video.${ROOT_DOMAIN}` (e.g. `video.abrainoconcious.com`)
+- **Host Domain:** `video.${ROOT_DOMAIN}` (e.g. `video.abrainoconscious.com`)
 - **Technology Stack:**
   - **Caddy:** Reverse proxy with automatic Let's Encrypt SSL/TLS certificates and strict CORS origin verification.
   - **tusd:** Resumable chunked file upload server handling large raw video files (MP4, MOV, MKV, WebM up to 10 GB) with pause/resume support.

@@ -11,6 +11,7 @@ export * from './image-pipeline';
 export * from './catalog';
 export * from './enrolled';
 export * from './admin-business';
+export * from './course-builder';
 
 import type { Database } from './database.types';
 export type ProgramRow = Database['public']['Tables']['programs']['Row'];

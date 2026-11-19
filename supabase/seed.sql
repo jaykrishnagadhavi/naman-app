@@ -30,7 +30,7 @@ VALUES
     '00000000-0000-0000-0000-000000000000',
     'authenticated',
     'authenticated',
-    'admin@abrainoconcious.com',
+    'admin@abrainoconscious.com',
     crypt('Password123!', gen_salt('bf', 10)),
     NOW(),
     '',
@@ -47,7 +47,7 @@ VALUES
     '00000000-0000-0000-0000-000000000000',
     'authenticated',
     'authenticated',
-    'staff@abrainoconcious.com',
+    'staff@abrainoconscious.com',
     crypt('Password123!', gen_salt('bf', 10)),
     NOW(),
     '',
@@ -106,8 +106,8 @@ INSERT INTO auth.identities (
   updated_at
 )
 VALUES
-  ('11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111111', '{"sub":"11111111-1111-1111-1111-111111111111","email":"admin@abrainoconcious.com"}'::jsonb, 'email', NOW(), NOW(), NOW()),
-  ('22222222-2222-2222-2222-222222222222', '22222222-2222-2222-2222-222222222222', '{"sub":"22222222-2222-2222-2222-222222222222","email":"staff@abrainoconcious.com"}'::jsonb, 'email', NOW(), NOW(), NOW()),
+  ('11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111111', '{"sub":"11111111-1111-1111-1111-111111111111","email":"admin@abrainoconscious.com"}'::jsonb, 'email', NOW(), NOW(), NOW()),
+  ('22222222-2222-2222-2222-222222222222', '22222222-2222-2222-2222-222222222222', '{"sub":"22222222-2222-2222-2222-222222222222","email":"staff@abrainoconscious.com"}'::jsonb, 'email', NOW(), NOW(), NOW()),
   ('33333333-3333-3333-3333-333333333333', '33333333-3333-3333-3333-333333333333', '{"sub":"33333333-3333-3333-3333-333333333333","email":"arjun.enrolled@example.com"}'::jsonb, 'email', NOW(), NOW(), NOW()),
   ('44444444-4444-4444-4444-444444444444', '44444444-4444-4444-4444-444444444444', '{"sub":"44444444-4444-4444-4444-444444444444","email":"priya.new@example.com"}'::jsonb, 'email', NOW(), NOW(), NOW())
 ON CONFLICT (provider_id, provider) DO NOTHING;
@@ -434,12 +434,12 @@ VALUES
   (
     'e1111111-1111-1111-1111-111111111111',
     'https://us02web.zoom.us/j/82736481920?pwd=secretDay1Join',
-    'https://video.abrainoconcious.com/recordings/sprint-day-1-recording.m3u8'
+    'https://video.abrainoconscious.com/recordings/sprint-day-1-recording.m3u8'
   ),
   (
     'e2222222-2222-2222-2222-222222222222',
     'https://us02web.zoom.us/j/82736481920?pwd=secretDay2Join',
-    'https://video.abrainoconcious.com/recordings/sprint-day-2-recording.m3u8'
+    'https://video.abrainoconscious.com/recordings/sprint-day-2-recording.m3u8'
   ),
   (
     'e4444444-4444-4444-4444-444444444444',
@@ -479,13 +479,13 @@ VALUES
   (
     'fee11111-1111-1111-1111-111111111111',
     'f1111111-1111-1111-1111-111111111111',
-    'https://video.abrainoconcious.com/hls/f1111111/master.m3u8',
+    'https://video.abrainoconscious.com/hls/f1111111/master.m3u8',
     '[{"title": "Lesson 1 Summary PDF", "url": "/attachments/lesson-1-notes.pdf"}]'::jsonb
   ),
   (
     'fee22222-2222-2222-2222-222222222222',
     'f2222222-2222-2222-2222-222222222222',
-    'https://video.abrainoconcious.com/hls/f2222222/master.m3u8',
+    'https://video.abrainoconscious.com/hls/f2222222/master.m3u8',
     '[{"title": "Friction Index Calculator", "url": "/attachments/friction-calc.pdf"}]'::jsonb
   );
 
@@ -992,7 +992,7 @@ INSERT INTO site_settings (
 VALUES (
   true,
   'ABrainoConscious',
-  'support@abrainoconcious.com',
+  'support@abrainoconscious.com',
   '+919876543210',
   '07AAAAA0000A1Z5',
   'All educational content and trademarks are property of ABrainoConscious. Unauthorized recording, downloading, or distribution of video courses is strictly prohibited and subject to legal prosecution under the Indian Copyright Act, 1957.',

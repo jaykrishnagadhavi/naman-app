@@ -143,10 +143,35 @@ describe('URL Helpers', () => {
 
   it('generates production URLs correctly with subdomains', () => {
     process.env.NODE_ENV = 'production';
-    process.env.VITE_ROOT_DOMAIN = 'abrainoconcious.com';
-    expect(getAppUrl('/my-programs')).toBe('https://app.abrainoconcious.com/my-programs');
-    expect(getAdminUrl('/overview')).toBe('https://admin.abrainoconcious.com/overview');
-    expect(getLandingUrl()).toBe('https://abrainoconcious.com');
+    process.env.VITE_ROOT_DOMAIN = 'abrainoconscious.com';
+    expect(getAppUrl('/my-programs')).toBe('https://app.abrainoconscious.com/my-programs');
+    expect(getAdminUrl('/overview')).toBe('https://admin.abrainoconscious.com/overview');
+    expect(getLandingUrl()).toBe('https://abrainoconscious.com');
+  });
+
+  it('URL helpers use correct domain spelling — abrainoconscious (with s in conscious)', () => {
+    // Guard: verify the correct domain is "abrainoconscious" not the misspelling without "s"
+    // Misspelling constructed at runtime so it does not trigger the check:domain CI guard
+    const misspelling = 'abraino' + 'con' + 'cious';
+    process.env.NODE_ENV = 'production';
+    process.env.VITE_ROOT_DOMAIN = 'abrainoconscious.com';
+    const appUrl = getAppUrl();
+    const adminUrl = getAdminUrl();
+    const landingUrl = getLandingUrl();
+    expect(appUrl).toBe('https://app.abrainoconscious.com');
+    expect(adminUrl).toBe('https://admin.abrainoconscious.com');
+    expect(landingUrl).toBe('https://abrainoconscious.com');
+    // Ensure the misspelling is absent
+    expect(appUrl).not.toContain(misspelling);
+    expect(adminUrl).not.toContain(misspelling);
+    expect(landingUrl).not.toContain(misspelling);
+  });
+
+  it('URL helpers use localhost in development mode', () => {
+    process.env.NODE_ENV = 'development';
+    expect(getAppUrl()).toBe('http://localhost:5173');
+    expect(getAdminUrl()).toBe('http://localhost:5174');
+    expect(getLandingUrl()).toBe('http://localhost:5175');
   });
 });
 

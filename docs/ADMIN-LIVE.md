@@ -10,12 +10,12 @@ Welcome, Naman! This guide provides the step-by-step daily routine for running l
 Every day of an active cohort challenge (e.g. *21-Day Mind & Focus Reset*), follow this simple routine:
 
 ### Step 1: Open Your Admin Studio
-1. Open your browser and go to `https://admin.abrainoconcious.com`.
+1. Open your browser and go to `https://admin.abrainoconscious.com`.
 2. Sign in with your admin email and password.
 3. You will immediately land on your **Platform Overview** page.
 
 ### Step 2: Today's Live Link Controller Card
-At the very top of your **Overview** page (and at `https://admin.abrainoconcious.com/sessions`), you will see the **Today's Live Control** card:
+At the very top of your **Overview** page (and at `https://admin.abrainoconscious.com/sessions`), you will see the **Today's Live Control** card:
 - It shows today's cohort day (e.g. `DAY 4: Taming the Inner Critic`).
 - It shows the scheduled time in Indian Standard Time (IST) and the number of active enrolled students.
 
@@ -87,7 +87,7 @@ Before publishing tasks or links, you can test the exact student experience:
 
 ## 6. Broadcasting Announcements & Mentorship Messages
 
-Go to `https://admin.abrainoconcious.com/announcements` to send updates:
+Go to `https://admin.abrainoconscious.com/announcements` to send updates:
 
 ### Sending an Urgent Broadcast:
 1. Click **"Composer"**.

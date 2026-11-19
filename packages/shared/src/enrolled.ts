@@ -652,7 +652,8 @@ export async function adminEnrollStudent(
   supabase: SupabaseClient,
   params: {
     userEmailOrId: string;
-    programId: string;
+    programId?: string | null;
+    bundleId?: string | null;
     accessUntil?: string | null;
     sendNotification?: boolean;
   }
@@ -660,7 +661,8 @@ export async function adminEnrollStudent(
   try {
     const { data, error } = await supabase.rpc('admin_enroll', {
       p_user_email_or_id: params.userEmailOrId,
-      p_program_id: params.programId,
+      p_program_id: params.programId || null,
+      p_bundle_id: params.bundleId || null,
       p_access_until: params.accessUntil || null,
       p_send_notification: params.sendNotification ?? true,
     });

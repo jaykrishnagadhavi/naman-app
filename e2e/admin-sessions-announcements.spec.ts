@@ -6,7 +6,7 @@ test.describe('Step 5 Admin Sessions Manager & Announcements Flow', () => {
   }) => {
     // Login as Admin
     await page.goto('http://127.0.0.1:5174/login');
-    await page.fill('input[placeholder="admin@abrainoconcious.com"]', 'admin@abrainoconscious.com');
+    await page.fill('input[placeholder="admin@abrainoconscious.com"]', 'admin@abrainoconscious.com');
     await page.fill('input[placeholder="Your admin password"]', 'Password123!');
     await page.click('button[type="submit"]:has-text("Sign In to Studio")');
 
@@ -27,7 +27,7 @@ test.describe('Step 5 Admin Sessions Manager & Announcements Flow', () => {
 
   test('2. Generate a 7-day challenge schedule and bulk edit titles', async ({ page }) => {
     await page.goto('http://127.0.0.1:5174/login');
-    await page.fill('input[placeholder="admin@abrainoconcious.com"]', 'admin@abrainoconscious.com');
+    await page.fill('input[placeholder="admin@abrainoconscious.com"]', 'admin@abrainoconscious.com');
     await page.fill('input[placeholder="Your admin password"]', 'Password123!');
     await page.click('button[type="submit"]:has-text("Sign In to Studio")');
     await page.waitForURL((url) => url.pathname === '/');
@@ -59,7 +59,7 @@ test.describe('Step 5 Admin Sessions Manager & Announcements Flow', () => {
     page,
   }) => {
     await page.goto('http://127.0.0.1:5174/login');
-    await page.fill('input[placeholder="admin@abrainoconcious.com"]', 'admin@abrainoconscious.com');
+    await page.fill('input[placeholder="admin@abrainoconscious.com"]', 'admin@abrainoconscious.com');
     await page.fill('input[placeholder="Your admin password"]', 'Password123!');
     await page.click('button[type="submit"]:has-text("Sign In to Studio")');
     await page.waitForURL((url) => url.pathname === '/');
@@ -86,7 +86,7 @@ test.describe('Step 5 Admin Sessions Manager & Announcements Flow', () => {
 
   test('4. Mark Live, Mark Ended, and recording URL prompt', async ({ page }) => {
     await page.goto('http://127.0.0.1:5174/login');
-    await page.fill('input[placeholder="admin@abrainoconcious.com"]', 'admin@abrainoconscious.com');
+    await page.fill('input[placeholder="admin@abrainoconscious.com"]', 'admin@abrainoconscious.com');
     await page.fill('input[placeholder="Your admin password"]', 'Password123!');
     await page.click('button[type="submit"]:has-text("Sign In to Studio")');
     await page.waitForURL((url) => url.pathname === '/');
@@ -120,7 +120,7 @@ test.describe('Step 5 Admin Sessions Manager & Announcements Flow', () => {
 
   test('5. Preview as student card modal', async ({ page }) => {
     await page.goto('http://127.0.0.1:5174/login');
-    await page.fill('input[placeholder="admin@abrainoconcious.com"]', 'admin@abrainoconscious.com');
+    await page.fill('input[placeholder="admin@abrainoconscious.com"]', 'admin@abrainoconscious.com');
     await page.fill('input[placeholder="Your admin password"]', 'Password123!');
     await page.click('button[type="submit"]:has-text("Sign In to Studio")');
     await page.waitForURL((url) => url.pathname === '/');
@@ -139,7 +139,7 @@ test.describe('Step 5 Admin Sessions Manager & Announcements Flow', () => {
     page,
   }) => {
     await page.goto('http://127.0.0.1:5174/login');
-    await page.fill('input[placeholder="admin@abrainoconcious.com"]', 'admin@abrainoconscious.com');
+    await page.fill('input[placeholder="admin@abrainoconscious.com"]', 'admin@abrainoconscious.com');
     await page.fill('input[placeholder="Your admin password"]', 'Password123!');
     await page.click('button[type="submit"]:has-text("Sign In to Studio")');
     await page.waitForURL((url) => url.pathname === '/');

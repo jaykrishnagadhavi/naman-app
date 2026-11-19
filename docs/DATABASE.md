@@ -469,6 +469,37 @@ Programs in `draft`, `archived`, or `completed` states may have null images/pric
 10. **`admin_update_site_settings(p_settings)` & `get_public_site_settings()`**:
     - Administrative configuration management and public configuration retrieval for brand, legal texts, helplines, and maintenance mode gating.
 
+---
+
+## 12. Step 10: Course Builder, Video Transcoding & Bundle Architecture
+
+### 12.1 Schema Extensions
+1. **`course_sections`**: Added `release_mode` (`immediate | fixed_date | days_after_enrolment`), `release_at` (TIMESTAMPTZ), `release_offset_days` (INT).
+2. **`lessons`**: Added `program_id` (denormalized FK to `programs` with cascade), `type` (`video | text | pdf | link`), `thumbnail_srcset` (JSONB), `release_mode`, `release_offset_days`, `subtitles` (JSONB), `attachments` (JSONB), `body` (TEXT for rich text), `external_url` (TEXT).
+3. **`videos`**: Added `width` (INT), `height` (INT), `thumbnail_candidates` (JSONB: 3 auto-extracted frames), `created_by` (UUID FK to profiles).
+4. **`video_keys`**: Added `key_encrypted` (AES-256-GCM ciphertext) and `iv` (GCM initialization vector). Protected with `video_keys_deny_all` RLS policy—strictly service-role access only.
+5. **`bundles`**: Added `poster_image_url`, `cover_image_url`, `status`.
+
+### 12.2 Security Definer Procedures
+1. **`can_view_lesson(p_lesson_id)`**:
+   - `SECURITY DEFINER`, `SET search_path = public`.
+   - Admin & staff have instant access.
+   - Non-authenticated callers can only view if `is_free_preview = true` and `is_published = true`.
+   - Enrolled students are evaluated against section and lesson drip rules:
+     - `fixed_date`: Rejects if current time is before `release_at`.
+     - `days_after_enrolment`: Rejects if current time is before `enrolled_at + offset`.
+2. **`admin_enroll(p_user_email_or_id, p_program_id, p_access_until, p_send_notification, p_bundle_id)`**:
+   - Extended to support bundle enrollment: Resolves bundle items, enrolls the student in every program in the bundle idempotently, sends notifications, and writes an audit log entry.
+3. **`admin_get_course_content(p_program_id)`**:
+   - Returns structured curriculum: sections, nested lessons, attached video metadata, renditions, processing progress, and media references.
+4. **`admin_reorder_sections(p_program_id, p_section_ids)`** & **`admin_reorder_lessons(p_section_id, p_lesson_ids)`**:
+   - Atomically updates sequence ordering for drag-and-drop operations with optimistic UI support.
+5. **`admin_save_lesson(p_lesson)`**:
+   - Saves lesson fields and atomically updates `lesson_media` and video binding with audit logging.
+6. **`admin_list_bundles()` & `admin_save_bundle(p_bundle)`**:
+   - Administrative bundle lifecycle management with automatic `bundle_items` synchronization.
+
+
 
 
 

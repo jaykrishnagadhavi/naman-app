@@ -8,9 +8,9 @@
 
 ```
 ├── apps/
-│   ├── landing/    # Public conversion & storytelling site (Port 5175) -> abrainoconcious.com
-│   ├── web/        # Student application & video player (Port 5173) -> app.abrainoconcious.com
-│   └── admin/      # Creator control panel for Naman (Port 5174) -> admin.abrainoconcious.com
+│   ├── landing/    # Public conversion & storytelling site (Port 5175) -> abrainoconscious.com
+│   ├── web/        # Student application & video player (Port 5173) -> app.abrainoconscious.com
+│   └── admin/      # Creator control panel for Naman (Port 5174) -> admin.abrainoconscious.com
 ├── packages/
 │   ├── ui/         # Shared design system, Tailwind preset, Radix components & Img pipeline
 │   └── shared/     # Shared types, Zod schemas, typed env loaders & formatting utilities
@@ -102,9 +102,9 @@ Each app includes an `.env.example` file for client-side configuration:
 ```env
 VITE_SUPABASE_URL=https://placeholder-project.supabase.co
 VITE_SUPABASE_ANON_KEY=placeholder-anon-key
-VITE_ROOT_DOMAIN=abrainoconcious.com
+VITE_ROOT_DOMAIN=abrainoconscious.com
 VITE_RAZORPAY_KEY_ID=rzp_test_placeholder
-VITE_VIDEO_DOMAIN=video.abrainoconcious.com
+VITE_VIDEO_DOMAIN=video.abrainoconscious.com
 ```
 A typed Zod loader (`packages/shared/src/env.ts`) validates environment variables upon startup with clear errors if required keys are missing.
 
@@ -113,7 +113,7 @@ The repository root includes a `.env.example` template for backend tasks and adm
 ```env
 SUPABASE_URL=http://127.0.0.1:54321
 SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
-ADMIN_EMAILS=admin@abrainoconcious.com,creator@abrainoconcious.com
+ADMIN_EMAILS=admin@abrainoconscious.com,creator@abrainoconscious.com
 ```
 
 ### Seeding Administrator Accounts

@@ -1,0 +1,96 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    container_name: naman-video-caddy
+    restart: unless-stopped
+    ports:
+      - "8090:8090"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - video-api
+      - tusd
+    networks:
+      - video-net
+
+  tusd:
+    image: tusproject/tusd:latest
+    container_name: naman-video-tusd
+    restart: unless-stopped
+    command:
+      - "-upload-dir=/data/incoming"
+      - "-base-path=/files/"
+      - "-behind-proxy"
+      - "-cors-allow-headers=Upload-Token,Authorization"
+      - "-cors-expose-headers=Location,Upload-Offset,Upload-Length,Tus-Resumable,Upload-Metadata,Tus-Version,Tus-Extension,Tus-Max-Size"
+      - "-hooks-http=http://video-api:3000/hooks/tus"
+      - "-hooks-http-forward-headers=Upload-Token,Authorization"
+      - "-max-size=10737418240"
+    volumes:
+      - video_data:/data
+    depends_on:
+      - video-api
+    networks:
+      - video-net
+
+  video-api:
+    build:
+      context: ../..
+      dockerfile: services/video/Dockerfile
+    container_name: naman-video-api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      - PORT=3000
+      - DATA_DIR=/data
+      - REDIS_URL=redis://redis:6379
+      - NODE_OPTIONS=--experimental-websocket
+    volumes:
+      - video_data:/data
+    depends_on:
+      - redis
+    networks:
+      - video-net
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: services/video/Dockerfile
+    container_name: naman-video-worker
+    restart: unless-stopped
+    command: ["node", "dist/worker-runner.js"]
+    env_file:
+      - .env
+    environment:
+      - DATA_DIR=/data
+      - REDIS_URL=redis://redis:6379
+      - NODE_OPTIONS=--experimental-websocket
+    volumes:
+      - video_data:/data
+    depends_on:
+      - redis
+    networks:
+      - video-net
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  redis:
+    image: redis:7-alpine
+    container_name: naman-video-redis
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+    networks:
+      - video-net
+
+volumes:
+  video_data:
+  redis_data:
+
+networks:
+  video-net:
+    driver: bridge
+

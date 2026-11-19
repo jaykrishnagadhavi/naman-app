@@ -15,7 +15,7 @@ export function getRootDomain(): string {
       return metaEnv.VITE_ROOT_DOMAIN;
     }
   }
-  return 'abrainoconcious.com';
+  return 'abrainoconscious.com';
 }
 
 export function isDevEnvironment(): boolean {

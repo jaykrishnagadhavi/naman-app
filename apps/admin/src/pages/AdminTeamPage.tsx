@@ -441,7 +441,7 @@ export const AdminTeamPage: React.FC = () => {
               </label>
               <input
                 type="email"
-                placeholder="colleague@abrainoconcious.com"
+                placeholder="colleague@abrainoconscious.com"
                 value={addEmail}
                 onChange={(e) => setAddEmail(e.target.value)}
                 className="w-full rounded-lg border border-[#1A373E] bg-[#0E2024] px-3 py-2 text-xs text-white placeholder-[#8D9FA4] focus:outline-none focus:border-amber-500/50"
@@ -465,7 +465,7 @@ export const AdminTeamPage: React.FC = () => {
             <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
               <div className="font-semibold text-white">Login Instructions:</div>
               <p className="mt-0.5 text-amber-200/90 leading-relaxed text-[11px]">
-                Invited members should sign in at <strong className="text-white">admin.{import.meta.env.VITE_ROOT_DOMAIN || 'abrainoconcious.com'}</strong> using Google OAuth or magic link with this exact email address. No password email is sent.
+                Invited members should sign in at <strong className="text-white">admin.{import.meta.env.VITE_ROOT_DOMAIN || 'abrainoconscious.com'}</strong> using Google OAuth or magic link with this exact email address. No password email is sent.
               </p>
             </div>
           </DialogBody>

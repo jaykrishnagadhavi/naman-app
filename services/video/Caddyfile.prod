@@ -1,0 +1,39 @@
+{
+	email support@{$ROOT_DOMAIN:abrainoconscious.com}
+}
+
+video.{$ROOT_DOMAIN:abrainoconscious.com} {
+	# Hardened Security Headers
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Content-Security-Policy "default-src 'none'; media-src 'self' blob:; script-src 'none'; style-src 'none';"
+		Access-Control-Allow-Credentials "true"
+		-Server
+	}
+
+	# Rate Limiting & Upload Path for tusd
+	handle /files* {
+		reverse_proxy tusd:8080 {
+			header_up Host {http.request.hostport}
+			header_up X-Forwarded-Host {http.request.hostport}
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	# Reverse proxy video-api
+	handle {
+		reverse_proxy video-api:3000 {
+			header_up Host {http.request.hostport}
+			header_up X-Forwarded-Host {http.request.hostport}
+			header_up X-Forwarded-Proto {scheme}
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Real-IP {remote_host}
+		}
+	}
+}
+

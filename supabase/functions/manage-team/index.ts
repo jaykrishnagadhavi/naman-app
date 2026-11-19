@@ -5,7 +5,7 @@ import { z } from "https://esm.sh/zod@3.22.4";
 // Environment Configuration
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-const ROOT_DOMAIN = Deno.env.get("VITE_ROOT_DOMAIN") || "abrainoconcious.com";
+const ROOT_DOMAIN = Deno.env.get("VITE_ROOT_DOMAIN") || "abrainoconscious.com";
 
 // In-Memory Rate Limiting: 60 requests per minute per IP / caller
 interface RateLimitEntry {

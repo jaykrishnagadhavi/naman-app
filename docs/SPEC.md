@@ -12,11 +12,11 @@ Work in steps. After each step: run the app, fix errors, summarise what was buil
 
 ## 1. PRODUCT OVERVIEW
 
-- **abrainoconcious.com**: the public landing page. Story-led, premium, built to convert visitors into students
-- **app.abrainoconcious.com**: the student app. Browse, pay, join live sessions, watch courses, get messages from Naman
-- **admin.abrainoconcious.com**: private dashboard for Naman and invited staff. Create challenges and courses, publish the daily live link, send announcements, manage students, payments, coupons, content and the landing page itself
+- **abrainoconscious.com**: the public landing page. Story-led, premium, built to convert visitors into students
+- **app.abrainoconscious.com**: the student app. Browse, pay, join live sessions, watch courses, get messages from Naman
+- **admin.abrainoconscious.com**: private dashboard for Naman and invited staff. Create challenges and courses, publish the daily live link, send announcements, manage students, payments, coupons, content and the landing page itself
 
-The domain spelling is configurable: use env var `ROOT_DOMAIN=abrainoconcious.com` everywhere, never hardcode it.
+The domain spelling is configurable: use env var `ROOT_DOMAIN=abrainoconscious.com` everywhere, never hardcode it.
 
 **The learner journey:** discover on the landing page, sign up, browse the library, join a challenge or buy a course through Razorpay, land on the app showing what they bought, open today's live link or the next video, do the daily task, read Naman's messages, earn badges, finish, get a certificate.
 
@@ -80,9 +80,9 @@ Do not copy their text, logos, illustrations, photos, badge art or code. Take st
 - pnpm monorepo:
 
 ```
-/apps/landing   -> abrainoconcious.com
-/apps/web       -> app.abrainoconcious.com
-/apps/admin     -> admin.abrainoconcious.com
+/apps/landing   -> abrainoconscious.com
+/apps/web       -> app.abrainoconscious.com
+/apps/admin     -> admin.abrainoconscious.com
 /packages/ui    -> shared components, Tailwind preset, design tokens
 /packages/shared-> types, Zod schemas, Supabase client factory, utils
 /services/video -> self-hosted video stack (Docker)
@@ -145,7 +145,7 @@ Never trust the browser. Verify everything server-side.
 
 Secrets (`RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `SUPABASE_SERVICE_ROLE_KEY`, `RESEND_API_KEY`) live only in Edge Function secrets. The client gets `RAZORPAY_KEY_ID` only.
 
-## 8. PUBLIC LANDING PAGE (abrainoconcious.com)
+## 8. PUBLIC LANDING PAGE (abrainoconscious.com)
 
 Goal: convert visitors into students. Story-led, premium, fast. All text, images, FAQs and testimonials come from the database and are editable in the admin panel; programs, counts and prices are pulled live. Section order:
 
@@ -167,7 +167,7 @@ Goal: convert visitors into students. Story-led, premium, fast. All text, images
 
 A JOIN NOW button follows every major section. On mobile, a sticky bottom Join bar appears after the hero. JOIN NOW goes to `app.${ROOT_DOMAIN}/signup?program=<slug>` and returns the student to that program after login. SEO: meta and Open Graph tags, JSON-LD, sitemap, prerendered key content, Lighthouse above 90.
 
-## 9. STUDENT APP (app.abrainoconcious.com)
+## 9. STUDENT APP (app.abrainoconscious.com)
 
 The library and program preview pages are public so visitors can look around. Login is required to pay.
 
@@ -184,7 +184,7 @@ The library and program preview pages are public so visitors can look around. Lo
 - **Post-payment screen:** a celebratory confirmation showing the program and its live link or first lesson
 - Join Live logs attendance, then opens the link in a new tab. Installable PWA with an offline shell, mobile-first throughout
 
-## 10. ADMIN PANEL (admin.abrainoconcious.com)
+## 10. ADMIN PANEL (admin.abrainoconscious.com)
 
 Naman controls the entire platform from here.
 

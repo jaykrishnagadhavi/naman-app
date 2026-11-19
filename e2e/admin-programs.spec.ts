@@ -4,7 +4,7 @@ test.describe('Admin Programs Manager & Publish Checklist Flow', () => {
   test('1. Admin logs in, verifies empty/initial programs list, and navigates to editor', async ({ page }) => {
     // Login as Admin
     await page.goto('http://127.0.0.1:5174/login');
-    await page.fill('input[placeholder="admin@abrainoconcious.com"]', 'admin@abrainoconscious.com');
+    await page.fill('input[placeholder="admin@abrainoconscious.com"]', 'admin@abrainoconscious.com');
     await page.fill('input[placeholder="Your admin password"]', 'Password123!');
     await page.click('button[type="submit"]:has-text("Sign In to Studio")');
 
@@ -30,7 +30,7 @@ test.describe('Admin Programs Manager & Publish Checklist Flow', () => {
   test('2. Admin fills required fields, saves program, and verifies it appears in list', async ({ page }) => {
     // Login as Admin
     await page.goto('http://127.0.0.1:5174/login');
-    await page.fill('input[placeholder="admin@abrainoconcious.com"]', 'admin@abrainoconscious.com');
+    await page.fill('input[placeholder="admin@abrainoconscious.com"]', 'admin@abrainoconscious.com');
     await page.fill('input[placeholder="Your admin password"]', 'Password123!');
     await page.click('button[type="submit"]:has-text("Sign In to Studio")');
     await page.waitForURL((url) => url.pathname === '/');
@@ -68,7 +68,7 @@ test.describe('Admin Programs Manager & Publish Checklist Flow', () => {
 
   test('3. Search by title and filter by pillar category', async ({ page }) => {
     await page.goto('http://127.0.0.1:5174/login');
-    await page.fill('input[placeholder="admin@abrainoconcious.com"]', 'admin@abrainoconscious.com');
+    await page.fill('input[placeholder="admin@abrainoconscious.com"]', 'admin@abrainoconscious.com');
     await page.fill('input[placeholder="Your admin password"]', 'Password123!');
     await page.click('button[type="submit"]:has-text("Sign In to Studio")');
     await page.waitForURL((url) => url.pathname === '/');
@@ -90,7 +90,7 @@ test.describe('Admin Programs Manager & Publish Checklist Flow', () => {
 
   test('4. Duplicate program creates a draft copy with unique slug', async ({ page }) => {
     await page.goto('http://127.0.0.1:5174/login');
-    await page.fill('input[placeholder="admin@abrainoconcious.com"]', 'admin@abrainoconscious.com');
+    await page.fill('input[placeholder="admin@abrainoconscious.com"]', 'admin@abrainoconscious.com');
     await page.fill('input[placeholder="Your admin password"]', 'Password123!');
     await page.click('button[type="submit"]:has-text("Sign In to Studio")');
     await page.waitForURL((url) => url.pathname === '/');
@@ -110,7 +110,7 @@ test.describe('Admin Programs Manager & Publish Checklist Flow', () => {
   test('5. Staff user cannot delete programs and cannot change published prices', async ({ page }) => {
     // Login as Staff
     await page.goto('http://127.0.0.1:5174/login');
-    await page.fill('input[placeholder="admin@abrainoconcious.com"]', 'staff@abrainoconscious.com');
+    await page.fill('input[placeholder="admin@abrainoconscious.com"]', 'staff@abrainoconscious.com');
     await page.fill('input[placeholder="Your admin password"]', 'Password123!');
     await page.click('button[type="submit"]:has-text("Sign In to Studio")');
     await page.waitForURL((url) => url.pathname === '/');
@@ -125,7 +125,7 @@ test.describe('Admin Programs Manager & Publish Checklist Flow', () => {
 
   test('6. Student account is denied entry on admin routes', async ({ page }) => {
     await page.goto('http://127.0.0.1:5174/login');
-    await page.fill('input[placeholder="admin@abrainoconcious.com"]', 'arjun.enrolled@example.com');
+    await page.fill('input[placeholder="admin@abrainoconscious.com"]', 'arjun.enrolled@example.com');
     await page.fill('input[placeholder="Your admin password"]', 'Password123!');
     await page.click('button[type="submit"]:has-text("Sign In to Studio")');
 

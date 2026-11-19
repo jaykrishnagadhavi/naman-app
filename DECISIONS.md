@@ -7,9 +7,9 @@
 
 - **Package Manager:** `pnpm` workspace v12 with `pnpm-workspace.yaml` isolating apps and shared packages.
 - **Applications:**
-  - `apps/landing` (Port 5175): Public marketing and conversion surface (`abrainoconcious.com`).
-  - `apps/web` (Port 5173): Student portal with library, watch player, and community (`app.abrainoconcious.com`).
-  - `apps/admin` (Port 5174): Creator control room for Naman (`admin.abrainoconcious.com`).
+  - `apps/landing` (Port 5175): Public marketing and conversion surface (`abrainoconscious.com`).
+  - `apps/web` (Port 5173): Student portal with library, watch player, and community (`app.abrainoconscious.com`).
+  - `apps/admin` (Port 5174): Creator control room for Naman (`admin.abrainoconscious.com`).
 - **Packages:**
   - `packages/ui`: Shared React component library built with Tailwind CSS and Radix UI primitives.
   - `packages/shared`: Shared TypeScript types, Zod schemas, typed env loaders, and formatting utilities.
@@ -265,7 +265,45 @@ Following `docs/design-research/`, the UI combines the strengths of Peterson Aca
 
 ---
 
-## Step 9: Admin Business Screens, RBAC, Promotions Engine, Platform Settings & Security Layer (2026-11-14)
+## Step 10: Course Builder, Self-Hosted Video Infrastructure & HLS DRM Delivery (2026-11-16)
+
+- **Zero-Dependency Self-Hosted Video Transcoder & DRM Stack (`services/video`):**
+  - Rejected expensive SaaS DRM/hosting providers (Vimeo OTT, Cloudflare Stream, Mux, AWS Elemental MediaConvert) in favor of a containerized stack using Fastify, BullMQ, Redis, FFmpeg, and Tusd.
+  - Generates multi-bitrate HLS ladders (360p, 540p, 720p, 1080p) dynamically constrained by source resolution to prevent artificial upscaling.
+  - Video chunks are cut at 4-second intervals with aligned keyframes (`-g 96 -keyint_min 96 -sc_threshold 0`), and audio is normalized to AAC stereo at 128 kbps.
+
+- **AES-128 Segment Encryption with Ephemeral In-Memory Key Delivery:**
+  - Each transcoded video is encrypted using a unique cryptographically random 16-byte key (`crypto.randomBytes(16)`).
+  - The raw encryption key is immediately encrypted with the server's `VIDEO_MASTER_KEY` (32 bytes) using **AES-256-GCM** (with unique 12-byte IV and 16-byte authentication tag) and stored in PostgreSQL (`video_keys`).
+  - Raw keys are purged from disk and memory immediately after transcoding.
+  - Key delivery endpoint (`/api/preview/key/:videoId`) requires a signed admin preview token (role: admin/staff, 15-minute expiry).
+  - Keys are decrypted exclusively in-memory and streamed with strict anti-caching headers (`Cache-Control: no-store, no-cache, must-revalidate`, `Pragma: no-cache`).
+
+- **Strict Database RLS Isolation of `video_keys`:**
+  - Implemented `video_keys_deny_all` RLS policy on the `video_keys` table.
+  - Anonymous callers, authenticated students, and even direct admin PostgREST queries are explicitly denied read and write access to `video_keys`.
+  - Only the backend video service communicating with the Supabase `SUPABASE_SERVICE_ROLE_KEY` can access encrypted key blobs.
+
+- **PostgreSQL RLS-Enforced Cascading Drip Content Architecture (`can_view_lesson`):**
+  - Drip rules are enforced at the database level inside `can_view_lesson(p_lesson_id UUID)`:
+    1. *Immediate Release:* Unlocks immediately upon valid enrollment.
+    2. *Fixed Date Release:* Evaluated against IST timestamp `release_at`. Locked if `NOW() < release_at`.
+    3. *Days After Enrolment:* Evaluated against individual student's enrolment timestamp (`enrollments.enrolled_at + release_offset_days`).
+  - Cascading Rule: If a parent module/section is locked by a drip rule, all child lessons inherit the lock regardless of lesson-level settings.
+  - Mirroring utility `evaluateLessonDripAccess` in `packages/shared` provides real-time client UI previews without bypass capabilities.
+
+- **Multi-Course Bundles & Idempotent Enrolment (`admin_enroll`):**
+  - Created `bundles` and `bundle_items` tables with RLS and dedicated management RPCs (`admin_list_bundles`, `admin_save_bundle`).
+  - Extended `admin_enroll` to accept `p_bundle_id`. When enrolling a student in a bundle, the database automatically queries all included programs and idempotently generates or extends active enrollment records for each course.
+
+- **Resumable Chunked Ingestion (`tus.io`) with Automatic Filename Cleanup:**
+  - Ingestion utilizes the open `tus.io` protocol with 5 MB chunks, enabling pause, resume, and cellular network resilience for large video files.
+  - Fastify handles `pre-create` (token validation, storage quota check, file signature validation) and `post-finish` hooks (magic-byte validation, atomic move to `/data/originals`, DB insertion).
+  - Bulk uploader cleans complex raw filenames (e.g. `01 - Introduction_to_Pranayama_v2.mp4` -> `Introduction to Pranayama`) and automatically scaffolds draft lesson entries.
+
+- **Pre-Flight Course Launch Checklist:**
+  - Implemented 6-point pre-publish validation gate verifying title/description, pricing, cover imagery, section existence, published lessons, and video readiness before permitting course publication.
+
 
 - **SECURITY DEFINER Administrative Procedures with Explicit `search_path` Isolation:**
   - Implemented 14 administrative database RPCs: `admin_list_students`, `admin_get_student`, `admin_set_blocked`, `admin_list_orders`, `admin_revenue_stats`, `admin_attendance_report`, `admin_dashboard_stats`, `handle_deletion_request`, `validate_coupon`, `admin_list_reviews`, `admin_moderate_review`, `admin_delete_review`, `admin_update_site_settings`, `get_public_site_settings`.

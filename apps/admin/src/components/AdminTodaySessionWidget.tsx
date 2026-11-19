@@ -804,7 +804,7 @@ export const AdminTodaySessionWidget: React.FC<AdminTodaySessionWidgetProps> = (
               <DialogTitle className="font-serif text-lg font-bold text-white">Student Dashboard Preview</DialogTitle>
             </div>
             <DialogDescription className="text-xs text-[#8D9FA4]">
-              This is the exact component rendered inside the student portal (<code className="text-amber-400 font-mono">app.abrainoconcious.com</code>) using real database data and draft status.
+              This is the exact component rendered inside the student portal (<code className="text-amber-400 font-mono">app.abrainoconscious.com</code>) using real database data and draft status.
             </DialogDescription>
           </DialogHeader>
 

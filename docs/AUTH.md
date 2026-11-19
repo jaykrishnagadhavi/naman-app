@@ -43,7 +43,7 @@ Navigate to **Authentication -> URL Configuration**:
 
 - **Site URL:**
   - Development: `http://localhost:5173`
-  - Production: `https://app.<ROOT_DOMAIN>` (e.g. `https://app.abrainoconcious.com`)
+  - Production: `https://app.<ROOT_DOMAIN>` (e.g. `https://app.abrainoconscious.com`)
 - **Redirect URLs (Allow list):**
   - `http://localhost:5173/**`
   - `http://localhost:5174/**`
@@ -100,10 +100,10 @@ To install: Open the Supabase Dashboard -> **Authentication -> Email Templates**
 
 | Component | Development / Staging | Production Launch |
 | :--- | :--- | :--- |
-| **Site URL** | `http://localhost:5173` | `https://app.abrainoconcious.com` |
+| **Site URL** | `http://localhost:5173` | `https://app.abrainoconscious.com` |
 | **Google OAuth Status** | "Testing" (requires adding test user emails in GCP) | "In Production" (verified OAuth consent screen, public access) |
 | **Email SMTP** | Supabase default mail service (rate-limited to 30 emails/hr) or local Mailpit | Custom transactional SMTP provider (e.g. Resend, SendGrid, Amazon SES) configured in Supabase Auth Settings |
-| **Domain Environment** | `VITE_ROOT_DOMAIN=abrainoconcious.com` | Configured with production domain on hosting provider (e.g. Vercel / Cloudflare) |
+| **Domain Environment** | `VITE_ROOT_DOMAIN=abrainoconscious.com` | Configured with production domain on hosting provider (e.g. Vercel / Cloudflare) |
 
 ---
 
@@ -116,7 +116,7 @@ Run through this manual verification checklist before going live:
 - [ ] Sign in with personal Google account.
 - [ ] Confirm automatic redirection to `/onboarding` for first-time sign-ins.
 - [ ] Complete onboarding (name, phone, pillars, referral). Confirm redirect to student dashboard `/`.
-- [ ] Sign in with pre-seeded admin Google account (`admin@abrainoconcious.com`). Confirm `role` remains `admin` in database and profile.
+- [ ] Sign in with pre-seeded admin Google account (`admin@abrainoconscious.com`). Confirm `role` remains `admin` in database and profile.
 
 ### B. Email Confirmation Flow
 - [ ] Visit `http://localhost:5173/signup`.
@@ -166,4 +166,4 @@ Run through this manual verification checklist before going live:
 
 ### 3. "Invalid Redirect URL" from Supabase
 - **Cause:** The `redirectTo` parameter passed from `getAppUrl('/auth/callback')` or `getAdminUrl('/auth/callback')` is not in the Supabase Redirect URLs allow-list.
-- **Fix:** Add wildcard patterns (`http://localhost:5173/**`, `http://localhost:5174/**`, `https://*.abrainoconcious.com/**`) to Supabase Dashboard -> Authentication -> URL Configuration -> Redirect URLs.
+- **Fix:** Add wildcard patterns (`http://localhost:5173/**`, `http://localhost:5174/**`, `https://*.abrainoconscious.com/**`) to Supabase Dashboard -> Authentication -> URL Configuration -> Redirect URLs.

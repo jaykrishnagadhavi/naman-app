@@ -1,0 +1,766 @@
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  useAuth,
+  Button,
+  Badge,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogBody,
+  DialogFooter,
+  CATEGORY_LABELS,
+  PillarCategory,
+} from '@abrainoconscious/ui';
+import {
+  ProgramRow,
+} from '@abrainoconscious/shared';
+import {
+  Video,
+  Plus,
+  Search,
+  Grid,
+  List,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  BookOpen,
+  ArrowRight,
+  Edit,
+  Loader2,
+  Film,
+  Sparkles,
+} from 'lucide-react';
+import { AdminCoursePublishChecklistModal } from '../components/AdminCoursePublishChecklistModal';
+
+interface CourseWithCurriculum extends ProgramRow {
+  course_sections?: {
+    id: string;
+    title: string;
+    release_mode?: string;
+    release_at?: string | null;
+    lessons: {
+      id: string;
+      title: string;
+      duration_seconds: number;
+      is_published: boolean;
+      type: string;
+      video_id: string | null;
+      release_mode?: string;
+      release_at?: string | null;
+      videos?: {
+        id: string;
+        status: string;
+        duration_seconds: number;
+        error_message?: string | null;
+      } | null;
+    }[];
+  }[];
+}
+
+export const AdminCoursesPage: React.FC = () => {
+  const navigate = useNavigate();
+  const { supabase } = useAuth();
+
+  const [courses, setCourses] = useState<CourseWithCurriculum[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [needsAttentionOnly, setNeedsAttentionOnly] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'table'>('grid');
+
+  // Create Course Modal State
+  const [createModalOpen, setCreateModalOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [newTitle, setNewTitle] = useState('');
+  const [newSlug, setNewSlug] = useState('');
+  const [newCategory, setNewCategory] = useState<PillarCategory>('emotional');
+  const [newShortDesc, setNewShortDesc] = useState('');
+  const [newPriceINR, setNewPriceINR] = useState('1999');
+  const [createError, setCreateError] = useState<string | null>(null);
+
+  // Checklist modal state
+  const [checklistCourse, setChecklistCourse] = useState<CourseWithCurriculum | null>(null);
+
+  const fetchCourses = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { data, error } = await supabase
+        .from('programs')
+        .select(`
+          *,
+          course_sections (
+            id,
+            title,
+            release_mode,
+            release_at,
+            lessons (
+              id,
+              title,
+              duration_seconds,
+              is_published,
+              type,
+              video_id,
+              release_mode,
+              release_at,
+              videos (
+                id,
+                status,
+                duration_seconds,
+                error_message
+              )
+            )
+          )
+        `)
+        .eq('type', 'course')
+        .is('deleted_at', null)
+        .order('sort_order', { ascending: true });
+
+      if (error) throw error;
+      setCourses((data as unknown as CourseWithCurriculum[]) || []);
+    } catch (err) {
+      console.error('Failed to fetch courses:', err);
+    } finally {
+      setLoading(false);
+    }
+  }, [supabase]);
+
+  useEffect(() => {
+    fetchCourses();
+  }, [fetchCourses]);
+
+  // Compute stats helper
+  const getCourseMetrics = (course: CourseWithCurriculum) => {
+    const sections = course.course_sections || [];
+    const allLessons = sections.flatMap((s) => s.lessons || []);
+    const publishedLessons = allLessons.filter((l) => l.is_published);
+    const attachedVideos = allLessons.filter((l) => l.video_id != null);
+
+    const totalDurationSeconds = allLessons.reduce((acc, l) => {
+      const dur = l.duration_seconds || l.videos?.duration_seconds || 0;
+      return acc + dur;
+    }, 0);
+
+    const hours = Math.floor(totalDurationSeconds / 3600);
+    const minutes = Math.floor((totalDurationSeconds % 3600) / 60);
+    const durationFormatted = hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
+
+    const failedVideos = attachedVideos.filter((l) => l.videos?.status === 'failed');
+    const processingVideos = attachedVideos.filter(
+      (l) => l.videos?.status === 'processing' || l.videos?.status === 'queued'
+    );
+    const readyVideos = attachedVideos.filter((l) => l.videos?.status === 'ready');
+
+    const issues: string[] = [];
+    if (failedVideos.length > 0) {
+      issues.push(`${failedVideos.length} video(s) failed transcode`);
+    }
+    if (course.status === 'published' && publishedLessons.length === 0) {
+      issues.push('Published but has 0 published lessons');
+    }
+    if (!course.thumbnail_url && !course.cover_image_url) {
+      issues.push('Missing thumbnail or cover image');
+    }
+
+    const needsAttention = issues.length > 0;
+
+    return {
+      sectionCount: sections.length,
+      lessonCount: allLessons.length,
+      publishedCount: publishedLessons.length,
+      videoCount: attachedVideos.length,
+      readyVideoCount: readyVideos.length,
+      processingVideoCount: processingVideos.length,
+      failedVideoCount: failedVideos.length,
+      durationFormatted,
+      issues,
+      needsAttention,
+    };
+  };
+
+  // Filtered courses
+  const filteredCourses = useMemo(() => {
+    return courses.filter((c) => {
+      if (search.trim() && !c.title.toLowerCase().includes(search.toLowerCase().trim())) {
+        return false;
+      }
+      if (categoryFilter !== 'all' && c.category !== categoryFilter) {
+        return false;
+      }
+      if (statusFilter !== 'all' && c.status !== statusFilter) {
+        return false;
+      }
+      if (needsAttentionOnly) {
+        const { needsAttention } = getCourseMetrics(c);
+        if (!needsAttention) return false;
+      }
+      return true;
+    });
+  }, [courses, search, categoryFilter, statusFilter, needsAttentionOnly]);
+
+  const handleCreateCourse = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newTitle.trim()) return;
+
+    setCreating(true);
+    setCreateError(null);
+    try {
+      const slugVal =
+        newSlug.trim() ||
+        newTitle
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/(^-|-$)+/g, '');
+
+      const pricePaise = Math.round((parseFloat(newPriceINR) || 0) * 100);
+
+      const { data, error } = await supabase
+        .from('programs')
+        .insert({
+          title: newTitle.trim(),
+          slug: slugVal,
+          type: 'course',
+          category: newCategory,
+          description: newShortDesc.trim() || newTitle.trim(),
+          short_description: newShortDesc.trim() || newTitle.trim(),
+          price_paise: pricePaise,
+          status: 'draft',
+          sort_order: courses.length,
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+
+      // Close modal and navigate immediately to course builder!
+      setCreateModalOpen(false);
+      navigate(`/courses/${data.id}/content`);
+    } catch (err: unknown) {
+      console.error('Failed to create course:', err);
+      const msg = err instanceof Error ? err.message : 'Failed to create course';
+      setCreateError(msg);
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleTogglePublish = async (targetStatus: 'published' | 'draft') => {
+    if (!checklistCourse) return;
+    const { error } = await supabase
+      .from('programs')
+      .update({ status: targetStatus, updated_at: new Date().toISOString() })
+      .eq('id', checklistCourse.id);
+
+    if (error) throw error;
+    await fetchCourses();
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="flex items-center gap-2">
+            <h1 className="font-serif text-2xl font-bold text-white">Video Courses</h1>
+            <Badge variant="amber">Step 10</Badge>
+          </div>
+          <p className="text-xs text-[#8D9FA4]">
+            Pre-recorded video curriculum builder, self-hosted encrypted HLS delivery, and drip scheduling.
+          </p>
+        </div>
+
+        <Button
+          size="sm"
+          variant="primary"
+          onClick={() => {
+            setNewTitle('');
+            setNewSlug('');
+            setNewShortDesc('');
+            setNewPriceINR('1999');
+            setCreateModalOpen(true);
+          }}
+          className="gap-1.5 shrink-0"
+        >
+          <Plus className="h-4 w-4" /> Create Course
+        </Button>
+      </div>
+
+      {/* Filter and Search Bar */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-[#1A373E] bg-[#081619] p-4 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-1 flex-wrap items-center gap-2.5">
+          {/* Search */}
+          <div className="relative min-w-[220px] flex-1">
+            <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-[#8D9FA4]" />
+            <input
+              type="text"
+              placeholder="Search courses..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] pl-9 pr-3 py-1.5 text-xs text-white placeholder-[#8D9FA4]/50 focus:border-amber-500 focus:outline-none"
+            />
+          </div>
+
+          {/* Category Filter */}
+          <select
+            value={categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value)}
+            className="rounded-xl border border-[#1A373E] bg-[#040C0E] px-3 py-1.5 text-xs text-white focus:border-amber-500 focus:outline-none"
+          >
+            <option value="all">All Categories</option>
+            <option value="emotional">Emotional Resilience</option>
+            <option value="mental">Mental Clarity</option>
+            <option value="academic">Academic Mastery</option>
+            <option value="personal">Personal Momentum</option>
+          </select>
+
+          {/* Status Filter */}
+          <select
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="rounded-xl border border-[#1A373E] bg-[#040C0E] px-3 py-1.5 text-xs text-white focus:border-amber-500 focus:outline-none"
+          >
+            <option value="all">All Statuses</option>
+            <option value="draft">Draft</option>
+            <option value="published">Published</option>
+            <option value="archived">Archived</option>
+          </select>
+
+          {/* Needs Attention Toggle */}
+          <button
+            type="button"
+            onClick={() => setNeedsAttentionOnly(!needsAttentionOnly)}
+            className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs transition-colors ${
+              needsAttentionOnly
+                ? 'border-amber-500 bg-amber-500/10 text-amber-400 font-semibold'
+                : 'border-[#1A373E] bg-[#040C0E] text-[#8D9FA4] hover:text-white'
+            }`}
+          >
+            <AlertTriangle className="h-3.5 w-3.5" />
+            Needs Attention
+          </button>
+        </div>
+
+        {/* View Mode Toggle */}
+        <div className="flex items-center gap-1 self-end md:self-auto border border-[#1A373E] rounded-xl p-0.5 bg-[#040C0E]">
+          <button
+            type="button"
+            onClick={() => setViewMode('grid')}
+            className={`p-1.5 rounded-lg text-xs ${
+              viewMode === 'grid' ? 'bg-[#081619] text-amber-500 font-semibold' : 'text-[#8D9FA4]'
+            }`}
+            title="Grid view"
+          >
+            <Grid className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode('table')}
+            className={`p-1.5 rounded-lg text-xs ${
+              viewMode === 'table' ? 'bg-[#081619] text-amber-500 font-semibold' : 'text-[#8D9FA4]'
+            }`}
+            title="Table view"
+          >
+            <List className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Main Content Area */}
+      {loading ? (
+        <div className="flex min-h-[300px] flex-col items-center justify-center gap-2 text-center">
+          <Loader2 className="h-8 w-8 animate-spin text-amber-500" />
+          <p className="text-xs text-[#8D9FA4]">Loading course library & encoding metrics...</p>
+        </div>
+      ) : filteredCourses.length === 0 ? (
+        <div className="flex min-h-[300px] flex-col items-center justify-center rounded-2xl border border-dashed border-[#1A373E] bg-[#081619]/50 p-8 text-center">
+          <Video className="h-10 w-10 text-[#8D9FA4] mb-3" />
+          <h3 className="font-serif text-base font-semibold text-white">No Video Courses Found</h3>
+          <p className="text-xs text-[#8D9FA4] max-w-sm mt-1 mb-4">
+            {search || categoryFilter !== 'all' || statusFilter !== 'all' || needsAttentionOnly
+              ? 'No courses match the active filters. Try clearing filters.'
+              : 'Create your first pre-recorded video course with encrypted streaming curriculum.'}
+          </p>
+          <Button
+            size="sm"
+            variant="primary"
+            onClick={() => setCreateModalOpen(true)}
+            className="gap-1.5"
+          >
+            <Plus className="h-4 w-4" /> Create Course
+          </Button>
+        </div>
+      ) : viewMode === 'grid' ? (
+        /* Grid View */
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {filteredCourses.map((course) => {
+            const metrics = getCourseMetrics(course);
+            return (
+              <div
+                key={course.id}
+                className="group flex flex-col justify-between rounded-2xl border border-[#1A373E] bg-[#081619] overflow-hidden hover:border-[#2C525A] transition-all shadow-lg"
+              >
+                <div>
+                  {/* Image / Banner */}
+                  <div className="relative aspect-video w-full bg-[#040C0E] overflow-hidden border-b border-[#1A373E]">
+                    {course.thumbnail_url || course.cover_image_url ? (
+                      <img
+                        src={course.thumbnail_url || course.cover_image_url || ''}
+                        alt={course.title}
+                        className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-1 text-[#8D9FA4]">
+                        <Film className="h-8 w-8 text-[#1A373E]" />
+                        <span className="text-[10px]">No Thumbnail</span>
+                      </div>
+                    )}
+
+                    <div className="absolute top-2 left-2 flex gap-1">
+                      <Badge
+                        variant={
+                          course.status === 'published'
+                            ? 'amber'
+                            : course.status === 'archived'
+                            ? 'neutral'
+                            : 'neutral'
+                        }
+                        size="sm"
+                      >
+                        {course.status}
+                      </Badge>
+                      <Badge variant="neutral" size="sm">
+                        {CATEGORY_LABELS[course.category as PillarCategory] || course.category}
+                      </Badge>
+                    </div>
+
+                    {metrics.needsAttention && (
+                      <div className="absolute top-2 right-2">
+                        <span
+                          className="flex items-center gap-1 rounded-full bg-rose-500/90 text-white text-[10px] font-bold px-2 py-0.5 shadow backdrop-blur-sm"
+                          title={metrics.issues.join(' • ')}
+                        >
+                          <AlertTriangle className="h-3 w-3" />
+                          Needs Attention
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Body Content */}
+                  <div className="p-4 space-y-3">
+                    <div>
+                      <h3 className="font-serif text-base font-bold text-white group-hover:text-amber-400 transition-colors line-clamp-1">
+                        {course.title}
+                      </h3>
+                      <p className="text-xs text-[#8D9FA4] line-clamp-2 mt-1">
+                        {course.short_description || 'No description provided.'}
+                      </p>
+                    </div>
+
+                    {/* Stats Grid */}
+                    <div className="grid grid-cols-2 gap-2 text-xs py-2 border-y border-[#1A373E]/60 text-[#8D9FA4]">
+                      <div className="flex items-center gap-1.5">
+                        <BookOpen className="h-3.5 w-3.5 text-amber-500" />
+                        <span>
+                          {metrics.sectionCount} mod • {metrics.lessonCount} lessons
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Clock className="h-3.5 w-3.5 text-amber-500" />
+                        <span>{metrics.durationFormatted} runtime</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <Video className="h-3.5 w-3.5 text-amber-500" />
+                        <span>{metrics.videoCount} video lessons</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        {metrics.failedVideoCount > 0 ? (
+                          <span className="text-rose-400 font-semibold flex items-center gap-1">
+                            <AlertTriangle className="h-3 w-3" /> {metrics.failedVideoCount} failed
+                          </span>
+                        ) : metrics.processingVideoCount > 0 ? (
+                          <span className="text-amber-400 font-semibold flex items-center gap-1 animate-pulse">
+                            <Loader2 className="h-3 w-3 animate-spin" /> {metrics.processingVideoCount} transcoding
+                          </span>
+                        ) : (
+                          <span className="text-emerald-400 flex items-center gap-1">
+                            <CheckCircle2 className="h-3 w-3" /> {metrics.readyVideoCount}/{metrics.videoCount} Ready
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold text-white">
+                        ₹{(course.price_paise / 100).toLocaleString('en-IN')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setChecklistCourse(course)}
+                        className="text-[11px] text-amber-400 hover:underline flex items-center gap-1"
+                      >
+                        <Sparkles className="h-3 w-3" /> Checklist
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Footer Buttons */}
+                <div className="p-4 pt-0 flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    className="flex-1 gap-1 text-xs"
+                    onClick={() => navigate(`/courses/${course.id}/content`)}
+                  >
+                    Build Curriculum <ArrowRight className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="px-2.5 text-xs"
+                    onClick={() => navigate(`/programs/${course.id}`)}
+                    title="Edit program details"
+                  >
+                    <Edit className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        /* Table View */
+        <div className="rounded-2xl border border-[#1A373E] bg-[#081619] overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-[#1A373E] bg-[#040C0E] text-[#8D9FA4]">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Course</th>
+                  <th className="px-4 py-3 font-semibold">Category</th>
+                  <th className="px-4 py-3 font-semibold">Status</th>
+                  <th className="px-4 py-3 font-semibold">Curriculum</th>
+                  <th className="px-4 py-3 font-semibold">Video Encoding</th>
+                  <th className="px-4 py-3 font-semibold">Price</th>
+                  <th className="px-4 py-3 font-semibold text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#1A373E]/50">
+                {filteredCourses.map((course) => {
+                  const metrics = getCourseMetrics(course);
+                  return (
+                    <tr key={course.id} className="hover:bg-[#0E2024]/40 transition-colors">
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          <div className="h-10 w-14 rounded-lg bg-[#040C0E] overflow-hidden shrink-0 border border-[#1A373E]">
+                            {course.thumbnail_url || course.cover_image_url ? (
+                              <img
+                                src={course.thumbnail_url || course.cover_image_url || ''}
+                                alt={course.title}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : (
+                              <div className="h-full w-full flex items-center justify-center text-[#8D9FA4]">
+                                <Film className="h-4 w-4" />
+                              </div>
+                            )}
+                          </div>
+                          <div>
+                            <span className="font-semibold text-white hover:text-amber-400 cursor-pointer" onClick={() => navigate(`/courses/${course.id}/content`)}>
+                              {course.title}
+                            </span>
+                            {metrics.needsAttention && (
+                              <p className="text-[10px] text-rose-400 flex items-center gap-1 mt-0.5">
+                                <AlertTriangle className="h-2.5 w-2.5" />
+                                {metrics.issues[0]}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-[#8D9FA4]">
+                        {CATEGORY_LABELS[course.category as PillarCategory] || course.category}
+                      </td>
+                      <td className="px-4 py-3">
+                        <Badge
+                          variant={
+                            course.status === 'published'
+                              ? 'amber'
+                              : course.status === 'archived'
+                              ? 'neutral'
+                              : 'neutral'
+                          }
+                          size="sm"
+                        >
+                          {course.status}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-3 text-[#8D9FA4]">
+                        {metrics.sectionCount} mod • {metrics.lessonCount} lessons ({metrics.durationFormatted})
+                      </td>
+                      <td className="px-4 py-3">
+                        {metrics.failedVideoCount > 0 ? (
+                          <span className="text-rose-400 font-semibold flex items-center gap-1">
+                            <AlertTriangle className="h-3 w-3" /> {metrics.failedVideoCount} failed
+                          </span>
+                        ) : metrics.processingVideoCount > 0 ? (
+                          <span className="text-amber-400 font-semibold flex items-center gap-1 animate-pulse">
+                            <Loader2 className="h-3 w-3 animate-spin" /> {metrics.processingVideoCount} processing
+                          </span>
+                        ) : (
+                          <span className="text-emerald-400 flex items-center gap-1">
+                            <CheckCircle2 className="h-3 w-3" /> {metrics.readyVideoCount}/{metrics.videoCount} Ready
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-white font-medium">
+                        ₹{(course.price_paise / 100).toLocaleString('en-IN')}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => setChecklistCourse(course)}
+                            className="text-[11px]"
+                          >
+                            Checklist
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="primary"
+                            onClick={() => navigate(`/courses/${course.id}/content`)}
+                            className="text-[11px]"
+                          >
+                            Curriculum
+                          </Button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* Create Course Modal */}
+      <Dialog open={createModalOpen} onOpenChange={setCreateModalOpen}>
+        <DialogContent size="md" className="bg-[#081619] border-[#1A373E]">
+          <form onSubmit={handleCreateCourse}>
+            <DialogHeader className="border-b border-[#1A373E] pb-3">
+              <DialogTitle className="text-white text-base font-serif flex items-center gap-2">
+                <Plus className="h-4 w-4 text-amber-500" /> Create Video Course
+              </DialogTitle>
+              <DialogDescription className="text-xs text-[#8D9FA4]">
+                Create a new modular video curriculum. You will be redirected straight to the curriculum tree builder.
+              </DialogDescription>
+            </DialogHeader>
+
+            <DialogBody className="space-y-3 py-4 text-xs">
+              {createError && (
+                <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
+                  {createError}
+                </div>
+              )}
+              <div>
+                <label className="font-semibold text-white block mb-1">Course Title *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="e.g. Master Your Mindset in 30 Days"
+                  value={newTitle}
+                  onChange={(e) => {
+                    setNewTitle(e.target.value);
+                    if (!newSlug) {
+                      setNewSlug(
+                        e.target.value
+                          .toLowerCase()
+                          .replace(/[^a-z0-9]+/g, '-')
+                          .replace(/(^-|-$)+/g, '')
+                      );
+                    }
+                  }}
+                  className="w-full rounded-lg border border-[#1A373E] bg-[#040C0E] px-3 py-2 text-xs text-white focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="font-semibold text-white block mb-1">Slug *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newSlug}
+                    onChange={(e) => setNewSlug(e.target.value)}
+                    className="w-full rounded-lg border border-[#1A373E] bg-[#040C0E] px-3 py-2 text-xs text-white focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="font-semibold text-white block mb-1">Pillar Category</label>
+                  <select
+                    value={newCategory}
+                    onChange={(e) => setNewCategory(e.target.value as PillarCategory)}
+                    className="w-full rounded-lg border border-[#1A373E] bg-[#040C0E] px-3 py-2 text-xs text-white focus:border-amber-500 focus:outline-none"
+                  >
+                    <option value="emotional">Emotional Resilience</option>
+                    <option value="mental">Mental Clarity</option>
+                    <option value="academic">Academic Mastery</option>
+                    <option value="personal">Personal Momentum</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="font-semibold text-white block mb-1">Price (₹ INR)</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={newPriceINR}
+                  onChange={(e) => setNewPriceINR(e.target.value)}
+                  className="w-full rounded-lg border border-[#1A373E] bg-[#040C0E] px-3 py-2 text-xs text-white focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="font-semibold text-white block mb-1">Short Description</label>
+                <textarea
+                  rows={2}
+                  placeholder="One or two sentences describing what students will achieve..."
+                  value={newShortDesc}
+                  onChange={(e) => setNewShortDesc(e.target.value)}
+                  className="w-full rounded-lg border border-[#1A373E] bg-[#040C0E] px-3 py-2 text-xs text-white focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+            </DialogBody>
+
+            <DialogFooter className="border-t border-[#1A373E] pt-3 flex justify-between">
+              <Button size="sm" variant="secondary" type="button" onClick={() => setCreateModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button size="sm" variant="primary" type="submit" disabled={creating || !newTitle.trim()}>
+                {creating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Create & Open Curriculum'}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Publish Checklist Modal */}
+      {checklistCourse && (
+        <AdminCoursePublishChecklistModal
+          program={checklistCourse}
+          sections={checklistCourse.course_sections || []}
+          isOpen={Boolean(checklistCourse)}
+          onClose={() => setChecklistCourse(null)}
+          onPublishToggle={handleTogglePublish}
+        />
+      )}
+    </div>
+  );
+};

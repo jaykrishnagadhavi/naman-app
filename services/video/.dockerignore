@@ -1,0 +1,16 @@
+# Dependencies
+node_modules
+.pnpm-store
+
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Build artifacts
+dist
+build
+
+# Data volumes
+data
+*.log

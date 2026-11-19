@@ -207,7 +207,7 @@ export const AdminPiracyPage: React.FC = () => {
             <span className="text-white font-semibold block">Rate Limit:</span> Blocks downloads faster than 3x real-time
           </div>
           <div className="p-3 rounded border border-[#1A373E] bg-[#0E2024]">
-            <span className="text-white font-semibold block">Origin Verification:</span> app.abrainoconcious.com locked
+            <span className="text-white font-semibold block">Origin Verification:</span> app.{import.meta.env.VITE_ROOT_DOMAIN || 'abrainoconscious.com'} locked
           </div>
         </div>
       </div>

@@ -258,8 +258,8 @@ test.describe('Admin Step 5 QA & Bug Fix Verification Suite', () => {
       await editor.fill('Please remember to bring your journal for tomorrows evening session.');
     }
 
-    // Verify live preview shows correct domain (no abrainoconcious.com typo)
-    await expect(page.locator('text=abrainoconcious.com')).not.toBeVisible();
+    // Verify live preview shows correct domain (no abrainoconscious.com typo)
+    await expect(page.locator('text=abrainoconscious.com')).not.toBeVisible();
 
     await page.screenshot({ path: path.join(QA_DIR, '06-announcement-composer-desktop.png') });
 

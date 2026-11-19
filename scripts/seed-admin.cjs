@@ -143,7 +143,7 @@ function getAdminEmails() {
   const raw =
     process.env.ADMIN_EMAILS !== undefined && process.env.ADMIN_EMAILS !== null && process.env.ADMIN_EMAILS.trim() !== ''
       ? process.env.ADMIN_EMAILS
-      : (process.env.ADMIN_EMAIL || 'admin@abrainoconcious.com');
+      : (process.env.ADMIN_EMAIL || 'admin@abrainoconscious.com');
 
   const emails = raw
     .split(',')

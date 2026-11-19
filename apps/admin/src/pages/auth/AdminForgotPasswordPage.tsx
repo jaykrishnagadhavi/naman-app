@@ -84,7 +84,7 @@ export const AdminForgotPasswordPage: React.FC = () => {
                 type="email"
                 required
                 autoComplete="email"
-                placeholder="admin@abrainoconcious.com"
+                placeholder="admin@abrainoconscious.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#556B71] focus:border-amber-500 focus:outline-none"

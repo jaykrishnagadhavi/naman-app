@@ -334,7 +334,7 @@ export const AdminLoginPage: React.FC = () => {
                   type="email"
                   required
                   autoComplete="email"
-                  placeholder="admin@abrainoconcious.com"
+                  placeholder="admin@abrainoconscious.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   disabled={cooldownRemaining > 0}
@@ -399,7 +399,7 @@ export const AdminLoginPage: React.FC = () => {
                   type="email"
                   required
                   autoComplete="email"
-                  placeholder="admin@abrainoconcious.com"
+                  placeholder="admin@abrainoconscious.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   disabled={cooldownRemaining > 0}

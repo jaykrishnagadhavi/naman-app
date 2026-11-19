@@ -10,6 +10,7 @@ import {
   SiteSettingsFormSchema,
   SiteSettingsFormValues,
   HelplineEntry,
+  getRootDomain,
 } from '@abrainoconscious/shared';
 import {
   Building2,
@@ -28,9 +29,21 @@ import {
   Lock,
   LogOut,
   ExternalLink,
+  Server,
+  HardDrive,
+  Activity,
 } from 'lucide-react';
+import {
+  getVideoServiceUrl,
+  fetchVideoServerHealth,
+  fetchVideoDiskUsage,
+  fetchVideoQueueStatus,
+  VideoServerHealth,
+  VideoDiskUsage,
+  VideoQueueStatus,
+} from '../lib/video-api';
 
-type TabKey = 'brand' | 'business' | 'legal' | 'support' | 'sessions' | 'site' | 'security';
+type TabKey = 'brand' | 'business' | 'legal' | 'support' | 'sessions' | 'site' | 'security' | 'video';
 
 export const AdminSettingsPage: React.FC = () => {
   const { supabase, profile, signOut } = useAuth();
@@ -41,12 +54,36 @@ export const AdminSettingsPage: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
+  // Video Server Stats State
+  const [videoHealth, setVideoHealth] = useState<VideoServerHealth | null>(null);
+  const [videoDisk, setVideoDisk] = useState<VideoDiskUsage | null>(null);
+  const [videoQueue, setVideoQueue] = useState<VideoQueueStatus | null>(null);
+  const [fetchingVideoStats, setFetchingVideoStats] = useState(false);
+
+  const loadVideoStats = useCallback(async () => {
+    setFetchingVideoStats(true);
+    try {
+      const [h, d, q] = await Promise.all([
+        fetchVideoServerHealth(),
+        fetchVideoDiskUsage(supabase),
+        fetchVideoQueueStatus(supabase),
+      ]);
+      setVideoHealth(h);
+      setVideoDisk(d);
+      setVideoQueue(q);
+    } catch (err) {
+      console.warn('Error loading video server stats:', err);
+    } finally {
+      setFetchingVideoStats(false);
+    }
+  }, [supabase]);
+
   // Form State
   const [form, setForm] = useState<SiteSettingsFormValues>({
     brand_name: 'ABrainoConscious',
     logo_url: '',
     favicon_url: '',
-    support_email: 'support@abrainoconscious.com',
+    support_email: `support@${getRootDomain()}`,
     support_whatsapp: '+919876543210',
     social_links: {
       youtube: 'https://youtube.com/@abrainoconscious',
@@ -120,7 +157,7 @@ export const AdminSettingsPage: React.FC = () => {
           brand_name: data.brand_name || 'ABrainoConscious',
           logo_url: data.logo_url || '',
           favicon_url: data.favicon_url || '',
-          support_email: data.support_email || 'support@abrainoconscious.com',
+          support_email: data.support_email || `support@${getRootDomain()}`,
           support_whatsapp: data.support_whatsapp || '',
           social_links: data.social_links || { youtube: '', instagram: '', twitter: '', linkedin: '' },
           channel_subscriber_count: data.channel_subscriber_count || 0,
@@ -174,6 +211,12 @@ export const AdminSettingsPage: React.FC = () => {
   useEffect(() => {
     loadSettings();
   }, [loadSettings]);
+
+  useEffect(() => {
+    if (activeTab === 'video') {
+      loadVideoStats();
+    }
+  }, [activeTab, loadVideoStats]);
 
   // Handle Save
   const handleSave = async (e?: React.FormEvent) => {
@@ -278,6 +321,7 @@ export const AdminSettingsPage: React.FC = () => {
     { key: 'sessions', label: 'Live Sessions', icon: Video },
     { key: 'site', label: 'Site & Maintenance', icon: Globe },
     { key: 'security', label: 'Security & Auth', icon: Shield },
+    { key: 'video', label: 'Video Server & Storage', icon: Server },
   ];
 
   return (
@@ -1071,6 +1115,195 @@ export const AdminSettingsPage: React.FC = () => {
                 >
                   Sign Out Everywhere
                 </Button>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 8: VIDEO SERVER & STORAGE */}
+          {activeTab === 'video' && (
+            <div className="space-y-6">
+              {/* Server Status Header */}
+              <div className="rounded-2xl border border-[#1A373E] bg-[#081619] p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div>
+                    <h3 className="font-serif text-sm font-bold text-white flex items-center gap-2">
+                      <Server className="h-4 w-4 text-amber-400" /> Self-Hosted Video Streaming Engine
+                    </h3>
+                    <p className="text-xs text-[#8D9FA4] mt-0.5">
+                      Fastify + BullMQ + Redis + FFmpeg transcoding service for AES-128 HLS encrypted video delivery.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={loadVideoStats}
+                      disabled={fetchingVideoStats}
+                      className="gap-1.5 text-xs"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${fetchingVideoStats ? 'animate-spin' : ''}`} />
+                      Refresh Health
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-[#1A373E]/60 text-xs">
+                  <div className="rounded-xl border border-[#1A373E] bg-[#040C0E] p-3 space-y-1">
+                    <span className="text-[#8D9FA4] text-[11px] block">Service Host</span>
+                    <span className="font-mono text-white font-semibold truncate block">
+                      {getVideoServiceUrl()}
+                    </span>
+                  </div>
+
+                  <div className="rounded-xl border border-[#1A373E] bg-[#040C0E] p-3 space-y-1">
+                    <span className="text-[#8D9FA4] text-[11px] block">Server Status</span>
+                    <div className="flex items-center gap-2">
+                      {videoHealth?.status === 'ok' ? (
+                        <>
+                          <span className="h-2 w-2 rounded-full bg-emerald-400 animate-pulse" />
+                          <span className="font-semibold text-emerald-400">Online & Responding</span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="h-2 w-2 rounded-full bg-rose-400" />
+                          <span className="font-semibold text-rose-400">Offline / Unreachable</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl border border-[#1A373E] bg-[#040C0E] p-3 space-y-1">
+                    <span className="text-[#8D9FA4] text-[11px] block">Uptime</span>
+                    <span className="text-white font-medium">
+                      {videoHealth?.uptimeSeconds
+                        ? `${Math.floor(videoHealth.uptimeSeconds / 60)} minutes (${videoHealth.uptimeSeconds}s)`
+                        : 'Unavailable'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Disk Storage Status */}
+              <div className="rounded-2xl border border-[#1A373E] bg-[#081619] p-5 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-serif text-sm font-bold text-white flex items-center gap-2">
+                    <HardDrive className="h-4 w-4 text-amber-400" /> Video Storage Volume
+                  </h3>
+                  {videoDisk?.alert && (
+                    <span className="flex items-center gap-1 text-[11px] font-bold text-rose-400 bg-rose-500/10 border border-rose-500/30 px-2 py-0.5 rounded-full">
+                      <AlertTriangle className="h-3 w-3" /> Storage Threshold Alert
+                    </span>
+                  )}
+                </div>
+
+                {videoDisk?.alert && (
+                  <div className="rounded-xl border border-rose-500/40 bg-rose-950/20 p-4 text-xs text-rose-200 flex items-start gap-3">
+                    <AlertTriangle className="h-5 w-5 text-rose-400 shrink-0 mt-0.5" />
+                    <div>
+                      <span className="font-bold text-white block">Disk Usage Exceeds 80% Safety Threshold!</span>
+                      <p className="mt-1 text-rose-300/90 text-[11px]">
+                        The video storage partition is at {videoDisk.usedPercent}%. New uploads may fail if storage runs out. Consider deleting orphaned raw files or expanding your VPS volume size.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {videoDisk ? (
+                  <div className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                      <div className="rounded-xl border border-[#1A373E] bg-[#040C0E] p-3">
+                        <span className="text-[#8D9FA4] text-[11px] block">Total Disk Space</span>
+                        <span className="font-bold text-white text-sm">{videoDisk.totalFormatted}</span>
+                      </div>
+                      <div className="rounded-xl border border-[#1A373E] bg-[#040C0E] p-3">
+                        <span className="text-[#8D9FA4] text-[11px] block">Used Disk Space</span>
+                        <span className="font-bold text-amber-400 text-sm">
+                          {videoDisk.usedFormatted} ({videoDisk.usedPercent}%)
+                        </span>
+                      </div>
+                      <div className="rounded-xl border border-[#1A373E] bg-[#040C0E] p-3">
+                        <span className="text-[#8D9FA4] text-[11px] block">Free Available Space</span>
+                        <span className="font-bold text-emerald-400 text-sm">{videoDisk.freeFormatted}</span>
+                      </div>
+                    </div>
+
+                    {/* Visual Disk Usage Bar */}
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-[11px] text-[#8D9FA4]">
+                        <span>Capacity Usage</span>
+                        <span>{videoDisk.usedPercent}%</span>
+                      </div>
+                      <div className="w-full bg-[#040C0E] rounded-full h-2.5 overflow-hidden border border-[#1A373E]">
+                        <div
+                          className={`h-full transition-all duration-300 ${
+                            videoDisk.usedPercent >= 80
+                              ? 'bg-rose-500'
+                              : videoDisk.usedPercent >= 65
+                              ? 'bg-amber-500'
+                              : 'bg-emerald-500'
+                          }`}
+                          style={{ width: `${Math.min(100, videoDisk.usedPercent)}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-xl border border-[#1A373E] bg-[#040C0E] text-center text-xs text-[#8D9FA4]">
+                    {fetchingVideoStats
+                      ? 'Querying disk storage metrics...'
+                      : 'Storage metrics unavailable. Verify video service is running on the configured host.'}
+                  </div>
+                )}
+              </div>
+
+              {/* BullMQ Transcode Queue Status */}
+              <div className="rounded-2xl border border-[#1A373E] bg-[#081619] p-5 space-y-4">
+                <h3 className="font-serif text-sm font-bold text-white flex items-center gap-2">
+                  <Activity className="h-4 w-4 text-amber-400" /> Transcode Worker Queue
+                </h3>
+
+                {videoQueue ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div className="rounded-xl border border-[#1A373E] bg-[#040C0E] p-3 text-center">
+                      <span className="text-[11px] text-[#8D9FA4] block">Active Encoding</span>
+                      <span className="text-lg font-bold text-amber-400">{videoQueue.active}</span>
+                    </div>
+                    <div className="rounded-xl border border-[#1A373E] bg-[#040C0E] p-3 text-center">
+                      <span className="text-[11px] text-[#8D9FA4] block">Queued / Waiting</span>
+                      <span className="text-lg font-bold text-white">{videoQueue.waiting}</span>
+                    </div>
+                    <div className="rounded-xl border border-[#1A373E] bg-[#040C0E] p-3 text-center">
+                      <span className="text-[11px] text-[#8D9FA4] block">Completed Jobs</span>
+                      <span className="text-lg font-bold text-emerald-400">{videoQueue.completed}</span>
+                    </div>
+                    <div className="rounded-xl border border-[#1A373E] bg-[#040C0E] p-3 text-center">
+                      <span className="text-[11px] text-[#8D9FA4] block">Failed Jobs</span>
+                      <span className="text-lg font-bold text-rose-400">{videoQueue.failed}</span>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-4 rounded-xl border border-[#1A373E] bg-[#040C0E] text-center text-xs text-[#8D9FA4]">
+                    {fetchingVideoStats
+                      ? 'Querying job queue...'
+                      : 'Queue metrics unavailable. Verify Redis and worker containers are operational.'}
+                  </div>
+                )}
+              </div>
+
+              {/* Architecture & Anti-Piracy Summary */}
+              <div className="rounded-2xl border border-amber-500/20 bg-amber-500/5 p-4 text-xs text-[#8D9FA4] space-y-1.5">
+                <span className="font-bold text-amber-300 block">Security & Video Pipeline Architecture:</span>
+                <p>
+                  • <strong>AES-128 HLS:</strong> Every video uploaded generates a unique random 16-byte key. The key is encrypted via AES-256-GCM using the server master key and saved in the database.
+                </p>
+                <p>
+                  • <strong>Ephemeral Key Delivery:</strong> Keys are decrypted only in memory when requested with a signed token. They are never written to disk unencrypted after transcoding.
+                </p>
+                <p>
+                  • <strong>Self-Hosted:</strong> Zero reliance on third-party video hosts, Cloudflare Stream, Vimeo, or proprietary DRM services.
+                </p>
               </div>
             </div>
           )}

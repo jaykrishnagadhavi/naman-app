@@ -57,7 +57,7 @@ ALTER TABLE site_settings
 
 -- Ensure singleton row in site_settings exists
 INSERT INTO site_settings (id, brand_name, support_email)
-VALUES (true, 'ABrainoConscious', 'support@abrainoconcious.com')
+VALUES (true, 'ABrainoConscious', 'support@abrainoconscious.com')
 ON CONFLICT (id) DO NOTHING;
 
 -- E. Coupons: uppercase normalization trigger and case-insensitive uniqueness
@@ -164,6 +164,7 @@ END;
 $$;
 
 -- B. get_my_programs
+DROP FUNCTION IF EXISTS get_my_programs();
 CREATE OR REPLACE FUNCTION get_my_programs()
 RETURNS JSONB
 SECURITY DEFINER

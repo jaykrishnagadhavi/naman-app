@@ -59,7 +59,7 @@ CREATE TRIGGER trg_faqs_updated_at
 CREATE TABLE site_settings (
   id BOOLEAN PRIMARY KEY DEFAULT true CHECK (id = true),
   brand_name TEXT NOT NULL DEFAULT 'ABrainoConscious',
-  support_email TEXT NOT NULL DEFAULT 'support@abrainoconcious.com',
+  support_email TEXT NOT NULL DEFAULT 'support@abrainoconscious.com',
   support_whatsapp TEXT,
   gst_number TEXT,
   legal_text TEXT,

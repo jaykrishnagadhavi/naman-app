@@ -1,0 +1,34 @@
+# Version control
+.git
+.gitignore
+
+# Dependencies
+**/node_modules
+**/.pnpm-store
+
+# Environment & Secrets (NEVER bake into image)
+**/.env
+**/.env.*
+!**/.env.example
+
+# Build artifacts
+**/dist
+**/build
+**/.vite
+**/.turbo
+
+# Data volumes & uploads
+**/data
+services/video/data
+
+# Logs & test results
+*.log
+**/test-results
+**/playwright-report
+**/coverage
+**/.system_generated
+**/.temp-chrome
+
+# Supabase temp
+**/supabase/.temp
+**/supabase/.branches

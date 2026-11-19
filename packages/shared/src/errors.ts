@@ -4,6 +4,8 @@
  * Translates Supabase technical error messages and codes into clear, calm, empathetic guidance.
  */
 
+import { getRootDomain } from './urls';
+
 export interface AuthErrorLike {
   message?: string;
   code?: string;
@@ -96,7 +98,7 @@ export function mapAuthError(
     lowerMsg.includes('disabled') ||
     lowerMsg.includes('access denied')
   ) {
-    return 'Your account access has been restricted. Please reach out to our team at support@abrainoconscious.com for assistance.';
+    return `Your account access has been restricted. Please reach out to our team at support@${getRootDomain()} for assistance.`;
   }
 
   // Default calm fallback

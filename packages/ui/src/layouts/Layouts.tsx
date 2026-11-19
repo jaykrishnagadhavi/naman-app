@@ -3,9 +3,9 @@ import {
   Menu, X, Home, Compass, BookOpen, MessageSquare,
   Settings, LogOut, ShieldAlert, BarChart3, Users, Video,
   Calendar, CreditCard, Tag, Edit3, MessageCircle, Moon, Sun,
-  Search, Sparkles, Bell, User, HelpCircle, FileText
+  Search, Sparkles, Bell, User, HelpCircle, FileText, Layers
 } from 'lucide-react';
-import { cn } from '@abrainoconscious/shared';
+import { cn, getRootDomain } from '@abrainoconscious/shared';
 import { Button } from '../components/Button';
 import { Img } from '../components/Img';
 import {
@@ -139,7 +139,7 @@ export const LandingLayout: React.FC<LandingLayoutProps> = ({
                 Educational live challenges and structured courses helping you grow emotionally, mentally, academically, and personally. Guided by Naman.
               </p>
               <div className="text-[11px] text-[#556B71]">
-                Domain: abrainoconcious.com • Built for students and lifelong learners.
+                Domain: {getRootDomain()} • Built for students and lifelong learners.
               </div>
             </div>
 
@@ -542,6 +542,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       items: [
         { label: 'Live Sessions', path: '/sessions', icon: Calendar },
         { label: 'Courses', path: '/courses', icon: Video },
+        { label: 'Bundles', path: '/bundles', icon: Layers },
         { label: 'Announcements', path: '/announcements', icon: MessageSquare },
         { label: 'Students', path: '/students', icon: Users },
         { label: 'Attendance', path: '/attendance', icon: FileText },

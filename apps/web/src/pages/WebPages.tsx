@@ -56,7 +56,7 @@ export const CourseWatchPage: React.FC = () => {
               <div className="flex h-16 w-16 items-center justify-center rounded-full bg-amber-500 text-black mx-auto shadow-glow cursor-pointer hover:scale-105 transition-transform">
                 <Play className="h-8 w-8 fill-current ml-1" />
               </div>
-              <p className="text-xs text-[#8D9FA4]">Self-Hosted Video Streaming Engine (`video.abrainoconcious.com`)</p>
+              <p className="text-xs text-[#8D9FA4]">Self-Hosted Video Streaming Engine (`video.abrainoconscious.com`)</p>
             </div>
           </div>
         </div>

@@ -791,7 +791,7 @@ export async function manageTeamApi(
       ok: true,
       team: (teamProfiles || []).map((p: any) => ({
         ...p,
-        email: p.id === user?.id ? user?.email : 'team@abrainoconcious.com',
+        email: p.id === user?.id ? user?.email : 'team@abrainoconscious.com',
         is_current_user: p.id === user?.id,
       })),
     };

@@ -20,7 +20,7 @@ async function loginStudent(page: Page) {
 
 async function loginAdmin(page: Page) {
   await page.goto('http://127.0.0.1:5174/login');
-  await page.fill('input[placeholder="admin@abrainoconcious.com"]', 'admin@abrainoconscious.com');
+  await page.fill('input[placeholder="admin@abrainoconscious.com"]', 'admin@abrainoconscious.com');
   await page.fill('input[placeholder="Your admin password"]', 'Password123!');
   await page.click('button[type="submit"]:has-text("Sign In to Studio")');
   await page.waitForURL((url) => !url.pathname.includes('/login'), { timeout: 15000 });
