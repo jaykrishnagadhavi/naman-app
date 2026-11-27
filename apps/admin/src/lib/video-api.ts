@@ -425,7 +425,7 @@ export async function getAdminPreviewToken(
       'Content-Type': 'application/json',
       Authorization: `Bearer ${session?.access_token || ''}`,
     },
-    body: JSON.stringify({ video_id: videoId }),
+    body: JSON.stringify({ video_id: videoId, videoId }),
   });
 
   if (!resp.ok) {
@@ -569,9 +569,11 @@ export async function reprocessVideo(supabase: SupabaseClient, videoId: string):
       'Content-Type': 'application/json',
       Authorization: `Bearer ${session?.access_token || ''}`,
     },
-    body: JSON.stringify({ video_id: videoId }),
+    body: JSON.stringify({ video_id: videoId, videoId }),
   });
 
-  return res.ok;
+  const result = await res.json();
+  if (!res.ok || !result.success) throw new Error(result.message || result.error || `Re-process failed (HTTP ${res.status})`);
+  return true;
 }
 

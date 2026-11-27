@@ -308,7 +308,9 @@ export interface PublicLessonItem {
   sort_order: number;
   duration_seconds: number;
   is_free_preview: boolean;
+  release_mode?: string;
   release_at: string | null;
+  release_offset_days?: number;
 }
 
 export interface PublicModuleItem {
@@ -316,6 +318,9 @@ export interface PublicModuleItem {
   title: string;
   description: string | null;
   sort_order: number;
+  release_mode?: string;
+  release_at?: string | null;
+  release_offset_days?: number;
   lessons: PublicLessonItem[];
 }
 
@@ -403,6 +408,20 @@ export interface NextSessionMeta {
   status: 'scheduled' | 'live' | 'ended' | string;
 }
 
+export interface CourseContinueLesson {
+  id: string;
+  title: string;
+  position_seconds: number;
+  duration_seconds: number;
+}
+
+export interface CourseProgressMeta {
+  total_lessons: number;
+  completed_lessons: number;
+  progress_percent: number;
+  continue_lesson: CourseContinueLesson | null;
+}
+
 export interface MyProgramItem {
   enrollment_id: string;
   program_id: string;
@@ -419,6 +438,7 @@ export interface MyProgramItem {
   program_status: ProgramStatus;
   enrolled_at: string;
   access_until: string | null;
+  is_expired?: boolean;
   source: string;
   status: string;
   total_sessions: number;
@@ -427,6 +447,7 @@ export interface MyProgramItem {
   next_session: NextSessionMeta | null;
   is_live_now: boolean;
   has_today_session: boolean;
+  course_progress?: CourseProgressMeta | null;
 }
 
 export interface SessionLinkResult {

@@ -17,6 +17,7 @@ import {
 import {
   adminEnrollStudent,
   adminRevokeStudentEnrollment,
+  adminRestoreStudentEnrollment,
   adminSetBlockedStatus,
   fetchAdminStudents,
   fetchAdminStudentDetail,
@@ -45,6 +46,9 @@ import {
   ChevronRight,
   UserX,
   Send,
+  Laptop,
+  Power,
+  Trash2,
 } from 'lucide-react';
 
 interface ProgramOption {
@@ -56,6 +60,7 @@ interface ProgramOption {
 
 export const AdminStudentsPage: React.FC = () => {
   const { supabase, profile: currentAdminProfile } = useAuth();
+  const isAdmin = currentAdminProfile?.role === 'admin';
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
@@ -189,6 +194,50 @@ export const AdminStudentsPage: React.FC = () => {
     enabled: !!activeStudentId && detailModalOpen,
   });
 
+  // 3b. Fetch Student Devices Query (admin only)
+  const {
+    data: studentDevicesData,
+    isLoading: isLoadingDevices,
+    refetch: refetchStudentDevices,
+  } = useQuery({
+    queryKey: ['admin-student-devices', activeStudentId],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('admin_list_user_devices', {
+        p_user_id: activeStudentId!,
+      });
+      if (error) throw error;
+      return (data as { devices?: Array<{
+        id: string;
+        label: string;
+        user_agent_summary: string | null;
+        first_seen_at: string;
+        last_seen_at: string;
+        revoked_at: string | null;
+      }> } | null)?.devices || [];
+    },
+    enabled: Boolean(isAdmin && activeStudentId && detailModalOpen),
+  });
+
+  const removeDeviceMutation = useMutation({
+    mutationFn: async (deviceId: string) => {
+      const { error } = await supabase.rpc('admin_remove_device', { p_device_id: deviceId });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      refetchStudentDevices();
+    },
+  });
+
+  const forceSignoutMutation = useMutation({
+    mutationFn: async (userId: string) => {
+      const { error } = await supabase.rpc('admin_force_signout', { p_user_id: userId });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      refetchStudentDevices();
+    },
+  });
+
   // 4. Fetch Account Deletion Requests
   const {
     data: deletionRequests = [],
@@ -271,6 +320,26 @@ export const AdminStudentsPage: React.FC = () => {
       setRevokeModalOpen(false);
       setEnrollmentToRevoke(null);
       setRevokeReason('');
+    },
+  });
+
+  // Restore Mutation
+  const restoreMutation = useMutation({
+    mutationFn: async (enrollmentId: string) => {
+      const res = await adminRestoreStudentEnrollment(supabase, {
+        enrollmentId,
+      });
+
+      if (!res.ok) {
+        throw new Error(res.error || 'Failed to restore enrollment');
+      }
+      return res;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['admin-students-paginated'] });
+      if (activeStudentId) {
+        queryClient.invalidateQueries({ queryKey: ['admin-student-detail', activeStudentId] });
+      }
     },
   });
 
@@ -414,6 +483,7 @@ export const AdminStudentsPage: React.FC = () => {
       action: 'students.export_csv',
       entity: 'profiles',
       entity_id: 'export',
+      entity_name: 'Students Directory CSV Export',
       diff: { count: exportResult.students.length, filters: { searchQuery, selectedProgramFilter } },
     });
   };
@@ -1225,6 +1295,17 @@ export const AdminStudentsPage: React.FC = () => {
                                 Revoke
                               </Button>
                             )}
+                            {e.status === 'revoked' && (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => restoreMutation.mutate(e.id)}
+                                disabled={restoreMutation.isPending}
+                                className="h-6 px-2 text-[10px] border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10"
+                              >
+                                Restore
+                              </Button>
+                            )}
                           </div>
                         </div>
                       ))}
@@ -1258,6 +1339,91 @@ export const AdminStudentsPage: React.FC = () => {
                     </div>
                   )}
                 </div>
+
+                {/* Registered Playback Devices Panel (Super Admin only) */}
+                {isAdmin && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <h4 className="text-xs font-semibold text-[#8D9FA4] uppercase tracking-wider flex items-center gap-1.5">
+                        <Laptop className="h-4 w-4 text-amber-400" />
+                        <span>Registered Video Devices</span>
+                      </h4>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        type="button"
+                        disabled={forceSignoutMutation.isPending}
+                        onClick={() => {
+                          if (
+                            activeStudentDetail.profile?.id &&
+                            window.confirm('Force sign out this student on all devices and terminate active streams?')
+                          ) {
+                            forceSignoutMutation.mutate(activeStudentDetail.profile.id);
+                          }
+                        }}
+                        className="h-7 px-2.5 text-[11px] border-rose-500/40 text-rose-300 hover:bg-rose-500/10 gap-1"
+                      >
+                        <Power className="h-3 w-3" /> Force Sign Out All
+                      </Button>
+                    </div>
+
+                    {isLoadingDevices ? (
+                      <div className="rounded-lg border border-[#1A373E] bg-[#040C0E] p-3 text-center text-xs text-[#8D9FA4]">
+                        Loading registered devices...
+                      </div>
+                    ) : !studentDevicesData || studentDevicesData.length === 0 ? (
+                      <div className="rounded-lg border border-[#1A373E] bg-[#040C0E] p-3 text-center text-xs text-[#8D9FA4]">
+                        No devices registered for video playback yet.
+                      </div>
+                    ) : (
+                      <div className="max-h-44 overflow-y-auto space-y-1.5 rounded-lg border border-[#1A373E] bg-[#040C0E] p-2">
+                        {studentDevicesData.map((dev) => {
+                          const isRevokedDev = Boolean(dev.revoked_at);
+                          return (
+                            <div
+                              key={dev.id}
+                              className="flex items-center justify-between gap-2 text-[11px] py-1.5 px-2.5 rounded bg-[#081619] border border-[#1A373E]/60"
+                            >
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2">
+                                  <span className="font-semibold text-white truncate">{dev.label}</span>
+                                  {isRevokedDev ? (
+                                    <span className="rounded px-1.5 py-0.2 text-[9px] bg-rose-500/20 text-rose-300">
+                                      Removed
+                                    </span>
+                                  ) : (
+                                    <span className="rounded px-1.5 py-0.2 text-[9px] bg-emerald-500/20 text-emerald-300">
+                                      Active
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[10px] text-[#8D9FA4]">
+                                  First seen {formatDateIST(dev.first_seen_at)} • Last seen {formatDateIST(dev.last_seen_at)}
+                                </div>
+                              </div>
+                              {!isRevokedDev && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  type="button"
+                                  disabled={removeDeviceMutation.isPending}
+                                  onClick={() => {
+                                    if (window.confirm(`Remove "${dev.label}" from this student's registered devices?`)) {
+                                      removeDeviceMutation.mutate(dev.id);
+                                    }
+                                  }}
+                                  className="h-7 px-2 text-[10px] border-rose-500/30 text-rose-300 hover:bg-rose-500/10 shrink-0 gap-1"
+                                >
+                                  <Trash2 className="h-3 w-3" /> Remove
+                                </Button>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Account Status Card */}
                 <div className="rounded-xl border border-[#1A373E] bg-[#040C0E] p-4 flex items-center justify-between">

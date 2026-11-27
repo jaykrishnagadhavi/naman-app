@@ -747,6 +747,13 @@ export const SiteSettingsFormSchema = z.object({
   // Site / Security Tab
   maintenance_mode: z.boolean().default(false),
   idle_timeout_minutes: z.number().int().min(5).max(120).default(30),
+
+  // Playback Protection Tab (Step 11)
+  watermark_enabled: z.boolean().default(true),
+  watermark_opacity: z.number().min(0.05).max(0.5).default(0.35),
+  watermark_interval_seconds: z.number().int().min(3).max(30).default(5),
+  max_devices: z.number().int().min(1).max(10).default(2),
+  max_concurrent_streams: z.number().int().min(1).max(5).default(1),
 });
 
 export type SiteSettingsFormValues = z.infer<typeof SiteSettingsFormSchema>;

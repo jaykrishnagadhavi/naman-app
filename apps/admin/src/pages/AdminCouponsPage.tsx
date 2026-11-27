@@ -170,6 +170,7 @@ export const AdminCouponsPage: React.FC = () => {
           action: 'coupon.update',
           entity: 'coupons',
           entity_id: editingCoupon.id,
+          entity_name: validated.code,
           diff: validated,
         });
       } else {
@@ -199,6 +200,7 @@ export const AdminCouponsPage: React.FC = () => {
           action: 'coupon.create',
           entity: 'coupons',
           entity_id: newCoupon.id,
+          entity_name: validated.code,
           diff: validated,
         });
       }
@@ -223,12 +225,15 @@ export const AdminCouponsPage: React.FC = () => {
 
       if (tErr) throw tErr;
 
+      const couponObj = coupons.find((c) => c.id === id);
+
       await supabase.from('audit_log').insert({
         actor_id: profile?.id,
         actor_role: 'admin',
         action: 'coupon.toggle_active',
         entity: 'coupons',
         entity_id: id,
+        entity_name: couponObj?.code || id,
         diff: { is_active: newStatus },
       });
     },

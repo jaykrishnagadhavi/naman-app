@@ -158,6 +158,7 @@ serve(async (req) => {
       action: "delete_video",
       entity: "video",
       entity_id: video_id,
+      entity_name: video.original_filename,
       diff: {
         filename: video.original_filename,
         lesson_id: video.lesson_id,

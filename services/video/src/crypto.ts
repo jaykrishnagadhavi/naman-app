@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { PreviewTokenPayload, UploadTokenPayload } from './types.js';
+import { PreviewTokenPayload, StudentPlaybackTokenPayload, UploadTokenPayload } from './types.js';
 
 /**
  * Derives a consistent 32-byte key from the master key string.
@@ -241,6 +241,30 @@ export function verifyPreviewToken(token: string, secret: string, expectedVideoI
   }
   if (!payload.video_id) {
     throw new TokenError('token_malformed', 'Missing video_id in token payload', 403);
+  }
+  if (expectedVideoId && payload.video_id !== expectedVideoId) {
+    throw new TokenError('token_video_mismatch', 'Token not valid for this video', 403);
+  }
+  return payload;
+}
+
+export function signStudentToken(payload: StudentPlaybackTokenPayload, secret: string): string {
+  if (payload.role !== 'student') {
+    throw new TokenError('token_malformed', 'Role must be student for playback token', 403);
+  }
+  if (!payload.video_id || !payload.lesson_id || !payload.session_id) {
+    throw new TokenError('token_malformed', 'Missing required fields in student token payload', 403);
+  }
+  return signToken(payload, secret);
+}
+
+export function verifyStudentToken(token: string, secret: string, expectedVideoId?: string): StudentPlaybackTokenPayload {
+  const payload = verifyToken<StudentPlaybackTokenPayload>(token, secret);
+  if (payload.role !== 'student') {
+    throw new TokenError('token_signature_invalid', 'Unauthorized role: student token required', 403);
+  }
+  if (!payload.video_id || !payload.lesson_id || !payload.session_id) {
+    throw new TokenError('token_malformed', 'Missing required fields in student token payload', 403);
   }
   if (expectedVideoId && payload.video_id !== expectedVideoId) {
     throw new TokenError('token_video_mismatch', 'Token not valid for this video', 403);

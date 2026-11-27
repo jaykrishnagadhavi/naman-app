@@ -8,17 +8,30 @@ import {
   base64urlDecodeJson,
   base64urlDecodeText,
   base64urlEncode,
+  buildCorsHeaders,
+  checkMemoryRateLimit,
   createPreviewToken,
+  createStudentToken,
   createUploadToken,
+  generateWatermarkCode,
+  hashIpAddress,
+  isOriginAllowed,
   isRoleAllowed,
+  maskEmail,
   MAX_UPLOAD_BYTES,
+  validateEndPlaybackRequest,
+  validateHeartbeatRequest,
+  validatePlaybackRequest,
   validatePreviewRequest,
+  validateReportFlagRequest,
   validateUploadRequest,
   verifyPreviewToken,
+  verifyStudentToken,
   verifyUploadToken,
 } from "./_shared/video-tokens.ts";
 import {
   verifyPreviewToken as verifyPreviewTokenNode,
+  verifyStudentToken as verifyStudentTokenNode,
   verifyUploadToken as verifyUploadTokenNode,
 } from "../../services/video/src/crypto.ts";
 
@@ -109,10 +122,9 @@ Deno.test("Upload Token - Rejects tampered signature", async () => {
   );
 
   const parts = token.split(".");
-  // Tamper last character of signature
-  const lastChar = parts[2].slice(-1);
-  const replacementChar = lastChar === "a" ? "b" : "a";
-  const tampered = `${parts[0]}.${parts[1]}.${parts[2].slice(0, -1)}${replacementChar}`;
+  // The first base64url character always contains six signature bits.
+  const replacementChar = parts[2][0] === "a" ? "b" : "a";
+  const tampered = `${parts[0]}.${parts[1]}.${replacementChar}${parts[2].slice(1)}`;
 
   await assertRejects(
     async () => await verifyUploadToken(tampered, FAKE_SECRET),
@@ -209,7 +221,7 @@ Deno.test("Upload Token - Rejects wrong secret", async () => {
 });
 
 Deno.test("Upload Token - Rejects malformed or empty tokens", async () => {
-  await assertRejects(async () => await verifyUploadToken("", FAKE_SECRET), Error, "Malformed token");
+  await assertRejects(async () => await verifyUploadToken("", FAKE_SECRET), Error, "token is missing");
   await assertRejects(async () => await verifyUploadToken("invalid-token", FAKE_SECRET), Error, "Malformed token");
   await assertRejects(async () => await verifyUploadToken("part1.part2", FAKE_SECRET), Error, "Malformed token");
   await assertRejects(async () => await verifyUploadToken("p1.p2.p3.p4", FAKE_SECRET), Error, "Malformed token");
@@ -516,4 +528,296 @@ Deno.test("Cross-Check - Node services/video verifier rejects wrong secret", asy
 
   assertThrows(() => verifyUploadTokenNode(token, WRONG_SECRET, TEST_VIDEO_ID), Error, "Invalid token signature");
 });
+
+// ============================================================================
+// 10. Student Playback Tokens (Step 11)
+// ============================================================================
+
+const TEST_LESSON_ID = "22222222-2222-2222-2222-222222222222";
+const TEST_SESSION_ID = "33333333-3333-3333-3333-333333333333";
+const TEST_DEVICE_ID = "44444444-4444-4444-4444-444444444444";
+
+Deno.test("Student Token - Signs valid token and decodes with correct claims", async () => {
+  const expiresAt = Math.floor(Date.now() / 1000) + 300;
+  const token = await createStudentToken(
+    {
+      role: "student",
+      user_id: TEST_USER_ID,
+      video_id: TEST_VIDEO_ID,
+      lesson_id: TEST_LESSON_ID,
+      device_id: TEST_DEVICE_ID,
+      session_id: TEST_SESSION_ID,
+      token_session_id: "token-sess-1",
+      expires_at: expiresAt,
+    },
+    FAKE_SECRET
+  );
+
+  const parts = token.split(".");
+  assertEquals(parts.length, 3, "Token must have exactly 3 parts");
+
+  const verified = await verifyStudentToken(token, FAKE_SECRET, TEST_VIDEO_ID);
+  assertEquals(verified.role, "student");
+  assertEquals(verified.user_id, TEST_USER_ID);
+  assertEquals(verified.video_id, TEST_VIDEO_ID);
+  assertEquals(verified.lesson_id, TEST_LESSON_ID);
+  assertEquals(verified.session_id, TEST_SESSION_ID);
+});
+
+Deno.test("Student Token - Rejects non-student role or mismatched role", async () => {
+  const expiresAt = Math.floor(Date.now() / 1000) + 300;
+  // If someone passes role: admin to createStudentToken, it throws
+  await assertRejects(
+    async () =>
+      await createStudentToken(
+        {
+          role: "admin" as any,
+          user_id: TEST_USER_ID,
+          video_id: TEST_VIDEO_ID,
+          lesson_id: TEST_LESSON_ID,
+          device_id: TEST_DEVICE_ID,
+          session_id: TEST_SESSION_ID,
+          token_session_id: "token-sess-1",
+          expires_at: expiresAt,
+        },
+        FAKE_SECRET
+      ),
+    Error,
+    "Role must be student"
+  );
+});
+
+Deno.test("Student Token - Rejects expired student token", async () => {
+  const pastTime = Math.floor(Date.now() / 1000) - 10;
+  const token = await createStudentToken(
+    {
+      role: "student",
+      user_id: TEST_USER_ID,
+      video_id: TEST_VIDEO_ID,
+      lesson_id: TEST_LESSON_ID,
+      device_id: TEST_DEVICE_ID,
+      session_id: TEST_SESSION_ID,
+      token_session_id: "token-sess-1",
+      expires_at: pastTime,
+    },
+    FAKE_SECRET
+  );
+
+  await assertRejects(
+    async () => await verifyStudentToken(token, FAKE_SECRET, TEST_VIDEO_ID),
+    Error,
+    "Token has expired"
+  );
+});
+
+Deno.test("Student Token - Node services/video verifier cross-check succeeds", async () => {
+  const expiresAt = Math.floor(Date.now() / 1000) + 300;
+  const token = await createStudentToken(
+    {
+      role: "student",
+      user_id: TEST_USER_ID,
+      video_id: TEST_VIDEO_ID,
+      lesson_id: TEST_LESSON_ID,
+      device_id: TEST_DEVICE_ID,
+      session_id: TEST_SESSION_ID,
+      token_session_id: "token-sess-1",
+      expires_at: expiresAt,
+    },
+    FAKE_SECRET
+  );
+
+  const verifiedNode = verifyStudentTokenNode(token, FAKE_SECRET, TEST_VIDEO_ID);
+  assertEquals(verifiedNode.role, "student");
+  assertEquals(verifiedNode.video_id, TEST_VIDEO_ID);
+  assertEquals(verifiedNode.session_id, TEST_SESSION_ID);
+});
+
+Deno.test("Student Token - Node services/video verifier rejects preview token on student endpoint", async () => {
+  const expiresAt = Math.floor(Date.now() / 1000) + 300;
+  const previewToken = await createPreviewToken(
+    {
+      role: "admin",
+      user_id: TEST_USER_ID,
+      video_id: TEST_VIDEO_ID,
+      expires_at: expiresAt,
+    },
+    FAKE_SECRET
+  );
+
+  // Calling verifyStudentToken on a preview token must reject
+  assertThrows(
+    () => verifyStudentTokenNode(previewToken, FAKE_SECRET, TEST_VIDEO_ID),
+    Error,
+    "Unauthorized role: student token required"
+  );
+});
+
+Deno.test("Validators - validatePlaybackRequest validates lesson_id and device_hash", () => {
+  const valid = validatePlaybackRequest({
+    lesson_id: TEST_LESSON_ID,
+    device_hash: "device_abc_123",
+    label: "MacBook Chrome",
+  });
+  assertEquals(valid.success, true);
+
+  const invalid = validatePlaybackRequest({
+    lesson_id: "not-a-uuid",
+    device_hash: "",
+  });
+  assertEquals(invalid.success, false);
+});
+
+Deno.test("Validators - validateHeartbeatRequest validates session_id and position", () => {
+  const valid = validateHeartbeatRequest({
+    session_id: TEST_SESSION_ID,
+    position_seconds: 45.2,
+    watched_seconds: 15,
+  });
+  assertEquals(valid.success, true);
+  if (valid.success) {
+    assertEquals(valid.data.position_seconds, 45);
+  }
+
+  const invalid = validateHeartbeatRequest({
+    session_id: "bad-uuid",
+    position_seconds: -10,
+  });
+  assertEquals(invalid.success, false);
+});
+
+Deno.test("Student Token - Rejects tampered, wrong secret, and wrong user/device/session/video claims", async () => {
+  const token = await createStudentToken(
+    {
+      role: "student",
+      user_id: TEST_USER_ID,
+      video_id: TEST_VIDEO_ID,
+      lesson_id: "22222222-2222-2222-2222-222222222222",
+      device_id: "33333333-3333-3333-3333-333333333333",
+      session_id: TEST_SESSION_ID,
+      token_session_id: TEST_SESSION_ID,
+      expires_at: Math.floor(Date.now() / 1000) + 600,
+    },
+    FAKE_SECRET
+  );
+
+  // Valid binding passes
+  const okPayload = await verifyStudentToken(token, FAKE_SECRET, {
+    videoId: TEST_VIDEO_ID,
+    userId: TEST_USER_ID,
+    deviceId: "33333333-3333-3333-3333-333333333333",
+    sessionId: TEST_SESSION_ID,
+  });
+  assertEquals(okPayload.user_id, TEST_USER_ID);
+
+  // Tampered signature rejected
+  const parts = token.split(".");
+  await assertRejects(() =>
+    verifyStudentToken(`${parts[0]}.${parts[1].slice(0, -2)}AA`, FAKE_SECRET)
+  );
+
+  // Wrong secret rejected
+  await assertRejects(() => verifyStudentToken(token, WRONG_SECRET));
+
+  // Wrong user / device / session / video rejected
+  await assertRejects(() =>
+    verifyStudentToken(token, FAKE_SECRET, { userId: "99999999-9999-9999-9999-999999999999" })
+  );
+  await assertRejects(() =>
+    verifyStudentToken(token, FAKE_SECRET, { deviceId: "other-device" })
+  );
+  await assertRejects(() =>
+    verifyStudentToken(token, FAKE_SECRET, { sessionId: "other-session" })
+  );
+  await assertRejects(() =>
+    verifyStudentToken(token, FAKE_SECRET, OTHER_VIDEO_ID)
+  );
+
+  // Preview endpoint (node & edge) must reject student token, and student verifier must reject preview token
+  const previewTok = await createPreviewToken(
+    {
+      role: "admin",
+      video_id: TEST_VIDEO_ID,
+      user_id: TEST_USER_ID,
+      expires_at: Math.floor(Date.now() / 1000) + 600,
+    },
+    FAKE_SECRET
+  );
+  await assertRejects(() => verifyStudentToken(previewTok, FAKE_SECRET, TEST_VIDEO_ID));
+  assertThrows(() => verifyPreviewTokenNode(token, FAKE_SECRET, TEST_VIDEO_ID));
+  assertEquals(
+    verifyStudentTokenNode(token, FAKE_SECRET, TEST_VIDEO_ID).session_id,
+    TEST_SESSION_ID
+  );
+});
+
+Deno.test("Validators - validateEndPlaybackRequest supports sendBeacon access_token and rejects bad payloads", () => {
+  const valid = validateEndPlaybackRequest({
+    session_id: TEST_SESSION_ID,
+    position_seconds: 88.9,
+    reason: "pagehide",
+    access_token: "jwt-token-from-beacon",
+  });
+  assertEquals(valid.success, true);
+  if (valid.success) {
+    assertEquals(valid.data.position_seconds, 88);
+    assertEquals(valid.data.access_token, "jwt-token-from-beacon");
+    assertEquals(valid.data.reason, "pagehide");
+  }
+
+  const bad = validateEndPlaybackRequest({ session_id: "", position_seconds: -1 });
+  assertEquals(bad.success, false);
+});
+
+Deno.test("Validators - validateReportFlagRequest allows lean types and strips sensitive IP/token keys", () => {
+  const valid = validateReportFlagRequest({
+    type: "watermark_tampering",
+    severity: "high",
+    session_id: TEST_SESSION_ID,
+    evidence: {
+      tamper_count: 2,
+      ip_address: "1.2.3.4",
+      secret_token: "abc",
+      hidden: true,
+    },
+  });
+  assertEquals(valid.success, true);
+  if (valid.success) {
+    assertEquals(valid.data.evidence?.tamper_count, 2);
+    assertEquals(valid.data.evidence?.hidden, true);
+    assertEquals("ip_address" in (valid.data.evidence || {}), false);
+    assertEquals("secret_token" in (valid.data.evidence || {}), false);
+  }
+
+  const badType = validateReportFlagRequest({ type: "arbitrary_unknown_type" });
+  assertEquals(badType.success, false);
+});
+
+Deno.test("Security helpers - CORS allow-list, email masking, IP hashing, watermark code, and rate limits", async () => {
+  assertEquals(isOriginAllowed("http://localhost:5173", "abrainoconscious.com"), true);
+  assertEquals(isOriginAllowed("https://app.abrainoconscious.com", "abrainoconscious.com"), true);
+  assertEquals(isOriginAllowed("https://evil-abrainoconscious.com", "abrainoconscious.com"), false);
+  assertEquals(isOriginAllowed("https://attacker.test", "abrainoconscious.com"), false);
+
+  const allowedHeaders = buildCorsHeaders("https://abrainoconscious.com", "abrainoconscious.com");
+  assertEquals(allowedHeaders["Access-Control-Allow-Origin"], "https://abrainoconscious.com");
+  const blockedHeaders = buildCorsHeaders("https://attacker.test", "abrainoconscious.com");
+  assertEquals("Access-Control-Allow-Origin" in blockedHeaders, false);
+
+  assertEquals(maskEmail("aarav@example.com"), "aa***@example.com");
+  assertEquals(maskEmail("a@x.com"), "a***@x.com");
+
+  const code = generateWatermarkCode();
+  assertEquals(code.startsWith("WM-"), true);
+  assertEquals(code.length, 9);
+
+  const ipHash = await hashIpAddress("203.0.113.42", FAKE_SECRET);
+  assertEquals(ipHash.length, 24);
+  assertEquals(ipHash.includes("203.0.113.42"), false);
+
+  const key = `test-rl-${crypto.randomUUID()}`;
+  assertEquals(checkMemoryRateLimit(key, 2, 60_000, 1000).allowed, true);
+  assertEquals(checkMemoryRateLimit(key, 2, 60_000, 1001).allowed, true);
+  assertEquals(checkMemoryRateLimit(key, 2, 60_000, 1002).allowed, false);
+});
+
 

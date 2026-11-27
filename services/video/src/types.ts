@@ -12,6 +12,17 @@ export interface PreviewTokenPayload {
   expires_at: number; // Unix timestamp in seconds
 }
 
+export interface StudentPlaybackTokenPayload {
+  role: 'student';
+  user_id: string;
+  video_id: string;
+  lesson_id: string;
+  device_id: string;
+  session_id: string;
+  token_session_id: string;
+  expires_at: number; // Unix timestamp in seconds
+}
+
 export interface VideoRendition {
   name: '360p' | '480p' | '720p' | '1080p';
   width: number;

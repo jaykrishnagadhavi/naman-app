@@ -5,13 +5,19 @@ import { Helmet } from 'react-helmet-async';
 import {
   useAuth,
   Button,
-  Badge,
   FaqAccordion,
   CreatorCard,
   ErrorDetailsAlert,
   YouTubeVideoCard,
   CountdownTimer,
   StudentSessionCard,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogBody,
+  DialogFooter,
 } from '@abrainoconscious/ui';
 import {
   fetchProgramPublicDetail,
@@ -19,12 +25,14 @@ import {
   requestSessionLiveLink,
   requestSessionRecording,
   toggleTaskCompletion,
+  computeLessonUnlockStatus,
   formatPaise,
   formatDateIST,
   formatISTDateOnly,
   formatISTTimeOnly,
   getRootDomain,
   PILLARS,
+  cn,
   type ProgramPublicDetail,
   type EnrolledProgramDetail,
 } from '@abrainoconscious/shared';
@@ -44,6 +52,8 @@ import {
   FileText,
   AlertCircle,
   MessageSquare,
+  Check,
+  Lock,
 } from 'lucide-react';
 
 export const ProgramPage: React.FC = () => {
@@ -58,6 +68,7 @@ export const ProgramPage: React.FC = () => {
   // Live session join states
   const [joiningSessionId, setJoiningSessionId] = useState<string | null>(null);
   const [sessionRefusalReason, setSessionRefusalReason] = useState<string | null>(null);
+  const [previewPromptLesson, setPreviewPromptLesson] = useState<{ id: string; title: string } | null>(null);
 
   // 1. Fetch public details (always cached)
   const {
@@ -93,8 +104,67 @@ export const ProgramPage: React.FC = () => {
     staleTime: 1000 * 30,
   });
 
-  const isEnrolled = Boolean(enrolledData?.is_enrolled && enrolledData?.enrollment?.status === 'active');
+  const isExpired = Boolean(
+    enrolledData?.is_enrolled &&
+      enrolledData?.enrollment?.status === 'active' &&
+      enrolledData?.enrollment?.access_until &&
+      new Date(enrolledData.enrollment.access_until) <= new Date()
+  );
+  const isEnrolled = Boolean(
+    enrolledData?.is_enrolled && enrolledData?.enrollment?.status === 'active' && !isExpired
+  );
   const isRevoked = Boolean(enrolledData?.is_enrolled && enrolledData?.enrollment?.status === 'revoked');
+
+  // 3. Fetch lesson progress & drip metadata for enrolled course student
+  const allLessonIds = (program?.modules || []).flatMap((m) => m.lessons || []).map((l) => l.id);
+  const { data: lessonProgressList } = useQuery({
+    queryKey: ['lesson-progress', program?.id, user?.id, allLessonIds.join(',')],
+    queryFn: async () => {
+      if (!user || allLessonIds.length === 0) return [];
+      const { data } = await supabase
+        .from('lesson_progress')
+        .select('lesson_id, completed, position_seconds, last_position_seconds, watched_seconds')
+        .in('lesson_id', allLessonIds)
+        .eq('user_id', user.id);
+      return (data || []) as Array<{
+        lesson_id: string;
+        completed: boolean;
+        position_seconds: number | null;
+        last_position_seconds: number;
+        watched_seconds: number | null;
+      }>;
+    },
+    enabled: Boolean(isEnrolled && user && program?.type === 'course' && allLessonIds.length > 0),
+    staleTime: 1000 * 30,
+  });
+
+  const { data: courseDripSections } = useQuery({
+    queryKey: ['course-drip-meta', program?.id, user?.id],
+    queryFn: async () => {
+      if (!program?.id) return [];
+      const { data } = await supabase
+        .from('course_sections')
+        .select(
+          'id, release_mode, release_at, release_offset_days, lessons(id, release_mode, release_at, release_offset_days, is_free_preview)'
+        )
+        .eq('program_id', program.id);
+      return (data || []) as Array<{
+        id: string;
+        release_mode: string;
+        release_at: string | null;
+        release_offset_days: number;
+        lessons: Array<{
+          id: string;
+          release_mode: string;
+          release_at: string | null;
+          release_offset_days: number;
+          is_free_preview: boolean;
+        }>;
+      }>;
+    },
+    enabled: Boolean(isEnrolled && user && program?.type === 'course' && program?.id),
+    staleTime: 1000 * 60,
+  });
 
   // Task Toggle Mutation
   const taskMutation = useMutation({
@@ -249,17 +319,17 @@ export const ProgramPage: React.FC = () => {
   // ============================================================================
   // MODE 1: REVOKED OR EXPIRED ACCESS STATE
   // ============================================================================
-  if (isRevoked) {
+  if (isRevoked || isExpired) {
     return (
       <div className="max-w-3xl mx-auto py-12 space-y-6">
         <div className="rounded-2xl border border-rose-500/40 bg-gradient-to-r from-rose-950/40 to-[#081619] p-8 space-y-4 shadow-xl">
           <div className="flex items-center gap-2.5 text-rose-400 font-bold">
             <AlertTriangle className="h-6 w-6 shrink-0" />
-            <h2 className="font-serif text-2xl font-bold text-white">Your Cohort Access Has Ended</h2>
+            <h2 className="font-serif text-2xl font-bold text-white">Your Access Has Ended</h2>
           </div>
           <p className="text-xs text-[#A0B1B5] leading-relaxed">
-            Your enrollment in <strong>{program.title}</strong> has concluded or been revoked by administration.
-            Live call access, secret links, and cohort submissions are no longer active for this account.
+            Your enrollment in <strong>{program.title}</strong> has {isExpired ? 'expired' : 'ended or been revoked'}.
+            Course lessons and downloads are no longer active for this account.
           </p>
           <div className="flex items-center gap-3 pt-2">
             <Button variant="outline" size="sm" onClick={() => navigate('/my-programs')}>
@@ -278,6 +348,253 @@ export const ProgramPage: React.FC = () => {
   // MODE 2: ACTIVE ENROLLED STUDENT JOURNEY VIEW
   // ============================================================================
   if (isEnrolled && enrolledData) {
+    if (program.type === 'course') {
+      const enrolledAt = enrolledData.enrollment?.enrolled_at || null;
+      const dripSecMap = new Map((courseDripSections || []).map((s) => [s.id, s]));
+      const dripLessonMap = new Map(
+        (courseDripSections || []).flatMap((s) => (s.lessons || []).map((l) => [l.id, { sec: s, les: l }]))
+      );
+      const getLessonLock = (modId: string, les: any) => {
+        const pair = dripLessonMap.get(les.id);
+        const secMeta = pair?.sec || dripSecMap.get(modId) || {
+          release_mode: 'immediate',
+          release_at: null,
+          release_offset_days: 0,
+        };
+        const lesMeta = pair?.les || les;
+        return computeLessonUnlockStatus(secMeta, lesMeta, enrolledAt);
+      };
+
+      const allLessons = (program.modules || []).flatMap((m) =>
+        (m.lessons || []).map((l) => ({ ...l, moduleId: m.id, lock: getLessonLock(m.id, l) }))
+      );
+      const totalLessons = allLessons.length;
+      const progressMap = new Map((lessonProgressList || []).map((p) => [p.lesson_id, p]));
+      const completedCount = allLessons.filter((l) => progressMap.get(l.id)?.completed).length;
+      const courseProgressPct = totalLessons > 0 ? Math.round((completedCount / totalLessons) * 100) : 0;
+      const unlockedLessons = allLessons.filter((l) => !l.lock.locked);
+      const nextLesson =
+        unlockedLessons.find((l) => !progressMap.get(l.id)?.completed) ||
+        unlockedLessons[0] ||
+        allLessons[0];
+
+      const nextPos = nextLesson
+        ? Number(
+            progressMap.get(nextLesson.id)?.position_seconds ??
+              progressMap.get(nextLesson.id)?.last_position_seconds ??
+              0
+          )
+        : 0;
+
+      return (
+        <div className="space-y-8 max-w-5xl mx-auto py-4">
+          <Helmet>
+            <title>{program.title} | Student Dashboard</title>
+          </Helmet>
+
+          {/* Top Header & Breadcrumb */}
+          <div className="space-y-4 border-b border-[#1A373E] pb-6">
+            <button
+              type="button"
+              onClick={() => navigate('/my-programs')}
+              className="text-xs text-amber-400 hover:underline flex items-center gap-1"
+            >
+              &larr; All My Programs
+            </button>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <span
+                    className="rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider"
+                    style={{
+                      backgroundColor: `${pillarInfo.accentColor}20`,
+                      color: pillarInfo.accentColor,
+                    }}
+                  >
+                    {pillarInfo.title}
+                  </span>
+                  <span className="rounded bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-400 uppercase">
+                    ACTIVE ENROLLMENT
+                  </span>
+                </div>
+                <h1 className="font-serif text-2xl sm:text-3xl font-bold text-white">
+                  {program.title}
+                </h1>
+              </div>
+
+              {/* Overall Course Progress Widget */}
+              <div className="rounded-xl border border-[#1A373E] bg-[#081619] p-3 px-4 min-w-[220px] space-y-1.5">
+                <div className="flex justify-between text-xs">
+                  <span className="text-[#8D9FA4]">Course Progress</span>
+                  <span className="font-mono font-bold text-amber-400">{courseProgressPct}%</span>
+                </div>
+                <div className="h-2 w-full rounded-full bg-[#0E2024] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-amber-500 to-amber-400 transition-all duration-300"
+                    style={{ width: `${courseProgressPct}%` }}
+                  />
+                </div>
+                <div className="flex justify-between text-[10px] text-[#556B71]">
+                  <span>{completedCount} of {totalLessons} lessons completed</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Continue Watching Hero Card */}
+          {nextLesson && (
+            <div className="rounded-2xl border border-amber-500/40 bg-gradient-to-r from-amber-500/10 via-[#081619] to-[#0A1719] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-5 shadow-2xl">
+              <div className="space-y-1.5">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+                  <Play className="h-3.5 w-3.5 fill-amber-400" /> Continue Watching
+                </span>
+                <h3 className="font-serif text-lg sm:text-xl font-bold text-white">
+                  {nextLesson.title}
+                </h3>
+                <p className="text-xs text-[#A0B1B5]">
+                  {Math.floor((nextLesson.duration_seconds || 0) / 60)} min {((nextLesson.duration_seconds || 0) % 60)} sec
+                  {nextPos > 0 ? (
+                    <span> • Resuming from {Math.floor(nextPos / 60)}m {nextPos % 60}s</span>
+                  ) : null}
+                </p>
+              </div>
+
+              <Button
+                variant="primary"
+                size="lg"
+                disabled={nextLesson.lock.locked}
+                onClick={() => navigate(`/courses/${slug}/watch/${nextLesson.id}`)}
+                className="gap-2 shrink-0 self-start sm:self-auto font-bold"
+              >
+                <Play className="h-4 w-4 fill-black" />
+                <span>{nextPos > 0 ? 'Continue Lesson' : 'Start Lesson'}</span>
+              </Button>
+            </div>
+          )}
+
+          {/* Course Curriculum (Modules & Lessons) */}
+          <div className="space-y-4">
+            <div className="flex items-center justify-between border-b border-[#1A373E] pb-3">
+              <h2 className="font-serif text-xl font-bold text-white flex items-center gap-2">
+                <Video className="h-5 w-5 text-amber-500" />
+                <span>Course Curriculum ({totalLessons} Lessons)</span>
+              </h2>
+              <span className="text-xs text-[#8D9FA4]">
+                {program.modules?.length || 0} Modules
+              </span>
+            </div>
+
+            <div className="space-y-4">
+              {(program.modules || []).map((mod, modIdx) => (
+                <div
+                  key={mod.id}
+                  className="rounded-xl border border-[#1A373E] bg-[#081619] p-5 space-y-3"
+                >
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-mono font-bold text-amber-400">
+                      {/^module\s+\d+/i.test(mod.title) ? mod.title : `MODULE ${modIdx + 1}: ${mod.title}`}
+                    </span>
+                    <span className="text-[#8D9FA4]">
+                      {mod.lessons?.length || 0} lessons
+                    </span>
+                  </div>
+                  {mod.description && (
+                    <p className="text-xs text-[#A0B1B5] leading-relaxed">{mod.description}</p>
+                  )}
+
+                  {mod.lessons && mod.lessons.length > 0 && (
+                    <div className="space-y-2 pt-2 border-t border-[#1A373E]/60">
+                      {mod.lessons.map((les) => {
+                        const progress = progressMap.get(les.id);
+                        const isDone = Boolean(progress?.completed);
+                        const posSec = Number(progress?.position_seconds ?? progress?.last_position_seconds ?? 0);
+                        const lockInfo = getLessonLock(mod.id, les);
+                        const mins = Math.floor((les.duration_seconds || 0) / 60);
+                        const secs = (les.duration_seconds || 0) % 60;
+
+                        return (
+                          <div
+                            key={les.id}
+                            onClick={() => {
+                              if (!lockInfo.locked) {
+                                navigate(`/courses/${slug}/watch/${les.id}`);
+                              }
+                            }}
+                            className={cn(
+                              'flex items-center justify-between gap-3 rounded-xl p-3 text-xs transition-all border',
+                              lockInfo.locked
+                                ? 'bg-[#040C0E]/30 border-[#1A373E]/60 opacity-75 cursor-not-allowed'
+                                : isDone
+                                ? 'cursor-pointer bg-[#040C0E]/50 border-emerald-500/20 hover:border-emerald-500/40'
+                                : 'cursor-pointer bg-[#040C0E] border-[#1A373E] hover:border-amber-500/50 hover:bg-[#081619]'
+                            )}
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className={cn(
+                                'h-8 w-8 rounded-lg flex items-center justify-center shrink-0',
+                                lockInfo.locked
+                                  ? 'bg-[#0E2024] text-[#8D9FA4]'
+                                  : isDone
+                                  ? 'bg-emerald-500/10 text-emerald-400'
+                                  : 'bg-amber-500/10 text-amber-400'
+                              )}>
+                                {lockInfo.locked ? (
+                                  <Lock className="h-4 w-4" />
+                                ) : isDone ? (
+                                  <CheckCircle2 className="h-4 w-4" />
+                                ) : (
+                                  <Play className="h-3.5 w-3.5 fill-amber-400 ml-0.5" />
+                                )}
+                              </div>
+                              <div className="min-w-0">
+                                <span className={cn('font-medium block truncate', isDone || lockInfo.locked ? 'text-[#8D9FA4]' : 'text-white')}>
+                                  {les.title}
+                                </span>
+                                <span className="text-[10px] text-[#556B71]">
+                                  {mins > 0 ? `${mins}m ` : ''}{secs}s
+                                  {lockInfo.locked && lockInfo.unlocksAt && (
+                                    <span className="text-amber-400/90 ml-2">
+                                      • Unlocks in {lockInfo.daysRemaining} day{lockInfo.daysRemaining === 1 ? '' : 's'} ({lockInfo.unlocksAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })})
+                                    </span>
+                                  )}
+                                  {!lockInfo.locked && !isDone && posSec > 0 && (
+                                    <span className="text-amber-400/80 ml-2 font-mono">
+                                      {Math.floor(posSec / 60)}m watched
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-2 shrink-0">
+                              {lockInfo.locked ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#8D9FA4] bg-[#0E2024] px-2.5 py-1 rounded-full border border-[#1A373E]">
+                                  <Lock className="h-3 w-3" /> Locked
+                                </span>
+                              ) : isDone ? (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
+                                  <Check className="h-3 w-3 stroke-[3]" /> Completed
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-full border border-amber-500/30">
+                                  {posSec > 0 ? 'Resume' : 'Watch'} &rarr;
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     const { sessions, today_session: todaySession, stats } = enrolledData;
 
     return (
@@ -795,21 +1112,46 @@ export const ProgramPage: React.FC = () => {
                           return (
                             <div
                               key={les.id}
-                              className="flex items-center justify-between gap-3 rounded-lg bg-[#040C0E]/60 px-3 py-2 text-xs text-[#E1E8EA] hover:bg-[#040C0E] transition-colors"
+                              onClick={() => {
+                                if (les.is_free_preview) {
+                                  if (!user) {
+                                    setPreviewPromptLesson({ id: les.id, title: les.title });
+                                  } else {
+                                    navigate(`/courses/${slug}/watch/${les.id}`);
+                                  }
+                                }
+                              }}
+                              className={cn(
+                                'flex items-center justify-between gap-3 rounded-lg bg-[#040C0E]/60 px-3 py-2 text-xs text-[#E1E8EA] transition-colors',
+                                les.is_free_preview ? 'cursor-pointer hover:bg-[#040C0E] hover:border-amber-500/40 border border-transparent' : 'cursor-default'
+                              )}
                             >
                               <div className="flex items-center gap-2.5 min-w-0">
                                 <Video className="h-3.5 w-3.5 text-amber-400 shrink-0" />
                                 <span className="truncate font-medium">{les.title}</span>
                               </div>
                               <div className="flex items-center gap-2 shrink-0 text-[#8D9FA4]">
-                                {les.is_free_preview && (
-                                  <Badge variant="amber" size="sm">
-                                    Free Preview
-                                  </Badge>
+                                {les.is_free_preview ? (
+                                  <button
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (!user) {
+                                        setPreviewPromptLesson({ id: les.id, title: les.title });
+                                      } else {
+                                        navigate(`/courses/${slug}/watch/${les.id}`);
+                                      }
+                                    }}
+                                    className="flex items-center gap-1.5 rounded-md bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-[10px] font-semibold text-amber-400 hover:bg-amber-500/20 transition-colors"
+                                  >
+                                    <Play className="h-3 w-3 fill-amber-400" /> Free Preview
+                                  </button>
+                                ) : (
+                                  <span className="flex items-center gap-1 text-[11px] font-mono text-[#556B71]">
+                                    <Lock className="h-3 w-3" />
+                                    {mins > 0 ? `${mins}m ` : ''}{secs}s
+                                  </span>
                                 )}
-                                <span className="text-[11px] font-mono">
-                                  {mins > 0 ? `${mins}m ` : ''}{secs}s
-                                </span>
                               </div>
                             </div>
                           );
@@ -901,6 +1243,60 @@ export const ProgramPage: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Signup / Sign In Prompt for Guests Clicking Free Preview Lessons */}
+      <Dialog
+        open={Boolean(previewPromptLesson)}
+        onOpenChange={(open) => {
+          if (!open) setPreviewPromptLesson(null);
+        }}
+      >
+        <DialogContent className="max-w-md bg-[#081619] border border-[#1A373E] text-white">
+          <DialogHeader>
+            <DialogTitle className="font-serif text-lg font-bold text-white">
+              Sign In to Watch Free Preview
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[#8D9FA4]">
+              Create a free account or sign in to watch{' '}
+              <span className="text-white font-semibold">
+                {previewPromptLesson?.title || 'this preview lesson'}
+              </span>
+              .
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody className="text-xs text-[#A0B1B5] space-y-2">
+            <p>
+              Free preview lessons are available at no cost to every signed-in learner.
+            </p>
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const next = `/courses/${slug}/watch/${previewPromptLesson?.id || ''}`;
+                setPreviewPromptLesson(null);
+                navigate(`/login?next=${encodeURIComponent(next)}`);
+              }}
+            >
+              Sign In
+            </Button>
+            <Button
+              type="button"
+              variant="primary"
+              size="sm"
+              onClick={() => {
+                const next = `/courses/${slug}/watch/${previewPromptLesson?.id || ''}`;
+                setPreviewPromptLesson(null);
+                navigate(`/signup?next=${encodeURIComponent(next)}`);
+              }}
+            >
+              Create Free Account
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

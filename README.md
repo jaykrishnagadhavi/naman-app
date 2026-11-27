@@ -127,4 +127,25 @@ pnpm seed:admin -- --yes
 ```
 Safety checks refuse execution if `SUPABASE_URL` does not match the linked Supabase CLI project, and require the `--yes` confirmation flag before executing against remote databases.
 
+---
 
+## 5. Video Protection & Honest Anti-Piracy Limits
+
+The platform employs a multi-layered protection model built on open standards without third-party video hosts or external DRM:
+- **AES-128 Encrypted HLS Delivery**: Video segments are encrypted with per-video keys decrypted only in memory on `video-api` for verified student sessions (`Cache-Control: no-store` on keys, `private` on segments).
+- **Short-Lived Tokens & Single-Stream Control**: Edge Functions issue 10-minute student tokens tied to user, device, and session, rotated by 60-second heartbeats; starting playback on another device ends prior active streams when concurrent streams = 1.
+- **Registered Device Limits**: Accounts default to 2 active browsers/devices with at most 2 self-removals per 7 days in Profile > Devices.
+- **DOM-Protected Moving Watermark**: Displays `{name} · {email_masked} · {code}` across random positions above controls and pauses playback with a server flag if hidden, deleted, or covered.
+- **Anti-Scraping Guards**: Origin/Referer allow-lists and Redis per-session throttling return HTTP 429 and log `scraping` flags on >4x real-time pulls or requests >60s ahead of declared playback position.
+
+### Honest Limits
+No web software or browser DRM can prevent someone from filming a screen with an external camera/phone or capturing via OS/hardware capture devices ("the analog hole"). What these layers honestly achieve is stopping casual download extensions, shared credential farms, hotlinked playlist ripping, and undetected watermark removal.
+
+
+
+
+### Step 11 validation
+
+See docs/STUDENT-PLAYER.md for validation and outstanding database failures. Run pnpm exec playwright test e2e/generated-preview.spec.ts for the generated-clip regression suite.
+
+Self-hosted HLS is not studio-grade DRM. These controls deter casual downloading and extensions, limit sharing and make leaks traceable through a watermark. A determined authorized viewer can capture a stream, and no system prevents filming the screen.

@@ -253,8 +253,12 @@ interface EnrolledProgramCardProps {
 }
 
 const EnrolledProgramCard: React.FC<EnrolledProgramCardProps> = ({ program, onOpen }) => {
+  const navigate = useNavigate();
   const pillar = PILLARS[program.category];
   const next = program.next_session;
+  const continueLesson = program.course_progress?.continue_lesson;
+  const isCourse = program.type === 'course';
+  const isExpired = Boolean(program.is_expired);
 
   return (
     <div
@@ -280,7 +284,11 @@ const EnrolledProgramCard: React.FC<EnrolledProgramCardProps> = ({ program, onOp
             {pillar.title}
           </span>
 
-          {program.is_live_now ? (
+          {isExpired ? (
+            <span className="rounded-md bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-300">
+              ACCESS ENDED
+            </span>
+          ) : program.is_live_now ? (
             <span className="flex items-center gap-1.5 rounded-full bg-red-500/20 px-2.5 py-0.5 text-[10px] font-bold text-red-400 animate-pulse">
               <Radio className="h-3 w-3" /> LIVE NOW
             </span>
@@ -294,7 +302,7 @@ const EnrolledProgramCard: React.FC<EnrolledProgramCardProps> = ({ program, onOp
             </span>
           ) : (
             <span className="text-[11px] text-[#8D9FA4]">
-              {program.type === 'challenge' ? 'Live Challenge' : 'Self-Paced'}
+              {program.type === 'challenge' ? 'Live Challenge' : 'Self-Paced Course'}
             </span>
           )}
         </div>
@@ -309,7 +317,7 @@ const EnrolledProgramCard: React.FC<EnrolledProgramCardProps> = ({ program, onOp
           </p>
         </div>
 
-        {/* Next Session Info */}
+        {/* Next Session Info (Challenges) or Continue Watching (Courses) */}
         {next && (
           <div className="rounded-xl border border-[#1A373E] bg-[#0A1719] p-3 space-y-1 text-xs">
             <div className="flex items-center justify-between text-[#8D9FA4]">
@@ -326,6 +334,20 @@ const EnrolledProgramCard: React.FC<EnrolledProgramCardProps> = ({ program, onOp
           </div>
         )}
 
+        {isCourse && continueLesson && !isExpired && (
+          <div className="rounded-xl border border-[#1A373E] bg-[#0A1719] p-3 space-y-1 text-xs">
+            <div className="flex items-center justify-between text-[#8D9FA4]">
+              <span className="font-mono text-[10px] uppercase text-amber-400 font-bold">Up Next</span>
+              {continueLesson.position_seconds > 0 && (
+                <span className="text-[10px] font-mono text-[#8D9FA4]">
+                  Resume {Math.floor(continueLesson.position_seconds / 60)}m
+                </span>
+              )}
+            </div>
+            <div className="font-medium text-white line-clamp-1">{continueLesson.title}</div>
+          </div>
+        )}
+
         {/* Progress Bar */}
         <div className="space-y-1.5 pt-1">
           <div className="flex items-center justify-between text-[11px]">
@@ -339,17 +361,36 @@ const EnrolledProgramCard: React.FC<EnrolledProgramCardProps> = ({ program, onOp
             />
           </div>
           <div className="flex justify-between text-[10px] text-[#556B71]">
-            <span>{program.completed_sessions} of {program.total_sessions} completed</span>
+            <span>
+              {program.completed_sessions} of {program.total_sessions} {isCourse ? 'lessons' : 'completed'}
+            </span>
           </div>
         </div>
       </div>
 
       {/* Bottom Button */}
-      <div className="pt-5 mt-4 border-t border-[#1A373E]/60 flex items-center justify-between">
+      <div className="pt-5 mt-4 border-t border-[#1A373E]/60 flex items-center justify-between gap-2">
         <span className="text-xs font-semibold text-amber-400 group-hover:underline flex items-center gap-1">
-          {program.is_live_now ? 'Join Live Stream' : 'Open Program Dashboard'}
+          {program.is_live_now
+            ? 'Join Live Stream'
+            : isCourse
+            ? 'Open Course Overview'
+            : 'Open Program Dashboard'}
         </span>
-        <ArrowRight className="h-4 w-4 text-amber-400 group-hover:translate-x-1 transition-transform" />
+        {isCourse && continueLesson && !isExpired ? (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              navigate(`/courses/${program.slug}/watch/${continueLesson.id}`);
+            }}
+            className="rounded-lg bg-amber-500 px-3 py-1.5 text-[11px] font-bold text-black hover:bg-amber-400 transition-colors shrink-0"
+          >
+            {continueLesson.position_seconds > 0 ? 'Resume' : 'Watch'}
+          </button>
+        ) : (
+          <ArrowRight className="h-4 w-4 text-amber-400 group-hover:translate-x-1 transition-transform" />
+        )}
       </div>
     </div>
   );

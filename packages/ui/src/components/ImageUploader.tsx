@@ -29,6 +29,13 @@ export interface ImageUploaderProps {
   onAltChange?: (alt: string) => void;
   ratioLocked?: boolean;
   className?: string;
+  title?: string;
+  description?: string;
+  hideHeader?: boolean;
+  hideRatioSelector?: boolean;
+  hidePreview?: boolean;
+  autoUploadOnSelect?: boolean;
+  onUploadingChange?: (isUploading: boolean) => void;
 }
 
 export const ImageUploader: React.FC<ImageUploaderProps> = ({
@@ -44,7 +51,14 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
   onRemove,
   onAltChange,
   ratioLocked = false,
-  className
+  className,
+  title,
+  description,
+  hideHeader = false,
+  hideRatioSelector = false,
+  hidePreview = false,
+  autoUploadOnSelect = false,
+  onUploadingChange,
 }) => {
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(currentImageUrl);
@@ -73,6 +87,49 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
     }
   }, [initialAlt]);
 
+  const performUploadWithFile = async (
+    fileToUpload: File,
+    cropOverride?: { zoom: number; position: { x: number; y: number } }
+  ) => {
+    if (!supabase || !programId) {
+      onSave?.({ file: fileToUpload, alt: altText, ratio, zoom, position });
+      return;
+    }
+
+    setIsUploading(true);
+    onUploadingChange?.(true);
+    setError(null);
+    setUploadProgress(15);
+
+    try {
+      const result = await processAndUploadProgramImage({
+        supabase,
+        programId,
+        kind,
+        file: fileToUpload,
+        crop: cropOverride || { zoom, position },
+        onProgress: (p) => setUploadProgress(p),
+      });
+
+      setUploadProgress(100);
+      onUploadSuccess?.({
+        primaryUrl: result.primaryUrl,
+        srcset: result.srcset,
+        alt: altText,
+        uploadedPaths: result.uploadedPaths,
+      });
+
+      setPreviewUrl(result.primaryUrl);
+      setFile(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsUploading(false);
+      onUploadingChange?.(false);
+      setTimeout(() => setUploadProgress(null), 1000);
+    }
+  };
+
   const validateAndSetFile = async (selectedFile: File) => {
     setError(null);
 
@@ -86,6 +143,10 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
     setFile(selectedFile);
     const objectUrl = URL.createObjectURL(selectedFile);
     setPreviewUrl(objectUrl);
+
+    if (autoUploadOnSelect && supabase && programId) {
+      await performUploadWithFile(selectedFile);
+    }
   };
 
   const handleDrop = useCallback((e: React.DragEvent) => {
@@ -120,47 +181,10 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
   };
 
   const handlePerformUpload = async () => {
-    if (!file) {
+    if (file) {
+      await performUploadWithFile(file);
+    } else {
       onSave?.({ file: null, alt: altText, ratio, zoom, position });
-      return;
-    }
-
-    if (!supabase || !programId) {
-      // Offline / standalone fallback
-      onSave?.({ file, alt: altText, ratio, zoom, position });
-      return;
-    }
-
-    setIsUploading(true);
-    setError(null);
-    setUploadProgress(10);
-
-    try {
-      const result = await processAndUploadProgramImage({
-        supabase,
-        programId,
-        kind,
-        file,
-        crop: { zoom, position },
-        onProgress: (p) => setUploadProgress(p),
-      });
-
-      setUploadProgress(100);
-      onUploadSuccess?.({
-        primaryUrl: result.primaryUrl,
-        srcset: result.srcset,
-        alt: altText,
-        uploadedPaths: result.uploadedPaths,
-      });
-
-      // Keep preview pointing to the uploaded primary URL
-      setPreviewUrl(result.primaryUrl);
-      setFile(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setIsUploading(false);
-      setTimeout(() => setUploadProgress(null), 1000);
     }
   };
 
@@ -174,36 +198,44 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
 
   return (
     <div className={cn('rounded-xl border border-[#1A373E] bg-[#081619] p-6 text-white shadow-xl', className)}>
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1A373E] pb-4">
-        <div>
-          <h3 className="font-serif text-lg font-semibold text-white">Course & Challenge Image Uploader</h3>
-          <p className="text-xs text-[#8D9FA4]">Upload high-resolution JPG, PNG or WebP images up to 10 MB.</p>
+      {!hideHeader && (
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#1A373E] pb-4">
+          <div>
+            <h3 className="font-serif text-lg font-semibold text-white">
+              {title || 'Course & Challenge Image Uploader'}
+            </h3>
+            <p className="text-xs text-[#8D9FA4]">
+              {description || 'Upload high-resolution JPG, PNG or WebP images up to 10 MB.'}
+            </p>
+          </div>
+          {/* Ratio Selector */}
+          {!hideRatioSelector && (
+            <div className="flex items-center rounded-lg bg-[#0E2024] p-1 border border-[#1A373E]">
+              {(['16:9', '2:3', 'wide-hero'] as AspectRatioType[])
+                .filter((r) => (!ratioLocked ? true : r === ratio))
+                .map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    disabled={ratioLocked}
+                    onClick={() => setRatio(r)}
+                    className={cn(
+                      'rounded px-3 py-1 text-xs font-medium transition-colors',
+                      ratio === r ? 'bg-amber-500 text-black font-semibold shadow' : 'text-[#8D9FA4] hover:text-white',
+                      ratioLocked && 'cursor-default'
+                    )}
+                  >
+                    {r === '16:9' ? '16:9 Thumbnail' : r === '2:3' ? '2:3 Poster' : 'Wide Banner'}
+                  </button>
+                ))}
+            </div>
+          )}
         </div>
-        {/* Ratio Selector */}
-        <div className="flex items-center rounded-lg bg-[#0E2024] p-1 border border-[#1A373E]">
-          {(['16:9', '2:3', 'wide-hero'] as AspectRatioType[])
-            .filter((r) => (!ratioLocked ? true : r === ratio))
-            .map((r) => (
-              <button
-                key={r}
-                type="button"
-                disabled={ratioLocked}
-                onClick={() => setRatio(r)}
-                className={cn(
-                  'rounded px-3 py-1 text-xs font-medium transition-colors',
-                  ratio === r ? 'bg-amber-500 text-black font-semibold shadow' : 'text-[#8D9FA4] hover:text-white',
-                  ratioLocked && 'cursor-default'
-                )}
-              >
-                {r === '16:9' ? '16:9 Thumbnail' : r === '2:3' ? '2:3 Poster' : 'Wide Banner'}
-              </button>
-            ))}
-        </div>
-      </div>
+      )}
 
-      <div className="mt-6 grid grid-cols-1 gap-8 lg:grid-cols-12">
+      <div className={cn(hideHeader ? 'mt-0' : 'mt-6', 'grid grid-cols-1 gap-6', hidePreview ? 'grid-cols-1' : 'lg:grid-cols-12')}>
         {/* Left Column: Dropzone & Crop Tool */}
-        <div className="space-y-4 lg:col-span-7">
+        <div className={cn('space-y-4', hidePreview ? 'col-span-1' : 'lg:col-span-7')}>
           <input
             ref={fileInputRef}
             type="file"
@@ -341,143 +373,29 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
               Required for screen readers and SEO. Accurately describe what is shown.
             </p>
           </div>
-        </div>
 
-        {/* Right Column: Multi-Surface Context Live Previews */}
-        <div className="space-y-4 lg:col-span-5">
-          <div className="flex items-center justify-between border-b border-[#1A373E] pb-2">
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-white">
-              <Eye className="h-3.5 w-3.5 text-amber-500" /> Surface Preview
-            </span>
-            <div className="flex gap-1">
-              {(['rail', 'trending', 'landing', 'mobile'] as const).map((tab) => (
-                <button
-                  key={tab}
-                  type="button"
-                  onClick={() => setActivePreviewTab(tab)}
-                  className={cn(
-                    'rounded px-2 py-0.5 text-[11px] capitalize transition-colors',
-                    activePreviewTab === tab ? 'bg-[#1A373E] text-white font-medium' : 'text-[#8D9FA4] hover:text-white'
-                  )}
-                >
-                  {tab}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-[#1A373E] bg-[#040C0E] p-4 flex items-center justify-center min-h-[300px]">
-            {activePreviewTab === 'rail' && (
-              <div className="w-56 space-y-2 rounded-lg border border-[#1A373E] bg-[#0E2024] p-2.5 shadow-lg">
-                <div className="relative aspect-[16/9] w-full overflow-hidden rounded bg-black">
-                  {previewUrl ? (
-                    <img
-                      src={previewUrl}
-                      alt="Rail preview"
-                      className="h-full w-full object-cover"
-                      style={{ transform: `scale(${zoom})`, objectPosition: `${position.x}% ${position.y}%` }}
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-[#152B30] text-[10px] text-[#8D9FA4]">
-                      No Image
-                    </div>
-                  )}
-                  <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 py-0.5 text-[10px] text-white font-medium">
-                    12 Lessons
-                  </span>
-                </div>
-                <h4 className="font-serif text-xs font-medium text-white line-clamp-1">Overthinking & Clarity</h4>
-                <div className="flex items-center justify-between text-[11px] text-amber-500 font-semibold">
-                  <span>₹999</span>
-                  <span className="text-[10px] text-[#8D9FA4]">Preview</span>
-                </div>
-              </div>
-            )}
-
-            {activePreviewTab === 'trending' && (
-              <div className="relative w-44 space-y-2 rounded-lg border border-[#1A373E] bg-[#0E2024] p-2 shadow-lg">
-                <div className="relative aspect-[2/3] w-full overflow-hidden rounded bg-black">
-                  {previewUrl ? (
-                    <img
-                      src={previewUrl}
-                      alt="Trending poster"
-                      className="h-full w-full object-cover"
-                      style={{ transform: `scale(${zoom})`, objectPosition: `${position.x}% ${position.y}%` }}
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-[#152B30] text-[10px] text-[#8D9FA4]">
-                      No Image
-                    </div>
-                  )}
-                  <div className="absolute top-2 left-2 flex h-7 w-7 items-center justify-center rounded-full bg-amber-500 font-serif text-sm font-bold text-black shadow">
-                    1
-                  </div>
-                </div>
-                <p className="font-serif text-xs font-medium text-white line-clamp-1">21-Day Mindset Reset</p>
-                <p className="text-[10px] text-amber-400">Starts in 3 days</p>
-              </div>
-            )}
-
-            {activePreviewTab === 'landing' && (
-              <div className="w-full space-y-2 rounded-lg border border-[#1A373E] bg-[#040C0E] p-3 shadow-lg">
-                <div className="relative aspect-[21/9] w-full overflow-hidden rounded bg-black">
-                  {previewUrl ? (
-                    <img
-                      src={previewUrl}
-                      alt="Landing hero banner"
-                      className="h-full w-full object-cover"
-                      style={{ transform: `scale(${zoom})`, objectPosition: `${position.x}% ${position.y}%` }}
-                    />
-                  ) : (
-                    <div className="flex h-full w-full items-center justify-center bg-[#152B30] text-[10px] text-[#8D9FA4]">
-                      No Image
-                    </div>
-                  )}
-                  <div className="absolute inset-0 bg-gradient-to-r from-[#040C0E] via-[#040C0E]/60 to-transparent p-3 flex flex-col justify-center">
-                    <p className="font-serif text-xs font-bold text-white max-w-[60%]">Master your mind and emotions.</p>
-                    <span className="mt-1 text-[9px] text-amber-400 font-medium">Live Challenges by Naman</span>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {activePreviewTab === 'mobile' && (
-              <div className="w-48 rounded-2xl border-2 border-[#1A373E] bg-[#040C0E] p-2 shadow-2xl">
-                <div className="mx-auto h-1.5 w-10 rounded-full bg-[#1A373E] mb-2" />
-                <div className="space-y-1.5">
-                  <div className="relative aspect-[16/9] w-full overflow-hidden rounded-md bg-black">
-                    {previewUrl ? (
-                      <img
-                        src={previewUrl}
-                        alt="Mobile app card"
-                        className="h-full w-full object-cover"
-                        style={{ transform: `scale(${zoom})`, objectPosition: `${position.x}% ${position.y}%` }}
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center bg-[#152B30] text-[9px] text-[#8D9FA4]">
-                        No Image
-                      </div>
-                    )}
-                  </div>
-                  <p className="font-serif text-[10px] font-medium text-white line-clamp-1">Habit Architecture 101</p>
-                  <div className="flex items-center justify-between text-[9px]">
-                    <span className="text-amber-500 font-bold">Enrolled</span>
-                    <span className="text-[#8D9FA4]">45% complete</span>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          <div className="flex items-center justify-between pt-2">
+          {/* Action Bar / Upload Button in Left Column */}
+          <div className="flex items-center justify-between pt-2 border-t border-[#1A373E]/60">
             <span className="text-xs text-[#8D9FA4]">
-              {file ? 'Unsaved crop & file' : currentImageUrl ? 'WebP asset active' : 'No asset chosen'}
+              {isUploading ? (
+                <span className="text-amber-400 flex items-center gap-1.5">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Processing & uploading WebP renditions...
+                </span>
+              ) : file ? (
+                <span className="text-amber-300 font-medium">Ready to process & crop</span>
+              ) : previewUrl ? (
+                <span className="text-emerald-400 flex items-center gap-1 font-medium">
+                  <CheckCircle2 className="h-3.5 w-3.5" /> WebP Asset Active
+                </span>
+              ) : (
+                'No asset chosen'
+              )}
             </span>
             <button
               type="button"
               onClick={handlePerformUpload}
-              disabled={isUploading || (!file && !currentImageUrl)}
-              className="flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-black hover:bg-amber-400 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              disabled={isUploading || (!file && !previewUrl)}
+              className="flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-black hover:bg-amber-400 transition-colors disabled:opacity-40 disabled:cursor-not-allowed shadow-md"
             >
               {isUploading ? (
                 <>
@@ -498,6 +416,164 @@ export const ImageUploader: React.FC<ImageUploaderProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Right Column: Multi-Surface Context Live Previews */}
+        {!hidePreview && (
+          <div className="space-y-4 lg:col-span-5">
+            <div className="flex items-center justify-between border-b border-[#1A373E] pb-2">
+              <span className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                <Eye className="h-3.5 w-3.5 text-amber-500" /> Surface Preview
+              </span>
+              <div className="flex gap-1">
+                {(['rail', 'trending', 'landing', 'mobile'] as const).map((tab) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setActivePreviewTab(tab)}
+                    className={cn(
+                      'rounded px-2 py-0.5 text-[11px] capitalize transition-colors',
+                      activePreviewTab === tab ? 'bg-[#1A373E] text-white font-medium' : 'text-[#8D9FA4] hover:text-white'
+                    )}
+                  >
+                    {tab}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#1A373E] bg-[#040C0E] p-4 flex items-center justify-center min-h-[300px]">
+              {activePreviewTab === 'rail' && (
+                <div className="w-56 space-y-2 rounded-lg border border-[#1A373E] bg-[#0E2024] p-2.5 shadow-lg">
+                  <div className="relative aspect-[16/9] w-full overflow-hidden rounded bg-black">
+                    {previewUrl ? (
+                      <img
+                        src={previewUrl}
+                        alt="Rail preview"
+                        className="h-full w-full object-cover"
+                        style={{ transform: `scale(${zoom})`, objectPosition: `${position.x}% ${position.y}%` }}
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center bg-[#152B30] text-[10px] text-[#8D9FA4]">
+                        No Image
+                      </div>
+                    )}
+                    <span className="absolute bottom-1 right-1 rounded bg-black/80 px-1 py-0.5 text-[10px] text-white font-medium">
+                      12 Lessons
+                    </span>
+                  </div>
+                  <h4 className="font-serif text-xs font-medium text-white line-clamp-1">Overthinking & Clarity</h4>
+                  <div className="flex items-center justify-between text-[11px] text-amber-500 font-semibold">
+                    <span>₹999</span>
+                    <span className="text-[10px] text-[#8D9FA4]">Preview</span>
+                  </div>
+                </div>
+              )}
+
+              {activePreviewTab === 'trending' && (
+                <div className="relative w-44 space-y-2 rounded-lg border border-[#1A373E] bg-[#0E2024] p-2 shadow-lg">
+                  <div className="relative aspect-[2/3] w-full overflow-hidden rounded bg-black">
+                    {previewUrl ? (
+                      <img
+                        src={previewUrl}
+                        alt="Trending poster"
+                        className="h-full w-full object-cover"
+                        style={{ transform: `scale(${zoom})`, objectPosition: `${position.x}% ${position.y}%` }}
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center bg-[#152B30] text-[10px] text-[#8D9FA4]">
+                        No Image
+                      </div>
+                    )}
+                    <div className="absolute top-2 left-2 flex h-7 w-7 items-center justify-center rounded-full bg-amber-500 font-serif text-sm font-bold text-black shadow">
+                      1
+                    </div>
+                  </div>
+                  <p className="font-serif text-xs font-medium text-white line-clamp-1">21-Day Mindset Reset</p>
+                  <p className="text-[10px] text-amber-400">Starts in 3 days</p>
+                </div>
+              )}
+
+              {activePreviewTab === 'landing' && (
+                <div className="w-full space-y-2 rounded-lg border border-[#1A373E] bg-[#040C0E] p-3 shadow-lg">
+                  <div className="relative aspect-[21/9] w-full overflow-hidden rounded bg-black">
+                    {previewUrl ? (
+                      <img
+                        src={previewUrl}
+                        alt="Landing hero banner"
+                        className="h-full w-full object-cover"
+                        style={{ transform: `scale(${zoom})`, objectPosition: `${position.x}% ${position.y}%` }}
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center bg-[#152B30] text-[10px] text-[#8D9FA4]">
+                        No Image
+                      </div>
+                    )}
+                    <div className="absolute inset-0 bg-gradient-to-r from-[#040C0E] via-[#040C0E]/60 to-transparent p-3 flex flex-col justify-center">
+                      <p className="font-serif text-xs font-bold text-white max-w-[60%]">Master your mind and emotions.</p>
+                      <span className="mt-1 text-[9px] text-amber-400 font-medium">Live Challenges by Naman</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activePreviewTab === 'mobile' && (
+                <div className="w-48 rounded-2xl border-2 border-[#1A373E] bg-[#040C0E] p-2 shadow-2xl">
+                  <div className="mx-auto h-1.5 w-10 rounded-full bg-[#1A373E] mb-2" />
+                  <div className="space-y-1.5">
+                    <div className="relative aspect-[16/9] w-full overflow-hidden rounded-md bg-black">
+                      {previewUrl ? (
+                        <img
+                          src={previewUrl}
+                          alt="Mobile app card"
+                          className="h-full w-full object-cover"
+                          style={{ transform: `scale(${zoom})`, objectPosition: `${position.x}% ${position.y}%` }}
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center bg-[#152B30] text-[9px] text-[#8D9FA4]">
+                          No Image
+                        </div>
+                      )}
+                    </div>
+                    <p className="font-serif text-[10px] font-medium text-white line-clamp-1">Habit Architecture 101</p>
+                    <div className="flex items-center justify-between text-[9px]">
+                      <span className="text-amber-500 font-bold">Enrolled</span>
+                      <span className="text-[#8D9FA4]">45% complete</span>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between pt-2">
+              <span className="text-xs text-[#8D9FA4]">
+                {file ? 'Unsaved crop & file' : currentImageUrl ? 'WebP asset active' : 'No asset chosen'}
+              </span>
+              <button
+                type="button"
+                onClick={handlePerformUpload}
+                disabled={isUploading || (!file && !currentImageUrl)}
+                className="flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-semibold text-black hover:bg-amber-400 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {isUploading ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>Processing WebP ({uploadProgress || 0}%)...</span>
+                  </>
+                ) : file ? (
+                  <>
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>Process & Upload WebP</span>
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    <span>Asset Active</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

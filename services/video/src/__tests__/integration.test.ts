@@ -199,7 +199,7 @@ describe('Video Service Integration Endpoints', () => {
     expect(res.statusCode).toBe(200);
     expect(res.headers['content-type']).toContain('application/vnd.apple.mpegurl');
     expect(res.payload).toContain('#EXTM3U');
-    expect(res.payload).toContain('stream_360p.m3u8');
+    expect(res.payload).toContain(`/preview/rendition/${videoId}/360p.m3u8`);
   });
 
   it('6. Path traversal attack on segment retrieval is blocked', async () => {

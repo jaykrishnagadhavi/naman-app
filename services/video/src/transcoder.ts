@@ -30,7 +30,7 @@ export function cleanFilenameToTitle(filename: string): string {
     .join(' ');
 }
 
-export function buildRenditionLadder(_srcWidth: number, srcHeight: number): VideoRendition[] {
+export function buildRenditionLadder(srcWidth: number, srcHeight: number): VideoRendition[] {
   // Standard 16:9 / video ladders
   const candidateLadders: Array<{
     name: VideoRendition['name'];
@@ -74,17 +74,18 @@ export function buildRenditionLadder(_srcWidth: number, srcHeight: number): Vide
     },
   ];
 
-  // Rule: Never upscale! Only include renditions where target height <= srcHeight
-  // (and always include 360p as minimum baseline unless source is even smaller)
-  const filtered = candidateLadders.filter((ladder) => {
-    if (ladder.name === '360p') return true;
-    return ladder.height <= srcHeight;
-  });
-
-  return filtered.map((item) => ({
-    ...item,
-    playlist: `stream_${item.name}.m3u8`,
-  }));
+  const shortSide = Math.min(srcWidth, srcHeight);
+  return candidateLadders
+    .filter((item, index) => index === 0 || item.height <= shortSide)
+    .map((item) => {
+      const scale = Math.min(1, item.height / shortSide, item.width / Math.max(srcWidth, srcHeight));
+      return {
+        ...item,
+        width: Math.max(2, 2 * Math.floor(srcWidth * scale / 2)),
+        height: Math.max(2, 2 * Math.floor(srcHeight * scale / 2)),
+        playlist: `stream_${item.name}.m3u8`,
+      };
+    });
 }
 
 /**
@@ -96,7 +97,7 @@ export async function probeVideo(filePath: string): Promise<VideoProbeResult> {
       '-v',
       'error',
       '-show_entries',
-      'format=duration:stream=width,height,codec_type,codec_name',
+      'format=duration:stream=width,height,codec_type,codec_name:stream_side_data=rotation',
       '-of',
       'json',
       filePath,
@@ -128,8 +129,11 @@ export async function probeVideo(filePath: string): Promise<VideoProbeResult> {
           return reject(new Error('No video stream detected in file'));
         }
 
-        const width = parseInt(videoStream.width || '0', 10);
-        const height = parseInt(videoStream.height || '0', 10);
+        let width = parseInt(videoStream.width || '0', 10);
+        let height = parseInt(videoStream.height || '0', 10);
+
+        const rotation = videoStream.side_data_list?.find((entry: { rotation?: number }) => entry.rotation !== undefined)?.rotation ?? 0;
+        if (Math.abs(rotation) % 180 === 90) [width, height] = [height, width];
 
         if (duration <= 0 || width <= 0 || height <= 0) {
           return reject(new Error('Corrupt or unreadable video dimensions or duration'));
@@ -177,9 +181,15 @@ export async function transcodeToEncryptedHls(
 
   // 1. Probe input
   const probe = await probeVideo(sourcePath);
+  console.log(
+    `[Transcoder] ffprobe result: videoId=${videoId}, duration=${probe.duration}s, resolution=${probe.width}x${probe.height}, codec=${probe.codec}, hasAudio=${probe.hasAudio}`
+  );
 
   // 2. Prepare Rendition ladder
   const renditions = buildRenditionLadder(probe.width, probe.height);
+  console.log(
+    `[Transcoder] Rendition ladder for videoId=${videoId}: ${renditions.map((r) => `${r.name} (${r.width}x${r.height})`).join(', ')}`
+  );
 
   // 4. Create unique 16-byte AES-128 encryption key
   const aesKey = crypto.randomBytes(16);
@@ -211,9 +221,17 @@ export async function transcodeToEncryptedHls(
       const renditionPlaylist = path.join(outputHlsDir, rendition.playlist);
       const segmentPattern = path.join(outputHlsDir, `segment_${rendition.name}_%03d.ts`);
 
+      console.log(
+        `[Transcoder] Starting FFmpeg stage ${rIdx + 1}/${totalRenditions}: rendition=${rendition.name} (${rendition.width}x${rendition.height}, videoBitrate=${rendition.video_bitrate})`
+      );
+
       const ffmpegArgs = [
         '-i',
         sourcePath,
+        ...(!probe.hasAudio ? ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'] : []),
+        '-map', '0:v:0',
+        '-map', probe.hasAudio ? '0:a:0' : '1:a:0',
+        '-shortest',
         '-c:v',
         'libx264',
         '-preset',
@@ -225,7 +243,12 @@ export async function transcodeToEncryptedHls(
         '-bufsize',
         `${parseInt(rendition.video_bitrate) * 2}k`,
         '-vf',
-        `scale=w=${rendition.width}:h=${rendition.height}:force_original_aspect_ratio=decrease,pad=${rendition.width}:${rendition.height}:(ow-iw)/2:(oh-ih)/2`,
+        `setpts=PTS-STARTPTS,fps=30,scale=${rendition.width}:${rendition.height},setsar=1,format=yuv420p`,
+        '-profile:v', 'main', '-level:v', '4.0', '-bf', '0',
+        '-g', '120', '-keyint_min', '120', '-sc_threshold', '0',
+        '-af', 'asetpts=PTS-STARTPTS,aresample=48000:async=1:first_pts=0,apad',
+        '-hls_flags', 'independent_segments',
+        '-muxdelay', '0',
         '-c:a',
         'aac',
         '-b:a',
@@ -235,7 +258,7 @@ export async function transcodeToEncryptedHls(
         '-f',
         'hls',
         '-hls_time',
-        '6',
+        '4',
         '-hls_playlist_type',
         'vod',
         '-hls_key_info_file',
@@ -266,7 +289,13 @@ export async function transcodeToEncryptedHls(
                 const now = Date.now();
                 if (now - lastProgressTime > 2000 && onProgress) {
                   lastProgressTime = now;
-                  onProgress(Math.min(95, overallProgress)).catch(() => {});
+                  const cappedProgress = Math.min(95, overallProgress);
+                  console.log(
+                    `[Transcoder] Progress: videoId=${videoId}, stage=${rIdx + 1}/${totalRenditions} (${rendition.name}), progress=${cappedProgress}%`
+                  );
+                  onProgress(cappedProgress).catch((err) => {
+                    console.warn('[Transcoder] Progress callback warning:', err);
+                  });
                 }
               }
             }
@@ -279,6 +308,7 @@ export async function transcodeToEncryptedHls(
 
         proc.on('close', (code) => {
           if (code === 0) {
+            console.log(`[Transcoder] Completed FFmpeg stage ${rIdx + 1}/${totalRenditions}: rendition=${rendition.name}`);
             resolve();
           } else {
             reject(new Error(`ffmpeg transcode failed with code ${code}: ${errorOutput.slice(-300)}`));
@@ -288,12 +318,14 @@ export async function transcodeToEncryptedHls(
     }
 
     // 7. Write master playlist (master.m3u8)
+    console.log(`[Transcoder] Writing master playlist with ${renditions.length} renditions for videoId=${videoId}`);
     const masterPlaylistContent = [
       '#EXTM3U',
-      '#EXT-X-VERSION:3',
+      '#EXT-X-VERSION:6',
+      '#EXT-X-INDEPENDENT-SEGMENTS',
       ...renditions.map(
         (r) =>
-          `#EXT-X-STREAM-INF:BANDWIDTH=${r.bandwidth},RESOLUTION=${r.width}x${r.height},NAME="${r.name}"\n${r.playlist}`
+          `#EXT-X-STREAM-INF:BANDWIDTH=${r.bandwidth},RESOLUTION=${r.width}x${r.height},CODECS="avc1.4d4028,mp4a.40.2",NAME="${r.name}"\n${r.playlist}`
       ),
     ].join('\n');
 

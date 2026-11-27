@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Button, Table, TableHeader, TableBody, TableRow, TableHead, TableCell,
@@ -160,56 +160,6 @@ export const AdminProgramDetailPage: React.FC = () => {
         <h3 className="font-serif text-base font-bold text-white">Course Thumbnails & Promotional Artwork</h3>
         <p className="text-xs text-[#8D9FA4]">Crop to 16:9 thumbnail, 2:3 poster, or wide hero banner with live multi-surface previews.</p>
         <ImageUploader />
-      </div>
-    </div>
-  );
-};
-
-// 4. Anti-Piracy & Watermark Tracing
-export const AdminPiracyPage: React.FC = () => {
-  const [traceId, setTraceId] = useState('');
-
-  return (
-    <div className="max-w-4xl space-y-8">
-      <div>
-        <h1 className="font-serif text-2xl font-bold text-white">Anti-Piracy & Forensic Watermarking</h1>
-        <p className="text-xs text-[#8D9FA4]">Track unauthorized screen shares, suspicious fast segment pulls, and watermark leak traces.</p>
-      </div>
-
-      {/* Forensic Watermark Trace Tool (spec section 11 & prompt item 20) */}
-      <div className="rounded-xl border border-amber-500/40 bg-[#081619] p-6 space-y-4">
-        <h3 className="font-serif text-base font-bold text-white">Watermark ID Leak Trace</h3>
-        <p className="text-xs text-[#8D9FA4]">Enter the moving semi-transparent watermark session ID seen on a leaked video clip to find the culprit account.</p>
-        <div className="flex gap-3">
-          <input
-            type="text"
-            value={traceId}
-            onChange={(e) => setTraceId(e.target.value)}
-            placeholder="e.g. WM-9281-XYZ"
-            className="flex-1 rounded-lg border border-[#1A373E] bg-[#040C0E] px-3 py-2 text-xs text-white"
-          />
-          <Button variant="primary" size="md" onClick={() => alert('Tracing account...')}>
-            Identify Leaker
-          </Button>
-        </div>
-      </div>
-
-      <div className="rounded-xl border border-[#1A373E] bg-[#081619] p-6 space-y-3">
-        <h3 className="font-serif text-base font-bold text-white">Active Protection Status</h3>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-[#8D9FA4]">
-          <div className="p-3 rounded border border-[#1A373E] bg-[#0E2024]">
-            <span className="text-white font-semibold block">AES-128 Encryption:</span> Active on all HLS segment keys
-          </div>
-          <div className="p-3 rounded border border-[#1A373E] bg-[#0E2024]">
-            <span className="text-white font-semibold block">Max Concurrent Streams:</span> 1 active stream per student account
-          </div>
-          <div className="p-3 rounded border border-[#1A373E] bg-[#0E2024]">
-            <span className="text-white font-semibold block">Rate Limit:</span> Blocks downloads faster than 3x real-time
-          </div>
-          <div className="p-3 rounded border border-[#1A373E] bg-[#0E2024]">
-            <span className="text-white font-semibold block">Origin Verification:</span> app.{import.meta.env.VITE_ROOT_DOMAIN || 'abrainoconscious.com'} locked
-          </div>
-        </div>
       </div>
     </div>
   );

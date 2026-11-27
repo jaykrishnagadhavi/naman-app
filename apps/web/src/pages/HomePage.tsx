@@ -96,8 +96,17 @@ export const HomePage: React.FC = () => {
       {/* Dynamic Streaming Hero Banner (Adapts for enrolled students per SPEC section 9) */}
       {myPrograms.length > 0 ? (
         (() => {
-          const liveEnrolled = myPrograms.find((p) => p.is_live_now);
-          const upcomingEnrolled = myPrograms.find((p) => p.next_session && new Date(p.next_session.scheduled_at) >= new Date());
+          const liveEnrolled = myPrograms.find((p) => p.is_live_now && !p.is_expired);
+          const upcomingEnrolled = myPrograms.find(
+            (p) => !p.is_expired && p.next_session && new Date(p.next_session.scheduled_at) >= new Date()
+          );
+          const courseEnrolled = myPrograms.find(
+            (p) =>
+              p.type === 'course' &&
+              !p.is_expired &&
+              (p.course_progress?.total_lessons || 0) > 0 &&
+              p.course_progress?.continue_lesson
+          );
           const activeEnrolled = myPrograms[0];
 
           if (liveEnrolled) {
@@ -125,11 +134,29 @@ export const HomePage: React.FC = () => {
             );
           }
 
+          if (courseEnrolled && courseEnrolled.course_progress?.continue_lesson) {
+            const cl = courseEnrolled.course_progress.continue_lesson;
+            const resumeMin = Math.floor((cl.position_seconds || 0) / 60);
+            return (
+              <HeroBanner
+                variant="continue-watching"
+                title={courseEnrolled.title}
+                subtitle={`Continue "${cl.title}"${resumeMin > 0 ? ` (from ${resumeMin}m)` : ''} • ${courseEnrolled.progress_pct}% complete`}
+                programTitle="Continue Watching"
+                onAction={() => navigate(`/courses/${courseEnrolled.slug}/watch/${cl.id}`)}
+              />
+            );
+          }
+
           return (
             <HeroBanner
               variant="continue-watching"
               title={activeEnrolled.title}
-              subtitle={`You have completed ${activeEnrolled.progress_pct}% of your challenge milestones.`}
+              subtitle={
+                activeEnrolled.type === 'course'
+                  ? `Self-paced course • ${activeEnrolled.progress_pct}% completed`
+                  : `You have completed ${activeEnrolled.progress_pct}% of your challenge milestones.`
+              }
               programTitle="Continue Learning"
               onAction={() => navigate(`/programs/${activeEnrolled.slug}`)}
             />
@@ -161,6 +188,61 @@ export const HomePage: React.FC = () => {
         </div>
       )}
 
+      {/* Continue Watching Strip for Enrolled Courses */}
+      {(() => {
+        const continueCourses = myPrograms.filter(
+          (p) =>
+            p.type === 'course' &&
+            !p.is_expired &&
+            (p.course_progress?.total_lessons || 0) > 0 &&
+            p.course_progress?.continue_lesson
+        );
+        if (continueCourses.length === 0) return null;
+        return (
+          <section className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-serif text-lg sm:text-xl font-bold text-white">Continue Watching</h2>
+              <button
+                type="button"
+                onClick={() => navigate('/my-programs')}
+                className="text-xs text-amber-400 hover:underline"
+              >
+                My Learning &rarr;
+              </button>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {continueCourses.map((c) => {
+                const cl = c.course_progress!.continue_lesson!;
+                return (
+                  <button
+                    key={c.enrollment_id}
+                    type="button"
+                    onClick={() => navigate(`/courses/${c.slug}/watch/${cl.id}`)}
+                    className="group flex items-center justify-between gap-4 rounded-2xl border border-[#1A373E] bg-[#081619] hover:border-amber-500/50 p-4 text-left transition-all"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <span className="text-[10px] font-mono uppercase tracking-wider text-amber-400 font-bold block">
+                        {c.title}
+                      </span>
+                      <div className="font-serif text-sm font-bold text-white truncate group-hover:text-amber-300 transition-colors">
+                        {cl.title}
+                      </div>
+                      <div className="text-[11px] text-[#8D9FA4]">
+                        {c.progress_pct}% completed • {c.completed_sessions} of {c.total_sessions} lessons
+                        {cl.position_seconds > 0 ? ` • Resume ${Math.floor(cl.position_seconds / 60)}m` : ''}
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-lg bg-amber-500 px-3 py-1.5 text-xs font-bold text-black group-hover:bg-amber-400">
+                      {cl.position_seconds > 0 ? 'Resume' : 'Watch'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })()}
+
       {/* "Your Programs" Rail for Enrolled Students */}
       {myPrograms.length > 0 && (
         <section>
@@ -186,8 +268,14 @@ export const HomePage: React.FC = () => {
                 aspectRatio="2:3"
                 coverImage={p.poster_image_url || p.thumbnail_url || undefined}
                 progressPercent={p.progress_pct}
-                lessonCount={p.total_sessions}
-                onSelect={() => navigate(`/programs/${p.slug}`)}
+                lessonCount={p.type === 'course' ? (p.course_progress?.total_lessons ?? p.total_sessions) : p.total_sessions}
+                onSelect={() => {
+                  if (p.type === 'course' && !p.is_expired && p.course_progress?.continue_lesson) {
+                    navigate(`/courses/${p.slug}/watch/${p.course_progress.continue_lesson.id}`);
+                  } else {
+                    navigate(`/programs/${p.slug}`);
+                  }
+                }}
               />
             ))}
           </ContentRail>

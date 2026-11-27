@@ -302,11 +302,7 @@ const AppContent: React.FC = () => {
         />
         <Route
           path="/courses/:slug/watch/:lessonId"
-          element={
-            <RequireAuth>
-              <CourseWatchPage />
-            </RequireAuth>
-          }
+          element={<CourseWatchPage />}
         />
         <Route
           path="/inbox"

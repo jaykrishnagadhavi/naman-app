@@ -1,9 +1,7 @@
 import React from 'react';
-import { useParams } from 'react-router-dom';
 import { Button, BadgeTile } from '@abrainoconscious/ui';
 import { CRISIS_HELPLINES } from '@abrainoconscious/shared';
 import {
-  Play,
   PhoneCall,
 } from 'lucide-react';
 
@@ -29,57 +27,7 @@ export { MyProgramsPage } from './MyProgramsPage';
 export { InboxPage } from './InboxPage';
 
 // 5. Protected Player Watch Page
-export const CourseWatchPage: React.FC = () => {
-  const { slug, lessonId } = useParams();
-
-  return (
-    <div className="max-w-6xl mx-auto space-y-6">
-      <div className="flex items-center justify-between border-b border-[#1A373E] pb-3">
-        <div>
-          <h1 className="font-serif text-lg font-bold text-white">Lesson {lessonId}: Cognitive Defusion</h1>
-          <p className="text-xs text-[#8D9FA4]">Course: {slug || 'Mindset Masterclass'}</p>
-        </div>
-        <span className="rounded bg-black/60 px-2.5 py-1 text-[11px] text-amber-400 border border-amber-500/30">
-          AES-128 Encrypted HLS Player
-        </span>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Player Screen */}
-        <div className="lg:col-span-8 space-y-4">
-          <div className="relative aspect-video w-full rounded-2xl overflow-hidden border border-[#1A373E] bg-black shadow-2xl flex items-center justify-center">
-            {/* Watermark Protection Overlay Note */}
-            <div className="absolute top-4 right-4 pointer-events-none rounded bg-black/70 px-2 py-1 text-[9px] text-white/40 font-mono">
-              USER: STUDENT #4928 • TAMPER PROTECTION ACTIVE
-            </div>
-            <div className="text-center space-y-3">
-              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-amber-500 text-black mx-auto shadow-glow cursor-pointer hover:scale-105 transition-transform">
-                <Play className="h-8 w-8 fill-current ml-1" />
-              </div>
-              <p className="text-xs text-[#8D9FA4]">Self-Hosted Video Streaming Engine (`video.abrainoconscious.com`)</p>
-            </div>
-          </div>
-        </div>
-
-        {/* Curriculum Sidebar */}
-        <div className="lg:col-span-4 rounded-2xl border border-[#1A373E] bg-[#0E2024] p-4 space-y-3">
-          <h3 className="font-serif text-sm font-bold text-white">Course Curriculum</h3>
-          <div className="space-y-2 text-xs">
-            <div className="p-2.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-400 font-medium">
-              1. Quieting the Inner Critic (Current)
-            </div>
-            <div className="p-2.5 rounded bg-[#081619] border border-[#1A373E] text-[#8D9FA4]">
-              2. Breaking the Catastrophizing Loop
-            </div>
-            <div className="p-2.5 rounded bg-[#081619] border border-[#1A373E] text-[#8D9FA4]">
-              3. The 90-Second Grounding Protocol
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
+export { CourseWatchPage } from './CourseWatchPage';
 
 // 6. Crisis Support Page: "Need support right now?" (spec section 1 & prompt item 14)
 export const CrisisSupportPage: React.FC = () => {

@@ -143,6 +143,7 @@ export const AdminAttendancePage: React.FC = () => {
       action: 'attendance.export_csv',
       entity: 'session_attendance',
       entity_id: selectedProgramId,
+      entity_name: progTitle || 'Attendance Export',
       diff: { program: progTitle, view: activeView },
     });
   };

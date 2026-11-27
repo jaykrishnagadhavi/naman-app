@@ -26,7 +26,8 @@ export interface CoursePublishSection {
     video?: {
       id: string;
       status: string;
-      error_message?: string | null;
+      progress?: number;
+      error?: string | null;
     } | null;
     release_mode?: string;
     release_at?: string | null;
@@ -39,6 +40,7 @@ interface AdminCoursePublishChecklistModalProps {
   isOpen: boolean;
   onClose: () => void;
   onPublishToggle: (targetStatus: 'published' | 'draft') => Promise<void>;
+  onConfigureImages?: () => void;
 }
 
 export const AdminCoursePublishChecklistModal: React.FC<AdminCoursePublishChecklistModalProps> = ({
@@ -47,6 +49,7 @@ export const AdminCoursePublishChecklistModal: React.FC<AdminCoursePublishCheckl
   isOpen,
   onClose,
   onPublishToggle,
+  onConfigureImages,
 }) => {
   const [submitting, setSubmitting] = useState(false);
 
@@ -163,15 +166,41 @@ export const AdminCoursePublishChecklistModal: React.FC<AdminCoursePublishCheckl
               ) : (
                 <XCircle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
               )}
-              <div className="flex-1">
+              <div className="flex-1 space-y-1">
                 <span className="font-semibold text-white">Video Encoding Status</span>
                 <p className="text-[11px] text-[#8D9FA4]">
                   {attachedVideos.length === 0
                     ? 'No videos attached (text/audio curriculum).'
                     : allVideosReady
                     ? `All ${attachedVideos.length} uploaded video(s) are encrypted and ready for streaming.`
-                    : `${pendingOrFailedVideos.length} video(s) are still processing or failed. Please wait or re-process.`}
+                    : `${pendingOrFailedVideos.length} video lesson(s) are not ready. All attached videos must be encrypted and ready before this course can be published.`}
                 </p>
+                {!allVideosReady && (
+                  <ul className="mt-2 space-y-1 rounded-lg bg-[#081619] p-2 border border-[#1A373E]">
+                    {pendingOrFailedVideos.map((l) => {
+                      const videoStatus = l.video?.status || 'missing';
+                      const errorMessage = l.video?.error;
+                      return (
+                        <li key={l.id} className="flex items-center justify-between text-[11px] gap-2">
+                          <span className="text-white font-medium truncate max-w-[260px]">
+                            {l.title}
+                          </span>
+                          <span className="text-amber-400 capitalize font-mono text-[10px] shrink-0">
+                            {videoStatus === 'failed' ? (
+                              <span className="text-rose-400">Failed: {errorMessage || 'Encoding error'}</span>
+                            ) : videoStatus === 'transcoding' ? (
+                              `Processing ${l.video?.progress || 0}%`
+                            ) : videoStatus === 'queued' ? (
+                              'Queued for encoding'
+                            ) : (
+                              'No video uploaded'
+                            )}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </div>
             </div>
 
@@ -183,8 +212,22 @@ export const AdminCoursePublishChecklistModal: React.FC<AdminCoursePublishCheckl
                 <XCircle className="h-4 w-4 text-rose-400 shrink-0 mt-0.5" />
               )}
               <div className="flex-1">
-                <span className="font-semibold text-white">Course Thumbnail & Poster Images</span>
-                <p className="text-[11px] text-[#8D9FA4]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-white">Course Thumbnail & Poster Images</span>
+                  {!hasRequiredMedia && onConfigureImages && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onConfigureImages();
+                      }}
+                      className="text-[11px] font-semibold text-amber-400 hover:text-amber-300 underline underline-offset-2 shrink-0"
+                    >
+                      Configure Images &rarr;
+                    </button>
+                  )}
+                </div>
+                <p className="text-[11px] text-[#8D9FA4] mt-0.5">
                   {hasRequiredMedia
                     ? 'Both 16:9 Catalog Thumbnail and 2:3 Streaming Poster are configured.'
                     : !hasThumbnail && !hasPoster

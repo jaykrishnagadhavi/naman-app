@@ -563,7 +563,6 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       items: [
         { label: 'Team & Roles', path: '/team', icon: Users, restrictedToAdmin: true },
         { label: 'Settings', path: '/settings', icon: Settings, restrictedToAdmin: true },
-        { label: 'Anti-Piracy', path: '/piracy', icon: ShieldAlert },
         { label: 'Audit Log', path: '/audit-log', icon: ShieldAlert, restrictedToAdmin: true },
       ],
     },

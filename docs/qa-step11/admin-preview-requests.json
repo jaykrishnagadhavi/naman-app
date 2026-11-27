@@ -1,0 +1,715 @@
+﻿[
+    {
+        "source":  "phone",
+        "requests":  [
+                         {
+                             "kind":  "master",
+                             "status":  200,
+                             "type":  "application/vnd.apple.mpegurl",
+                             "length":  "510",
+                             "cache":  "no-store, no-cache, must-revalidate, private",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "rendition",
+                             "status":  200,
+                             "type":  "application/vnd.apple.mpegurl",
+                             "length":  "1717",
+                             "cache":  "no-store, no-cache, must-revalidate, private",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_000.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "572288",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "key",
+                             "status":  200,
+                             "type":  "application/octet-stream",
+                             "length":  "16",
+                             "cache":  "no-store, no-cache, must-revalidate, private",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_001.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "491072",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_002.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "118256",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         }
+                     ],
+        "consoleErrors":  0,
+        "pageErrors":  0,
+        "startMs":  396,
+        "ended":  true,
+        "seek":  true,
+        "readyState":  4
+    },
+    {
+        "source":  "silent",
+        "requests":  [
+                         {
+                             "kind":  "master",
+                             "status":  200,
+                             "type":  "application/vnd.apple.mpegurl",
+                             "length":  "510",
+                             "cache":  "no-store, no-cache, must-revalidate, private",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "rendition",
+                             "status":  200,
+                             "type":  "application/vnd.apple.mpegurl",
+                             "length":  "1717",
+                             "cache":  "no-store, no-cache, must-revalidate, private",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_000.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "459296",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "key",
+                             "status":  200,
+                             "type":  "application/octet-stream",
+                             "length":  "16",
+                             "cache":  "no-store, no-cache, must-revalidate, private",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_001.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "481856",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_002.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "120896",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         }
+                     ],
+        "consoleErrors":  0,
+        "pageErrors":  0,
+        "startMs":  938,
+        "ended":  true,
+        "seek":  true,
+        "readyState":  4
+    },
+    {
+        "source":  "portrait",
+        "requests":  [
+                         {
+                             "kind":  "master",
+                             "status":  200,
+                             "type":  "application/vnd.apple.mpegurl",
+                             "length":  "1892",
+                             "cache":  "no-store, no-cache, must-revalidate, private",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "rendition",
+                             "status":  200,
+                             "type":  "application/vnd.apple.mpegurl",
+                             "length":  "1717",
+                             "cache":  "no-store, no-cache, must-revalidate, private",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_000.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "537872",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "key",
+                             "status":  200,
+                             "type":  "application/octet-stream",
+                             "length":  "16",
+                             "cache":  "no-store, no-cache, must-revalidate, private",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "rendition",
+                             "status":  200,
+                             "type":  "application/vnd.apple.mpegurl",
+                             "length":  "1720",
+                             "cache":  "no-store, no-cache, must-revalidate, private",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_1080p_001.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "2703456",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_1080p_002.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "654624",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_1080p_001.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "2703456",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_1080p_002.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "654624",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_1080p_000.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "3112160",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_1080p_001.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "2703456",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_1080p_002.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "654624",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         }
+                     ],
+        "consoleErrors":  0,
+        "pageErrors":  0,
+        "startMs":  385,
+        "qualitySwitch":  true,
+        "ended":  true,
+        "seek":  true,
+        "readyState":  4
+    },
+    {
+        "source":  "landscape",
+        "requests":  [
+                         {
+                             "kind":  "master",
+                             "status":  200,
+                             "type":  "application/vnd.apple.mpegurl",
+                             "length":  "1892",
+                             "cache":  "no-store, no-cache, must-revalidate, private",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "rendition",
+                             "status":  200,
+                             "type":  "application/vnd.apple.mpegurl",
+                             "length":  "1717",
+                             "cache":  "no-store, no-cache, must-revalidate, private",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_000.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "531296",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "key",
+                             "status":  200,
+                             "type":  "application/octet-stream",
+                             "length":  "16",
+                             "cache":  "no-store, no-cache, must-revalidate, private",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "rendition",
+                             "status":  200,
+                             "type":  "application/vnd.apple.mpegurl",
+                             "length":  "1720",
+                             "cache":  "no-store, no-cache, must-revalidate, private",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_1080p_001.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "2677312",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_1080p_002.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "648608",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_1080p_001.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "2677312",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_1080p_002.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "648608",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_1080p_000.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "3139424",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_1080p_001.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "2677312",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_1080p_002.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "648608",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         }
+                     ],
+        "consoleErrors":  0,
+        "pageErrors":  0,
+        "startMs":  1496,
+        "qualitySwitch":  true,
+        "ended":  true,
+        "seek":  true,
+        "readyState":  4
+    },
+    {
+        "source":  "long",
+        "requests":  [
+                         {
+                             "kind":  "master",
+                             "status":  200,
+                             "type":  "application/vnd.apple.mpegurl",
+                             "length":  "510",
+                             "cache":  "no-store, no-cache, must-revalidate, private",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "rendition",
+                             "status":  200,
+                             "type":  "application/vnd.apple.mpegurl",
+                             "length":  "12166",
+                             "cache":  "no-store, no-cache, must-revalidate, private",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_000.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "487488",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "key",
+                             "status":  200,
+                             "type":  "application/octet-stream",
+                             "length":  "16",
+                             "cache":  "no-store, no-cache, must-revalidate, private",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_001.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "490880",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_002.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "464928",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_003.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "469440",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_004.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "462496",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_005.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "445568",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_006.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "460800",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_007.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "469264",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_008.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "445200",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_009.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "452336",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_010.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "465680",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_011.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "446320",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_012.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "465504",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_013.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "460416",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_014.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "451216",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_015.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "463424",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_016.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "475088",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_017.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "445008",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_018.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "464752",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_019.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "471888",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_020.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "452528",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_021.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "458544",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_022.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "467376",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_023.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "451584",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_024.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "461920",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_025.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "456480",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_026.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "446320",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_027.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "464176",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_028.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "473584",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         },
+                         {
+                             "kind":  "segment",
+                             "segment":  "segment_360p_029.ts",
+                             "status":  200,
+                             "type":  "video/mp2t",
+                             "length":  "452528",
+                             "range":  "bytes",
+                             "cache":  "private, max-age=300",
+                             "exposed":  "Accept-Ranges, Content-Range, Content-Length, Upload-Offset, Location, Upload-Length, Tus-Version, Tus-Resumable, Tus-Max-Size, Tus-Extension, Upload-Metadata"
+                         }
+                     ],
+        "consoleErrors":  0,
+        "pageErrors":  0,
+        "startMs":  1358,
+        "ended":  true,
+        "seek":  true,
+        "readyState":  4
+    }
+]

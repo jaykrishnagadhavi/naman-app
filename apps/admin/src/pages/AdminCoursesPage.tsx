@@ -34,6 +34,7 @@ import {
   Loader2,
   Film,
   Sparkles,
+  RefreshCw,
 } from 'lucide-react';
 import { AdminCoursePublishChecklistModal } from '../components/AdminCoursePublishChecklistModal';
 
@@ -49,17 +50,53 @@ interface CourseWithCurriculum extends ProgramRow {
       duration_seconds: number;
       is_published: boolean;
       type: string;
-      video_id: string | null;
       release_mode?: string;
       release_at?: string | null;
-      videos?: {
-        id: string;
-        status: string;
-        duration_seconds: number;
-        error_message?: string | null;
-      } | null;
+      videos?:
+        | {
+            id: string;
+            status: string;
+            duration_seconds: number;
+            error?: string | null;
+          }
+        | {
+            id: string;
+            status: string;
+            duration_seconds: number;
+            error?: string | null;
+          }[]
+        | null;
     }[];
   }[];
+}
+
+async function findNextFreeSlug(supabaseClient: any, baseSlug: string): Promise<string> {
+  const cleanBase =
+    baseSlug
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)+/g, '') || 'course';
+
+  const { data, error } = await supabaseClient
+    .from('programs')
+    .select('slug')
+    .ilike('slug', `${cleanBase}%`);
+
+  if (error || !data) {
+    return `${cleanBase}-${Date.now().toString().slice(-4)}`;
+  }
+
+  const existingSlugs = new Set(data.map((d: any) => String(d.slug).toLowerCase()));
+  if (!existingSlugs.has(cleanBase)) {
+    return cleanBase;
+  }
+
+  let counter = 2;
+  while (existingSlugs.has(`${cleanBase}-${counter}`)) {
+    counter++;
+  }
+  return `${cleanBase}-${counter}`;
 }
 
 export const AdminCoursesPage: React.FC = () => {
@@ -68,6 +105,14 @@ export const AdminCoursesPage: React.FC = () => {
 
   const [courses, setCourses] = useState<CourseWithCurriculum[]>([]);
   const [loading, setLoading] = useState(true);
+  const [queryError, setQueryError] = useState<{
+    message: string;
+    code?: string;
+    details?: string;
+    hint?: string;
+  } | null>(null);
+  const [showQueryErrorDetails, setShowQueryErrorDetails] = useState(false);
+
   const [search, setSearch] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -83,7 +128,15 @@ export const AdminCoursesPage: React.FC = () => {
   const [newCategory, setNewCategory] = useState<PillarCategory>('emotional');
   const [newShortDesc, setNewShortDesc] = useState('');
   const [newPriceINR, setNewPriceINR] = useState('1999');
-  const [createError, setCreateError] = useState<string | null>(null);
+  interface CreateCourseErrorDetails {
+    message: string;
+    code?: string;
+    details?: string;
+    hint?: string;
+    suggestedSlug?: string;
+  }
+  const [createError, setCreateError] = useState<CreateCourseErrorDetails | null>(null);
+  const [showErrorDetails, setShowErrorDetails] = useState(false);
 
   // Optional course visuals for creation
   const [createThumbnailUrl, setCreateThumbnailUrl] = useState('');
@@ -103,6 +156,7 @@ export const AdminCoursesPage: React.FC = () => {
 
   const fetchCourses = useCallback(async () => {
     setLoading(true);
+    setQueryError(null);
     try {
       const { data, error } = await supabase
         .from('programs')
@@ -119,26 +173,42 @@ export const AdminCoursesPage: React.FC = () => {
               duration_seconds,
               is_published,
               type,
-              video_id,
               release_mode,
               release_at,
               videos (
                 id,
                 status,
                 duration_seconds,
-                error_message
+                error
               )
             )
           )
         `)
         .eq('type', 'course')
         .is('deleted_at', null)
-        .order('sort_order', { ascending: true });
+        .order('created_at', { ascending: false });
 
-      if (error) throw error;
-      setCourses((data as unknown as CourseWithCurriculum[]) || []);
-    } catch (err) {
+      if (error) {
+        setQueryError({
+          code: error.code,
+          message: error.message,
+          details: error.details,
+          hint: error.hint,
+        });
+        setCourses([]);
+      } else {
+        setCourses((data as unknown as CourseWithCurriculum[]) || []);
+      }
+    } catch (err: unknown) {
       console.error('Failed to fetch courses:', err);
+      const postgrestErr = err as { message?: string; code?: string; details?: string; hint?: string };
+      setQueryError({
+        message: postgrestErr?.message || (err instanceof Error ? err.message : 'Failed to fetch courses'),
+        code: postgrestErr?.code,
+        details: postgrestErr?.details,
+        hint: postgrestErr?.hint,
+      });
+      setCourses([]);
     } finally {
       setLoading(false);
     }
@@ -153,10 +223,15 @@ export const AdminCoursesPage: React.FC = () => {
     const sections = course.course_sections || [];
     const allLessons = sections.flatMap((s) => s.lessons || []);
     const publishedLessons = allLessons.filter((l) => l.is_published);
-    const attachedVideos = allLessons.filter((l) => l.video_id != null);
+
+    const lessonsWithVideos = allLessons.filter((l) => {
+      const vid = Array.isArray(l.videos) ? l.videos[0] : l.videos;
+      return Boolean(vid);
+    });
 
     const totalDurationSeconds = allLessons.reduce((acc, l) => {
-      const dur = l.duration_seconds || l.videos?.duration_seconds || 0;
+      const vid = Array.isArray(l.videos) ? l.videos[0] : l.videos;
+      const dur = l.duration_seconds || vid?.duration_seconds || 0;
       return acc + dur;
     }, 0);
 
@@ -164,11 +239,18 @@ export const AdminCoursesPage: React.FC = () => {
     const minutes = Math.floor((totalDurationSeconds % 3600) / 60);
     const durationFormatted = hours > 0 ? `${hours}h ${minutes}m` : `${minutes}m`;
 
-    const failedVideos = attachedVideos.filter((l) => l.videos?.status === 'failed');
-    const processingVideos = attachedVideos.filter(
-      (l) => l.videos?.status === 'processing' || l.videos?.status === 'queued'
-    );
-    const readyVideos = attachedVideos.filter((l) => l.videos?.status === 'ready');
+    const failedVideos = lessonsWithVideos.filter((l) => {
+      const vid = Array.isArray(l.videos) ? l.videos[0] : l.videos;
+      return vid?.status === 'failed';
+    });
+    const processingVideos = lessonsWithVideos.filter((l) => {
+      const vid = Array.isArray(l.videos) ? l.videos[0] : l.videos;
+      return vid?.status === 'processing' || vid?.status === 'queued' || vid?.status === 'transcoding';
+    });
+    const readyVideos = lessonsWithVideos.filter((l) => {
+      const vid = Array.isArray(l.videos) ? l.videos[0] : l.videos;
+      return vid?.status === 'ready';
+    });
 
     const issues: string[] = [];
     if (failedVideos.length > 0) {
@@ -193,7 +275,7 @@ export const AdminCoursesPage: React.FC = () => {
       sectionCount: sections.length,
       lessonCount: allLessons.length,
       publishedCount: publishedLessons.length,
-      videoCount: attachedVideos.length,
+      videoCount: lessonsWithVideos.length,
       readyVideoCount: readyVideos.length,
       processingVideoCount: processingVideos.length,
       failedVideoCount: failedVideos.length,
@@ -229,39 +311,58 @@ export const AdminCoursesPage: React.FC = () => {
 
     setCreating(true);
     setCreateError(null);
-    try {
-      const slugVal =
-        newSlug.trim() ||
-        newTitle
-          .toLowerCase()
-          .replace(/[^a-z0-9]+/g, '-')
-          .replace(/(^-|-$)+/g, '');
+    setShowErrorDetails(false);
+    const slugVal =
+      newSlug.trim() ||
+      newTitle
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)+/g, '');
 
+    try {
       const pricePaise = Math.round((parseFloat(newPriceINR) || 0) * 100);
+
+      // Robust payload: draft courses omit unset image fields or send clean nulls
+      const insertPayload: Record<string, any> = {
+        id: createProgramId,
+        title: newTitle.trim(),
+        slug: slugVal,
+        type: 'course',
+        category: newCategory,
+        description: newShortDesc.trim() || newTitle.trim(),
+        short_description: newShortDesc.trim() || newTitle.trim(),
+        price_paise: pricePaise,
+        status: 'draft',
+        sort_order: courses.length,
+      };
+
+      if (createThumbnailUrl.trim()) {
+        insertPayload.thumbnail_url = createThumbnailUrl.trim();
+        insertPayload.thumbnail_alt = createThumbnailAlt.trim() || null;
+        if (createThumbnailSrcset && Object.keys(createThumbnailSrcset).length > 0) {
+          insertPayload.thumbnail_srcset = createThumbnailSrcset;
+        }
+      }
+
+      if (createPosterUrl.trim()) {
+        insertPayload.poster_image_url = createPosterUrl.trim();
+        insertPayload.poster_image_alt = createPosterAlt.trim() || null;
+        if (createPosterSrcset && Object.keys(createPosterSrcset).length > 0) {
+          insertPayload.poster_srcset = createPosterSrcset;
+        }
+      }
+
+      if (createCoverUrl.trim()) {
+        insertPayload.cover_image_url = createCoverUrl.trim();
+        insertPayload.cover_image_alt = createCoverAlt.trim() || null;
+        if (createCoverSrcset && Object.keys(createCoverSrcset).length > 0) {
+          insertPayload.cover_srcset = createCoverSrcset;
+        }
+      }
 
       const { data, error } = await supabase
         .from('programs')
-        .insert({
-          id: createProgramId,
-          title: newTitle.trim(),
-          slug: slugVal,
-          type: 'course',
-          category: newCategory,
-          description: newShortDesc.trim() || newTitle.trim(),
-          short_description: newShortDesc.trim() || newTitle.trim(),
-          price_paise: pricePaise,
-          status: 'draft',
-          sort_order: courses.length,
-          thumbnail_url: createThumbnailUrl.trim() || null,
-          thumbnail_alt: createThumbnailAlt.trim() || null,
-          thumbnail_srcset: createThumbnailSrcset || null,
-          poster_image_url: createPosterUrl.trim() || null,
-          poster_image_alt: createPosterAlt.trim() || null,
-          poster_srcset: createPosterSrcset || null,
-          cover_image_url: createCoverUrl.trim() || null,
-          cover_image_alt: createCoverAlt.trim() || null,
-          cover_srcset: createCoverSrcset || null,
-        })
+        .insert(insertPayload)
         .select()
         .single();
 
@@ -272,8 +373,47 @@ export const AdminCoursesPage: React.FC = () => {
       navigate(`/courses/${data.id}/content`);
     } catch (err: unknown) {
       console.error('Failed to create course:', err);
-      const msg = err instanceof Error ? err.message : 'Failed to create course';
-      setCreateError(msg);
+      const postgrestErr = err as { message?: string; code?: string; details?: string; hint?: string; status?: number };
+      const isUniqueSlug =
+        postgrestErr?.code === '23505' ||
+        postgrestErr?.status === 409 ||
+        (postgrestErr?.message &&
+          (postgrestErr.message.includes('programs_slug_key') ||
+            postgrestErr.message.includes('unique constraint') ||
+            postgrestErr.message.includes('slug')));
+
+      let suggestedSlug: string | undefined;
+      let friendlyMessage = postgrestErr?.message || (err instanceof Error ? err.message : 'Failed to create course');
+
+      if (isUniqueSlug) {
+        suggestedSlug = await findNextFreeSlug(supabase, slugVal);
+        friendlyMessage = `The URL slug "${slugVal}" is already in use by another course.`;
+      }
+
+      // Cleanup any pre-uploaded images to maintain atomicity (leave nothing behind)
+      if (createThumbnailUrl || createPosterUrl || createCoverUrl) {
+        try {
+          const { data: files } = await supabase.storage.from('program-images').list(`programs/${createProgramId}`);
+          if (files && files.length > 0) {
+            const paths = files.map((f: any) => `programs/${createProgramId}/${f.name}`);
+            await supabase.storage.from('program-images').remove(paths);
+          }
+        } catch {
+          // ignore cleanup errors
+        }
+      }
+
+      // Refresh creation ID so the next attempt starts cleanly
+      setCreateProgramId(crypto.randomUUID());
+
+      setCreateError({
+        message: friendlyMessage,
+        code: postgrestErr?.code,
+        details: postgrestErr?.details,
+        hint: postgrestErr?.hint,
+        suggestedSlug,
+      });
+      setShowErrorDetails(false);
     } finally {
       setCreating(false);
     }
@@ -323,6 +463,7 @@ export const AdminCoursesPage: React.FC = () => {
             setCreateCoverAlt('');
             setCreateCoverSrcset(null);
             setCreateError(null);
+            setShowErrorDetails(false);
             setCreateModalOpen(true);
           }}
           className="gap-1.5 shrink-0"
@@ -412,7 +553,38 @@ export const AdminCoursesPage: React.FC = () => {
       </div>
 
       {/* Main Content Area */}
-      {loading ? (
+      {queryError ? (
+        <div className="rounded-2xl border border-rose-500/30 bg-rose-500/10 p-6 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-center gap-2 text-rose-300 font-serif font-bold text-base">
+              <AlertTriangle className="h-5 w-5 text-rose-400 shrink-0" />
+              <span>Failed to fetch courses (PostgREST {queryError.code || 'Error'})</span>
+            </div>
+            <Button size="sm" variant="secondary" onClick={fetchCourses} className="gap-1.5 text-xs self-start sm:self-auto">
+              <RefreshCw className="h-3.5 w-3.5" /> Retry Query
+            </Button>
+          </div>
+          <p className="text-xs text-rose-200">{queryError.message}</p>
+          {(queryError.details || queryError.hint || queryError.code) && (
+            <div className="pt-2 border-t border-rose-500/20">
+              <button
+                type="button"
+                onClick={() => setShowQueryErrorDetails((prev) => !prev)}
+                className="text-xs text-rose-300 hover:text-white underline font-mono"
+              >
+                {showQueryErrorDetails ? 'Hide technical details' : 'Show technical details'}
+              </button>
+              {showQueryErrorDetails && (
+                <div className="mt-2 rounded-lg bg-[#040C0E] border border-rose-500/30 p-3 font-mono text-[11px] text-rose-300 space-y-1">
+                  {queryError.code && <div>Error Code: {queryError.code}</div>}
+                  {queryError.details && <div>Details: {queryError.details}</div>}
+                  {queryError.hint && <div>Hint: {queryError.hint}</div>}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      ) : loading ? (
         <div className="flex min-h-[300px] flex-col items-center justify-center gap-2 text-center">
           <Loader2 className="h-8 w-8 animate-spin text-amber-500" />
           <p className="text-xs text-[#8D9FA4]">Loading course library & encoding metrics...</p>
@@ -429,7 +601,25 @@ export const AdminCoursesPage: React.FC = () => {
           <Button
             size="sm"
             variant="primary"
-            onClick={() => setCreateModalOpen(true)}
+            onClick={() => {
+              setCreateProgramId(crypto.randomUUID());
+              setNewTitle('');
+              setNewSlug('');
+              setNewShortDesc('');
+              setNewPriceINR('1999');
+              setCreateThumbnailUrl('');
+              setCreateThumbnailAlt('');
+              setCreateThumbnailSrcset(null);
+              setCreatePosterUrl('');
+              setCreatePosterAlt('');
+              setCreatePosterSrcset(null);
+              setCreateCoverUrl('');
+              setCreateCoverAlt('');
+              setCreateCoverSrcset(null);
+              setCreateError(null);
+              setShowErrorDetails(false);
+              setCreateModalOpen(true);
+            }}
             className="gap-1.5"
           >
             <Plus className="h-4 w-4" /> Create Course
@@ -706,8 +896,56 @@ export const AdminCoursesPage: React.FC = () => {
 
             <DialogBody className="space-y-4 py-4 text-xs max-h-[65vh] overflow-y-auto">
               {createError && (
-                <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
-                  {createError}
+                <div className="rounded-lg border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-medium">
+                      <AlertTriangle className="h-4 w-4 text-rose-400 shrink-0" />
+                      <span>{createError.message}</span>
+                    </div>
+                    {(createError.code || createError.details || createError.hint) && (
+                      <button
+                        type="button"
+                        onClick={() => setShowErrorDetails((prev) => !prev)}
+                        className="text-[11px] font-mono text-rose-400 hover:text-rose-200 underline shrink-0 transition-colors"
+                      >
+                        {showErrorDetails ? 'Hide details' : 'Show details'}
+                      </button>
+                    )}
+                  </div>
+                  {createError.suggestedSlug && (
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-rose-500/20">
+                      <span className="text-[#8D9FA4]">Suggested available slug:</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewSlug(createError.suggestedSlug!);
+                          setCreateError(null);
+                        }}
+                        className="rounded bg-amber-500 px-2 py-0.5 font-mono text-[11px] font-bold text-black hover:bg-amber-400 transition-colors"
+                      >
+                        Use "{createError.suggestedSlug}"
+                      </button>
+                    </div>
+                  )}
+                  {showErrorDetails && (createError.code || createError.details || createError.hint) && (
+                    <div className="rounded bg-[#040C0E] border border-[#1A373E] p-2 text-[11px] font-mono text-[#8D9FA4] space-y-1 mt-1">
+                      {createError.code && (
+                        <div>
+                          <span className="text-white font-semibold">Postgres Error Code:</span> {createError.code}
+                        </div>
+                      )}
+                      {createError.details && (
+                        <div>
+                          <span className="text-white font-semibold">Details:</span> {createError.details}
+                        </div>
+                      )}
+                      {createError.hint && (
+                        <div>
+                          <span className="text-white font-semibold">Hint:</span> {createError.hint}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
               )}
               <div>
@@ -805,6 +1043,10 @@ export const AdminCoursesPage: React.FC = () => {
                       programId={createProgramId}
                       kind="thumbnail"
                       initialRatio="16:9"
+                      ratioLocked={true}
+                      hideHeader={true}
+                      hidePreview={true}
+                      autoUploadOnSelect={true}
                       initialAlt={createThumbnailAlt}
                       currentImageUrl={createThumbnailUrl}
                       currentSrcset={createThumbnailSrcset}
@@ -830,6 +1072,10 @@ export const AdminCoursesPage: React.FC = () => {
                       programId={createProgramId}
                       kind="poster"
                       initialRatio="2:3"
+                      ratioLocked={true}
+                      hideHeader={true}
+                      hidePreview={true}
+                      autoUploadOnSelect={true}
                       initialAlt={createPosterAlt}
                       currentImageUrl={createPosterUrl}
                       currentSrcset={createPosterSrcset}

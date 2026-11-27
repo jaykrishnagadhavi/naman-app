@@ -558,18 +558,6 @@ const AdminAppContent: React.FC = () => {
                 </PageErrorBoundary>
               }
             />
-            <Route
-              path="/piracy"
-              element={
-                <ComingSoonPlaceholder
-                  stepNumber={10}
-                  stepName="Forensic Anti-Piracy"
-                  title="Anti-Piracy & Watermarking"
-                  description="Forensic video watermarking logs, DRM violation telemetry, and IP ban management will be available in Step 10."
-                  onNavigateToPrograms={() => navigate('/programs')}
-                />
-              }
-            />
 
             <Route path="*" element={<NotFoundPage />} />
           </Routes>

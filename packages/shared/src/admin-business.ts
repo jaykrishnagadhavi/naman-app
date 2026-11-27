@@ -311,6 +311,7 @@ export async function adminSetBlockedStatus(
       action: params.blocked ? 'student.blocked' : 'student.unblocked',
       entity: 'profiles',
       entity_id: params.userId,
+      entity_name: params.userId,
       diff: { is_blocked: params.blocked, reason: params.reason },
     });
   }

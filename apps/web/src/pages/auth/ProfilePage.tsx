@@ -1,11 +1,25 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth, Button } from '@abrainoconscious/ui';
+import {
+  useAuth,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogBody,
+  DialogFooter,
+} from '@abrainoconscious/ui';
 import {
   ProfileUpdateSchema,
   ChangePasswordSchema,
   AccountDeletionRequestSchema,
-  type GrowthPillar
+  type GrowthPillar,
+  listStudentDevices,
+  removeStudentDevice,
+  getDeviceFingerprint,
+  type UserDevice
 } from '@abrainoconscious/shared';
 import {
   User as UserIcon,
@@ -20,7 +34,8 @@ import {
   Sparkles,
   HeartHandshake,
   Brain,
-  GraduationCap
+  GraduationCap,
+  Laptop
 } from 'lucide-react';
 
 export const ProfilePage: React.FC = () => {
@@ -54,6 +69,64 @@ export const ProfilePage: React.FC = () => {
   const [submittingDelete, setSubmittingDelete] = useState(false);
   const [deleteSuccess, setDeleteSuccess] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+
+  // Registered Devices (Step 11)
+  const [devices, setDevices] = useState<UserDevice[]>([]);
+  const [maxDevices, setMaxDevices] = useState(2);
+  const [removalsUsed, setRemovalsUsed] = useState(0);
+  const [loadingDevices, setLoadingDevices] = useState(true);
+  const [removingDeviceId, setRemovingDeviceId] = useState<string | null>(null);
+  const [deviceError, setDeviceError] = useState<string | null>(null);
+  const [deviceSuccess, setDeviceSuccess] = useState<string | null>(null);
+  const [currentDeviceHash, setCurrentDeviceHash] = useState('');
+  const [confirmRemoveDevice, setConfirmRemoveDevice] = useState<UserDevice | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.hash === '#devices') {
+      const el = document.getElementById('devices');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [loadingDevices]);
+
+  const loadDevices = useCallback(async () => {
+    try {
+      setLoadingDevices(true);
+      const res = await listStudentDevices(supabase);
+      setDevices(res.devices || []);
+      setMaxDevices(res.max_devices || 2);
+      setRemovalsUsed(res.removals_used_7d || 0);
+      const fp = getDeviceFingerprint();
+      setCurrentDeviceHash(fp.deviceHash);
+    } catch (err: any) {
+      console.warn('Could not load devices:', err);
+    } finally {
+      setLoadingDevices(false);
+    }
+  }, [supabase]);
+
+  useEffect(() => {
+    loadDevices();
+  }, [loadDevices]);
+
+  const handleRemoveDevice = async (deviceId: string) => {
+    setDeviceError(null);
+    setDeviceSuccess(null);
+    setRemovingDeviceId(deviceId);
+
+    try {
+      const res = await removeStudentDevice(supabase, deviceId);
+      if (!res.ok) {
+        setDeviceError(res.message || res.error || 'Failed to remove device');
+      } else {
+        setDeviceSuccess('Device removed successfully.');
+        await loadDevices();
+      }
+    } catch (err: any) {
+      setDeviceError(err.message || 'An unexpected error occurred while removing the device');
+    } finally {
+      setRemovingDeviceId(null);
+    }
+  };
 
   useEffect(() => {
     if (profile) {
@@ -514,7 +587,98 @@ export const ProfilePage: React.FC = () => {
         </div>
       )}
 
-      {/* 4. Session & Security Controls */}
+      {/* 4. Registered Devices for Protected Playback */}
+      <div id="devices" className="rounded-2xl border border-[#1A373E] bg-[#081619] p-6 sm:p-8 space-y-4 scroll-mt-20">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <h2 className="font-serif text-lg font-bold text-white flex items-center gap-2">
+            <Laptop className="h-5 w-5 text-amber-500" />
+            <span>Registered Video Devices</span>
+          </h2>
+          <span className="text-xs text-[#8D9FA4] font-mono">
+            {devices.length} / {maxDevices} Devices Registered
+          </span>
+        </div>
+        <p className="text-xs text-[#8D9FA4] leading-relaxed">
+          Your account allows up to {maxDevices} active devices for streaming. You can remove up to 2 devices every 7 days ({Math.max(0, 2 - removalsUsed)} removal{Math.max(0, 2 - removalsUsed) === 1 ? '' : 's'} remaining this week).
+        </p>
+
+        {deviceSuccess && (
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300 flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+            <span>{deviceSuccess}</span>
+          </div>
+        )}
+
+        {deviceError && (
+          <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-300 flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 text-red-400 shrink-0" />
+            <span>{deviceError}</span>
+          </div>
+        )}
+
+        <div className="space-y-2 pt-1">
+          {loadingDevices ? (
+            <div className="p-4 text-center text-xs text-[#8D9FA4]">Loading registered devices...</div>
+          ) : devices.length === 0 ? (
+            <div className="rounded-xl border border-[#1A373E] bg-[#040C0E] p-4 text-center text-xs text-[#8D9FA4]">
+              No devices registered yet. Devices are registered automatically when you watch course videos.
+            </div>
+          ) : (
+            devices.map((device) => {
+              const isCurrent = device.device_hash === currentDeviceHash;
+
+              return (
+                <div
+                  key={device.id}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[#1A373E] bg-[#040C0E] p-4 text-xs"
+                >
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0E2024] border border-[#1A373E] text-amber-400">
+                      <Laptop className="h-4 w-4" />
+                    </div>
+                    <div className="space-y-0.5">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-white">{device.label}</span>
+                        {isCurrent && (
+                          <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[9px] font-bold text-amber-300 border border-amber-500/30">
+                            THIS DEVICE
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] text-[#8D9FA4]">
+                        First seen {new Date(device.first_seen_at).toLocaleDateString()} • Last active{' '}
+                        {new Date(device.last_seen_at).toLocaleDateString()}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={removingDeviceId === device.id}
+                        onClick={() => setConfirmRemoveDevice(device)}
+                        className="border-red-500/30 text-red-400 hover:bg-red-500/10 text-xs"
+                      >
+                        {removingDeviceId === device.id ? 'Removing...' : 'Remove Device'}
+                      </Button>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="flex items-center justify-between border-t border-[#1A373E] pt-3 text-[11px] text-[#8D9FA4]">
+          <span>Security removal limit:</span>
+          <span className="font-semibold text-white">
+            {removalsUsed} of 2 removals used in past 7 days
+          </span>
+        </div>
+      </div>
+
+      {/* 5. Session & Security Controls */}
       <div className="rounded-2xl border border-[#1A373E] bg-[#081619] p-6 sm:p-8 space-y-4">
         <h2 className="font-serif text-lg font-bold text-white flex items-center gap-2">
           <ShieldAlert className="h-5 w-5 text-amber-500" />
@@ -624,6 +788,63 @@ export const ProfilePage: React.FC = () => {
           </form>
         )}
       </div>
+
+      {/* Confirm Device Removal Modal */}
+      <Dialog
+        open={Boolean(confirmRemoveDevice)}
+        onOpenChange={(open) => {
+          if (!open) setConfirmRemoveDevice(null);
+        }}
+      >
+        <DialogContent className="max-w-md bg-[#081619] border border-[#1A373E] text-white">
+          <DialogHeader>
+            <DialogTitle className="font-serif text-lg font-bold text-white">
+              Remove Device?
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[#8D9FA4]">
+              Removing a device immediately ends any active video playback on it. You can remove up to 2 devices every 7 days.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody className="space-y-3 text-xs">
+            {confirmRemoveDevice && (
+              <div className="rounded-xl border border-[#1A373E] bg-[#040C0E] p-3 space-y-1">
+                <div className="font-semibold text-white">{confirmRemoveDevice.label}</div>
+                <div className="text-[#8D9FA4]">
+                  Last active: {new Date(confirmRemoveDevice.last_seen_at).toLocaleDateString()}
+                </div>
+              </div>
+            )}
+            <p className="text-[#8D9FA4]">
+              Removals remaining in this 7-day window:{' '}
+              <span className="font-semibold text-white">{Math.max(0, 2 - removalsUsed)} of 2</span>.
+            </p>
+          </DialogBody>
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setConfirmRemoveDevice(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              size="sm"
+              disabled={!confirmRemoveDevice || Boolean(removingDeviceId)}
+              onClick={async () => {
+                if (!confirmRemoveDevice) return;
+                const targetId = confirmRemoveDevice.id;
+                setConfirmRemoveDevice(null);
+                await handleRemoveDevice(targetId);
+              }}
+            >
+              Remove Device
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

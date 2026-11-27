@@ -365,6 +365,24 @@ Following `docs/design-research/`, the UI combines the strengths of Peterson Aca
   - Also embedded thumbnail and poster uploads in the "Create Video Course" dialog (`AdminCoursesPage.tsx`) using a scrolling modal body layout and sticky footer.
   - Publish checklist strictly enforces presence of both Course Thumbnail (16:9) and Streaming Poster (2:3), blocking publication with explicit guidance if either is missing.
 
+---
+
+## Step 11 (Lean Version): Protected Student Video Player, Device Limits & Settings Controls (2026-11-25)
+
+- **Student Video Player (`apps/web/src/pages/CourseWatchPage.tsx`):**
+  - HLS.js adaptive streaming (low/mid start + manual/auto quality, 0.5x–2x speeds, ±10s skip, buffered seek bar, WebVTT subtitles with `c` shortcut, keyboard shortcuts, local speed/volume persistence, cancelable autoplay-next countdown, mobile curriculum drawer, notes & signed attachment downloads after enrolment check).
+  - Guest free-preview visitors receive a calm signup/sign-in prompt preserving return URL.
+  - 10-minute signed HMAC tokens rotated every 60s via `video-heartbeat`, 10s periodic `lesson_progress` persistence with 90% completion detection, 10-minute pause timeout, tab-sleep & offline reconnect handling, and `navigator.sendBeacon` cleanup via `end-playback`.
+- **DOM-Protected Moving Watermark:**
+  - Displays student name, masked email, and short session code inside the player container (active in fullscreen, clamped away from bottom control bar).
+  - Guarded by both `MutationObserver` and periodic bounding-box/computed-style/occlusion checks, pausing playback and reporting `watermark_tampering` on tampering.
+- **Self-Hosted Video API & Redis Anti-Scraping:**
+  - `/student/*` endpoints (`master.m3u8`, rendition playlists, segments, subtitles, keys) enforce Origin/Referer allow-lists, per-IP/per-token limits, strict student role isolation, `Cache-Control: private` on segments, `no-store` on keys/playlists, and in-memory decrypted key caching.
+  - Redis session state flags & throttles (HTTP 429) >4x sustained scraping or requests >60s ahead of declared position, logging counters-only `piracy_flags` rows.
+- **Minimal Admin Controls (No Separate Piracy Dashboard / Watermark Trace / Video Analytics):**
+  - Consolidated playback protection controls (`watermark_enabled`, `watermark_opacity`, `watermark_interval_seconds`, `max_devices`, `max_concurrent_streams`), read-only recent flags list, and live **Active Streams Now** (`admin_end_stream`, `admin_force_signout`) directly inside **Settings > Playback Protection**.
+  - Added per-student **Devices** management (`admin_list_user_devices`, `admin_remove_device`, `admin_force_signout`) inside the **Students** detail drawer.
+  - Applied Step 11 schema/RLS/RPC cleanup & alignment via forward migration `20261125000001_step11_lean_player_fixes.sql` without modifying already-applied migrations.
 
 
 
@@ -373,3 +391,15 @@ Following `docs/design-research/`, the UI combines the strengths of Peterson Aca
 
 
 
+
+
+
+## Step 11 verification on 27 November 2026
+
+The owner confirmed the original preview issue resolved. Five generated sources cover audio, silence, portrait 1080p, landscape 1080p and two minutes of footage. All five passed ffprobe and Chromium regression checks, then passed the real admin Re-process action through Caddy. Start times ranged from 385 to 1496 ms. Each played through and sought successfully with zero console errors. Multi-rendition clips changed quality. Sanitized request evidence is in docs/qa-step11/admin-preview-requests.json.
+
+The encoder preserves aspect ratio without upscaling, resets timestamps, supplies AAC audio, and creates independent four-second HLS segments with H.264 Main level 4, yuv420p and 30 fps. Legacy six-second media remains supported. Preview Retry requests a new stream in place and a ten-second watchdog exposes sanitized diagnostics in development.
+
+Student tickets last five minutes and renew on the heartbeat. Native HLS uses authenticated path routes with renewal. iPhone Safari still needs a physical-device check.
+
+Migration 20261127000001 serializes stream starts per account and device removal quota checks. It was rehearsed on a fresh local database. Both playback pgTAP suites passed. Seven older database suites still fail or stop early, including obsolete program columns, a missing test helper and an enrolled live-link assertion. Remote migration history remains blocked by HTTP 403. This validation does not establish launch readiness.

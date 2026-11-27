@@ -29,8 +29,25 @@ jobs:
       - name: Run Lint
         run: pnpm lint
 
+      - name: Run Schema Drift Check
+        run: pnpm db:drift
+
       - name: Run Typecheck
         run: pnpm typecheck
+
+      - name: Run Tests
+        run: pnpm test
+
+      - name: Run Video Service Tests
+        run: pnpm video:test
+
+      - name: Setup Deno for Edge Function Tests
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+
+      - name: Run Edge Function Tests
+        run: pnpm fn:test
 
       - name: Run Build
         run: pnpm build

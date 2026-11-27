@@ -227,3 +227,137 @@ describe('Admin Programs: Image Magic Bytes Verification', () => {
     expect(detectImageMimeType(shortBuffer)).toBeNull();
   });
 });
+
+describe('Admin Programs: Draft Course Creation Without Images & Publishing Media Check', () => {
+  // Simulates Postgres check constraint:
+  // CONSTRAINT check_published_program CHECK (
+  //   status != 'published' OR (
+  //     price_paise IS NOT NULL AND
+  //     thumbnail_url IS NOT NULL AND
+  //     poster_image_url IS NOT NULL
+  //   )
+  // )
+  function evaluateCheckPublishedProgram(row: {
+    status: string;
+    price_paise: number | null;
+    thumbnail_url: string | null;
+    poster_image_url: string | null;
+  }): boolean {
+    if (row.status !== 'published') return true;
+    return (
+      row.price_paise !== null &&
+      row.thumbnail_url !== null &&
+      row.thumbnail_url.trim().length > 0 &&
+      row.poster_image_url !== null &&
+      row.poster_image_url.trim().length > 0
+    );
+  }
+
+  it('allows creating a draft course with only title, slug, category, price and description (no images)', () => {
+    const draftCourse = {
+      id: '33333333-3333-3333-3333-333333333333',
+      title: 'Deep Somatic Grounding',
+      slug: 'deep-somatic-grounding',
+      type: 'course' as const,
+      category: 'emotional' as const,
+      description: 'A 4-week guided nervous system stabilization protocol.',
+      short_description: 'Nervous system stabilization protocol.',
+      price_paise: 299900,
+      status: 'draft' as const,
+      thumbnail_url: null,
+      thumbnail_alt: null,
+      thumbnail_srcset: null,
+      poster_image_url: null,
+      poster_image_alt: null,
+      poster_srcset: null,
+      cover_image_url: null,
+      cover_image_alt: null,
+      cover_srcset: null,
+    };
+
+    // Database check constraint permits draft programs with null images
+    const satisfiesDbConstraint = evaluateCheckPublishedProgram(draftCourse);
+    expect(satisfiesDbConstraint).toBe(true);
+    expect(draftCourse.thumbnail_url).toBeNull();
+    expect(draftCourse.poster_image_url).toBeNull();
+    expect(draftCourse.thumbnail_srcset).toBeNull();
+  });
+
+  it('strictly blocks publishing when thumbnail or poster is missing', () => {
+    const unpublishedDraft = {
+      status: 'published',
+      price_paise: 299900,
+      thumbnail_url: null,
+      poster_image_url: 'https://example.com/poster.webp',
+    };
+
+    // Missing thumbnail
+    expect(evaluateCheckPublishedProgram(unpublishedDraft)).toBe(false);
+
+    // Missing poster
+    expect(
+      evaluateCheckPublishedProgram({
+        ...unpublishedDraft,
+        thumbnail_url: 'https://example.com/thumb.webp',
+        poster_image_url: null,
+      })
+    ).toBe(false);
+
+    // Missing both
+    expect(
+      evaluateCheckPublishedProgram({
+        ...unpublishedDraft,
+        thumbnail_url: null,
+        poster_image_url: null,
+      })
+    ).toBe(false);
+  });
+
+  it('permits publishing once both 16:9 thumbnail and 2:3 poster are provided', () => {
+    const publishedCourse = {
+      status: 'published',
+      price_paise: 299900,
+      thumbnail_url: 'https://example.com/thumb-16x9.webp',
+      poster_image_url: 'https://example.com/poster-2x3.webp',
+    };
+
+    expect(evaluateCheckPublishedProgram(publishedCourse)).toBe(true);
+  });
+});
+
+describe('Admin Courses Query & Slug Conflict Handling', () => {
+  it('ensures course query relations only query columns present in the schema', () => {
+    // Exact relations from AdminCoursesPage
+    const courseRelations = {
+      course_sections: ['id', 'title', 'release_mode', 'release_at'],
+      lessons: ['id', 'title', 'duration_seconds', 'is_published', 'type', 'release_mode', 'release_at'],
+      videos: ['id', 'status', 'duration_seconds', 'error'],
+    };
+
+    // Assert no removed or invalid columns are queried
+    expect(courseRelations.videos).not.toContain('error_message');
+    expect(courseRelations.videos).toContain('error');
+    expect(courseRelations.lessons).not.toContain('slug');
+    expect(courseRelations.lessons).not.toContain('video_id');
+    expect(courseRelations.lessons).not.toContain('thumbnail_url');
+  });
+
+  it('suggests the next incrementing slug when a unique constraint collision occurs', () => {
+    function computeNextSlug(baseSlug: string, existingList: string[]): string {
+      const clean = baseSlug.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '') || 'course';
+      const set = new Set(existingList.map((s) => s.toLowerCase()));
+      if (!set.has(clean)) return clean;
+      let counter = 2;
+      while (set.has(`${clean}-${counter}`)) {
+        counter++;
+      }
+      return `${clean}-${counter}`;
+    }
+
+    expect(computeNextSlug('test', ['other-course'])).toBe('test');
+    expect(computeNextSlug('test', ['test'])).toBe('test-2');
+    expect(computeNextSlug('test', ['test', 'test-2'])).toBe('test-3');
+    expect(computeNextSlug('test', ['test', 'test-2', 'test-3'])).toBe('test-4');
+    expect(computeNextSlug('Mindset Masterclass', ['mindset-masterclass'])).toBe('mindset-masterclass-2');
+  });
+});

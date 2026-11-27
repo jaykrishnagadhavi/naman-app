@@ -296,6 +296,7 @@ serve(async (req: Request) => {
           action: "team.add_member",
           entity: "profiles",
           entity_id: targetUser.id,
+          entity_name: cleanEmail,
           diff: {
             email: cleanEmail,
             role,
@@ -383,6 +384,7 @@ serve(async (req: Request) => {
           action: "team.change_role",
           entity: "profiles",
           entity_id: user_id,
+          entity_name: targetProfile.full_name || targetProfile.email,
           diff: {
             target_name: targetProfile.full_name,
             previous_role: targetProfile.role,
@@ -465,6 +467,7 @@ serve(async (req: Request) => {
           action: "team.remove_member",
           entity: "profiles",
           entity_id: user_id,
+          entity_name: targetProfile.full_name || targetProfile.email,
           diff: {
             target_name: targetProfile.full_name,
             previous_role: targetProfile.role,

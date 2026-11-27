@@ -36,6 +36,7 @@ interface AuditLogEntry {
   action: string;
   entity: string;
   entity_id: string;
+  entity_name: string | null;
   diff: {
     old?: Record<string, unknown>;
     new?: Record<string, unknown>;
@@ -107,7 +108,7 @@ export const AdminAuditLogPage: React.FC = () => {
       }
 
       if (search.trim()) {
-        query = query.or(`entity_id.ilike.%${search.trim()}%,action.ilike.%${search.trim()}%`);
+        query = query.or(`entity_id.ilike.%${search.trim()}%,action.ilike.%${search.trim()}%,entity_name.ilike.%${search.trim()}%`);
       }
 
       const { data, count, error } = await query;
@@ -128,7 +129,7 @@ export const AdminAuditLogPage: React.FC = () => {
   // Export CSV with injection escaping
   const handleExportCsv = () => {
     if (logs.length === 0) return;
-    const headers = ['ID', 'Date (IST)', 'Actor Name', 'Actor Role', 'Action', 'Entity', 'Entity ID', 'IP Address'];
+    const headers = ['ID', 'Date (IST)', 'Actor Name', 'Actor Role', 'Action', 'Entity', 'Entity ID', 'Entity Name', 'IP Address'];
     const rows = logs.map((l) => [
       l.id,
       formatDateIST(l.created_at),
@@ -137,6 +138,7 @@ export const AdminAuditLogPage: React.FC = () => {
       l.action,
       l.entity,
       l.entity_id,
+      l.entity_name || '',
       l.ip_address || 'N/A',
     ]);
     const csvContent = generateCsv(headers, rows);
@@ -338,7 +340,12 @@ export const AdminAuditLogPage: React.FC = () => {
                       </td>
 
                       <td className="py-3 px-4 font-mono font-medium text-white">
-                        {entry.entity}
+                        <div>{entry.entity}</div>
+                        {entry.entity_name && (
+                          <div className="font-sans text-[11px] text-amber-300/90 font-normal truncate max-w-[220px]" title={entry.entity_name}>
+                            {entry.entity_name}
+                          </div>
+                        )}
                       </td>
 
                       <td className="py-3 px-4 font-mono text-[11px] text-[#8D9FA4]">
@@ -438,6 +445,12 @@ export const AdminAuditLogPage: React.FC = () => {
                   <span className="text-[#8D9FA4] block text-[10px]">Recorded At (IST)</span>
                   <span className="text-white">{formatDateIST(selectedLog.created_at)}</span>
                 </div>
+                {selectedLog.entity_name && (
+                  <div className="col-span-2 sm:col-span-4 border-t border-[#1A373E]/60 pt-2 mt-1">
+                    <span className="text-[#8D9FA4] block text-[10px]">Entity Label</span>
+                    <span className="text-amber-300 font-medium text-xs">{selectedLog.entity_name}</span>
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

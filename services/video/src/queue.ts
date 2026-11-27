@@ -12,10 +12,10 @@ export function getRedisConnection(): Redis {
       maxRetriesPerRequest: null,
       enableReadyCheck: false,
       lazyConnect: true,
-      retryStrategy: (times) => (times > 3 ? null : Math.min(times * 100, 1000)),
+      retryStrategy: (times) => Math.min(times * 200, 2000),
     });
-    redisConnection.on('error', () => {
-      // Graceful offline handler
+    redisConnection.on('error', (err) => {
+      console.warn('[Redis] Connection warning:', err.message);
     });
   }
   return redisConnection;

@@ -30,9 +30,11 @@ export const AdminVideoPlayerModal: React.FC<AdminVideoPlayerModalProps> = ({
   onClose,
 }) => {
   const { supabase } = useAuth();
-  const videoRef = useRef<HTMLVideoElement>(null);
+  const [video, setVideo] = useState<HTMLVideoElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
 
+  const [attempt, setAttempt] = useState(0);
+  const [diagnostics, setDiagnostics] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [currentLevel, setCurrentLevel] = useState<number>(-1);
@@ -47,123 +49,108 @@ export const AdminVideoPlayerModal: React.FC<AdminVideoPlayerModalProps> = ({
       return;
     }
 
-    let isMounted = true;
+    if (!video) return;
+    let cancelled = false;
+    let hls: Hls | null = null;
+    let mediaRecoveries = 0;
+    let diagnostic = 'Waiting for the stream';
+    let watchdog: ReturnType<typeof setTimeout>;
+
+    const stopTimer = () => clearTimeout(watchdog);
+    const fail = (message: string) => {
+      if (cancelled) return;
+      const ranges = Array.from({ length: video.buffered.length }, (_, i) =>
+        [video.buffered.start(i), video.buffered.end(i)].map(t => t.toFixed(2)).join('?'));
+      setDiagnostics(`${diagnostic}. Time ${video.currentTime.toFixed(2)}s, readyState ${video.readyState}, buffered ${ranges.join(', ') || 'none'}.`);
+      stopTimer();
+      video.pause();
+      hls?.stopLoad();
+      setLoading(false);
+      setError(message);
+    };
+    const armTimer = () => {
+      stopTimer();
+      watchdog = setTimeout(() => fail('The preview stopped loading. Retry to reconnect.'), 10_000);
+    };
+    let lastTime = -1;
+    const onProgress = () => {
+      if (video.currentTime !== lastTime && !video.paused && !video.ended) armTimer();
+      lastTime = video.currentTime;
+    };
+    const play = () => {
+      setLoading(false);
+      void video.play().catch(() => { if (video.paused) stopTimer(); });
+    };
+    video.addEventListener('play', armTimer);
+    video.addEventListener('timeupdate', onProgress);
+    video.addEventListener('pause', stopTimer);
+    video.addEventListener('ended', stopTimer);
     setLoading(true);
     setError(null);
+    setDiagnostics('');
+    setCurrentLevel(-1);
     setAvailableLevels([]);
+    armTimer();
 
     async function loadStream() {
-      try {
-        const { token } = await getAdminPreviewToken(supabase, videoId!);
-        if (!isMounted) return;
-
-        const videoBase = getVideoServiceUrl();
-        const masterUrl = `${videoBase}/preview/master/${videoId}.m3u8`;
-
-        if (Hls.isSupported()) {
-          if (hlsRef.current) {
-            hlsRef.current.destroy();
+      const { token } = await getAdminPreviewToken(supabase, videoId!);
+      if (cancelled || !video) return;
+      const master = `${getVideoServiceUrl()}/preview/master/${videoId}.m3u8`;
+      if (Hls.isSupported()) {
+        hls = new Hls({
+          startLevel: 0,
+          lowLatencyMode: false,
+          maxBufferHole: 0.5,
+          xhrSetup: xhr => xhr.setRequestHeader('Authorization', `Bearer ${token}`),
+        });
+        hlsRef.current = hls;
+        hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
+          setAvailableLevels(data.levels.map(({ height, bitrate }) => ({ height, bitrate })));
+          play();
+        });
+        hls.on(Hls.Events.ERROR, (_event, data) => {
+          diagnostic = `${data.type} / ${data.details}, fatal=${data.fatal}, HTTP ${data.response?.code ?? 'n/a'}`;
+          if (!data.fatal) return;
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR && mediaRecoveries++ < 1) {
+            hls?.recoverMediaError();
+            armTimer();
+          } else {
+            fail('The video stream was interrupted. Retry to load the preview again.');
           }
-
-          const hls = new Hls({
-            xhrSetup: (xhr) => {
-              xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-            },
-            enableWorker: true,
-            lowLatencyMode: true,
-          });
-          hlsRef.current = hls;
-
-          hls.loadSource(masterUrl);
-          if (videoRef.current) {
-            hls.attachMedia(videoRef.current);
-          }
-
-          hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
-            if (!isMounted) return;
-            setLoading(false);
-            setAvailableLevels(
-              data.levels.map((lvl) => ({
-                height: lvl.height,
-                bitrate: lvl.bitrate,
-              }))
-            );
-            videoRef.current?.play().catch(() => {
-              // Autoplay blocked by browser policy, user can click play
-            });
-          });
-
-          hls.on(Hls.Events.LEVEL_SWITCHED, (_event, data) => {
-            if (!isMounted) return;
-            setCurrentLevel(data.level);
-          });
-
-          hls.on(Hls.Events.ERROR, (_event, data) => {
-            if (!isMounted) return;
-            if (data.fatal) {
-              switch (data.type) {
-                case Hls.ErrorTypes.NETWORK_ERROR:
-                  console.error('Fatal network error encountered, attempting recovery...');
-                  hls.startLoad();
-                  break;
-                case Hls.ErrorTypes.MEDIA_ERROR:
-                  console.error('Fatal media error encountered, recovering media...');
-                  hls.recoverMediaError();
-                  break;
-                default:
-                  console.error('Unrecoverable HLS error:', data);
-                  setError('Failed to stream video. The video stream or decryption key could not be loaded.');
-                  hls.destroy();
-                  break;
-              }
-            }
-          });
-        } else if (videoRef.current && videoRef.current.canPlayType('application/vnd.apple.mpegurl')) {
-          // Safari native HLS (without custom Authorization header, token is in query if needed)
-          videoRef.current.src = masterUrl;
-          videoRef.current.addEventListener('loadedmetadata', () => {
-            if (isMounted) setLoading(false);
-          });
-        } else {
-          setError('HLS playback is not supported on this browser.');
-        }
-      } catch (err: unknown) {
-        if (!isMounted) return;
-        console.error('Preview stream error:', err);
-        setError(err instanceof Error ? err.message : 'Failed to load video stream');
-      } finally {
-        if (isMounted) setLoading(false);
+        });
+        hls.loadSource(master);
+        hls.attachMedia(video);
+      } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+        video.addEventListener('loadedmetadata', play, { once: true });
+        video.src = `${master}?token=${encodeURIComponent(token)}`;
+      } else {
+        fail('This browser cannot play the preview.');
       }
     }
 
-    loadStream();
-
+    void loadStream().catch((err: unknown) => {
+      diagnostic = err instanceof Error ? err.message.replace(/https?:\/\/\S+/g, '[URL]') : 'Preview request failed';
+      fail('Could not open this preview. Retry to request a new stream.');
+    });
     return () => {
-      isMounted = false;
-      if (hlsRef.current) {
-        hlsRef.current.destroy();
-        hlsRef.current = null;
-      }
+      cancelled = true;
+      stopTimer();
+      video.removeEventListener('play', armTimer);
+      video.removeEventListener('timeupdate', onProgress);
+      video.removeEventListener('pause', stopTimer);
+      video.removeEventListener('ended', stopTimer);
+      video.removeEventListener('loadedmetadata', play);
+      hls?.destroy();
+      hlsRef.current = null;
+      video.removeAttribute('src');
+      video.load();
     };
-  }, [isOpen, videoId, supabase]);
+  }, [isOpen, videoId, supabase, attempt, video]);
 
   const handleLevelChange = (levelIndex: number) => {
     if (hlsRef.current) {
       hlsRef.current.currentLevel = levelIndex;
       setCurrentLevel(levelIndex);
-    }
-  };
-
-  const handleRetry = () => {
-    setError(null);
-    setLoading(true);
-    // Triggers effect re-run by clearing and setting state
-    const currentVid = videoId;
-    if (currentVid) {
-      onClose();
-      setTimeout(() => {
-        // user can re-open
-      }, 50);
     }
   };
 
@@ -230,11 +217,14 @@ export const AdminVideoPlayerModal: React.FC<AdminVideoPlayerModalProps> = ({
               <p className="text-xs text-[#8D9FA4] max-w-md">
                 Ensure the self-hosted video service is running on the configured host, and the video has completed transcoding.
               </p>
+              {import.meta.env.DEV && <details className="text-xs text-slate-300">
+                <summary>Playback details</summary>{diagnostics}
+              </details>}
               <div className="flex gap-2 mt-2">
                 <Button size="sm" variant="secondary" onClick={onClose}>
                   Close
                 </Button>
-                <Button size="sm" variant="primary" onClick={handleRetry} className="gap-1.5">
+                <Button size="sm" variant="primary" onClick={() => setAttempt(n => n + 1)} className="gap-1.5">
                   <RefreshCw className="h-3.5 w-3.5" /> Retry
                 </Button>
               </div>
@@ -242,7 +232,7 @@ export const AdminVideoPlayerModal: React.FC<AdminVideoPlayerModalProps> = ({
           )}
 
           <video
-            ref={videoRef}
+            ref={setVideo}
             controls
             playsInline
             poster={posterUrl}

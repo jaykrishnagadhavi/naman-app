@@ -79,6 +79,17 @@ export interface PreviewTokenPayload {
   expires_at: number; // Unix timestamp in seconds
 }
 
+export interface StudentPlaybackTokenPayload {
+  role: 'student';
+  user_id: string;
+  video_id: string;
+  lesson_id: string;
+  device_id: string;
+  session_id: string;
+  token_session_id: string;
+  expires_at: number; // Unix timestamp in seconds
+}
+
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024 * 1024; // 10 GB
 
 // ============================================================================
@@ -278,6 +289,49 @@ export async function verifyPreviewToken(
   return payload;
 }
 
+export async function createStudentToken(
+  payload: StudentPlaybackTokenPayload,
+  secret: string
+): Promise<string> {
+  if (payload.role !== 'student') {
+    throw new TokenError('token_malformed', 'Role must be student for playback token', 403);
+  }
+  if (!payload.video_id || !payload.lesson_id || !payload.session_id) {
+    throw new TokenError('token_malformed', 'Missing required fields in student token payload', 403);
+  }
+  return await signToken(payload, secret);
+}
+
+export async function verifyStudentToken(
+  token: string,
+  secret: string,
+  expected?:
+    | string
+    | { videoId?: string; userId?: string; deviceId?: string; sessionId?: string }
+): Promise<StudentPlaybackTokenPayload> {
+  const payload = await verifyToken<StudentPlaybackTokenPayload>(token, secret);
+  if (payload.role !== 'student') {
+    throw new TokenError('token_signature_invalid', 'Unauthorized role: student token required', 403);
+  }
+  if (!payload.video_id || !payload.lesson_id || !payload.session_id || !payload.user_id) {
+    throw new TokenError('token_malformed', 'Missing required fields in student token payload', 403);
+  }
+  const expectedObj = typeof expected === 'string' ? { videoId: expected } : (expected || {});
+  if (expectedObj.videoId && payload.video_id !== expectedObj.videoId) {
+    throw new TokenError('token_video_mismatch', 'Token not valid for this video', 403);
+  }
+  if (expectedObj.userId && payload.user_id !== expectedObj.userId) {
+    throw new TokenError('token_signature_invalid', 'Token user mismatch', 403);
+  }
+  if (expectedObj.deviceId && payload.device_id !== expectedObj.deviceId) {
+    throw new TokenError('token_signature_invalid', 'Token device mismatch', 403);
+  }
+  if (expectedObj.sessionId && payload.session_id !== expectedObj.sessionId) {
+    throw new TokenError('token_signature_invalid', 'Token session mismatch', 403);
+  }
+  return payload;
+}
+
 // ============================================================================
 // Request & Role Validation Helpers
 // ============================================================================
@@ -394,4 +448,322 @@ export function validatePreviewRequest(
       video_id: obj.video_id as string,
     },
   };
+}
+
+export interface PlaybackRequestData {
+  lesson_id: string;
+  device_hash: string;
+  label?: string;
+  user_agent_summary?: string;
+}
+
+export function validatePlaybackRequest(
+  data: unknown
+): { success: true; data: PlaybackRequestData } | { success: false; error: string; details?: Record<string, string[]> } {
+  if (!data || typeof data !== 'object') {
+    return { success: false, error: 'Request body must be a JSON object' };
+  }
+
+  const obj = data as Record<string, unknown>;
+  const errors: Record<string, string[]> = {};
+
+  if (typeof obj.lesson_id !== 'string' || !UUID_REGEX.test(obj.lesson_id)) {
+    errors.lesson_id = ['lesson_id must be a valid UUID'];
+  }
+
+  if (typeof obj.device_hash !== 'string' || obj.device_hash.trim().length === 0) {
+    errors.device_hash = ['device_hash is required'];
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return {
+      success: false,
+      error: 'Validation failed',
+      details: errors,
+    };
+  }
+
+  return {
+    success: true,
+    data: {
+      lesson_id: obj.lesson_id as string,
+      device_hash: (obj.device_hash as string).trim(),
+      label: typeof obj.label === 'string' && obj.label.trim() ? obj.label.trim() : undefined,
+      user_agent_summary: typeof obj.user_agent_summary === 'string' && obj.user_agent_summary.trim() ? obj.user_agent_summary.trim() : undefined,
+    },
+  };
+}
+
+export interface HeartbeatRequestData {
+  session_id: string;
+  position_seconds: number;
+  watched_seconds?: number;
+}
+
+export function validateHeartbeatRequest(
+  data: unknown
+): { success: true; data: HeartbeatRequestData } | { success: false; error: string; details?: Record<string, string[]> } {
+  if (!data || typeof data !== 'object') {
+    return { success: false, error: 'Request body must be a JSON object' };
+  }
+
+  const obj = data as Record<string, unknown>;
+  const errors: Record<string, string[]> = {};
+
+  if (typeof obj.session_id !== 'string' || !UUID_REGEX.test(obj.session_id)) {
+    errors.session_id = ['session_id must be a valid UUID'];
+  }
+
+  if (typeof obj.position_seconds !== 'number' || obj.position_seconds < 0) {
+    errors.position_seconds = ['position_seconds must be a non-negative number'];
+  }
+
+  if (obj.watched_seconds !== undefined && (typeof obj.watched_seconds !== 'number' || obj.watched_seconds < 0)) {
+    errors.watched_seconds = ['watched_seconds must be a non-negative number'];
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return {
+      success: false,
+      error: 'Validation failed',
+      details: errors,
+    };
+  }
+
+  return {
+    success: true,
+    data: {
+      session_id: obj.session_id as string,
+      position_seconds: Math.floor(obj.position_seconds as number),
+      watched_seconds: obj.watched_seconds !== undefined ? Math.floor(obj.watched_seconds as number) : undefined,
+    },
+  };
+}
+
+export interface EndPlaybackRequestData {
+  session_id: string;
+  position_seconds?: number;
+  reason?: string;
+  access_token?: string;
+}
+
+export function validateEndPlaybackRequest(
+  data: unknown
+): { success: true; data: EndPlaybackRequestData } | { success: false; error: string; details?: Record<string, string[]> } {
+  if (!data || typeof data !== 'object') {
+    return { success: false, error: 'Request body must be a JSON object' };
+  }
+
+  const obj = data as Record<string, unknown>;
+  const errors: Record<string, string[]> = {};
+
+  if (typeof obj.session_id !== 'string' || !UUID_REGEX.test(obj.session_id)) {
+    errors.session_id = ['session_id must be a valid UUID'];
+  }
+
+  if (obj.position_seconds !== undefined && obj.position_seconds !== null && (typeof obj.position_seconds !== 'number' || !Number.isFinite(obj.position_seconds) || obj.position_seconds < 0)) {
+    errors.position_seconds = ['position_seconds must be a non-negative number'];
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return {
+      success: false,
+      error: 'Validation failed',
+      details: errors,
+    };
+  }
+
+  return {
+    success: true,
+    data: {
+      session_id: obj.session_id as string,
+      position_seconds: typeof obj.position_seconds === 'number' ? Math.floor(obj.position_seconds) : undefined,
+      reason: typeof obj.reason === 'string' && obj.reason.trim() ? obj.reason.trim().slice(0, 64) : 'user_closed',
+      access_token: typeof obj.access_token === 'string' && obj.access_token.trim() ? obj.access_token.trim() : undefined,
+    },
+  };
+}
+
+export interface ReportFlagRequestData {
+  type: string;
+  severity?: 'low' | 'medium' | 'high';
+  evidence?: Record<string, unknown>;
+  video_id?: string;
+  session_id?: string;
+}
+
+const ALLOWED_FLAG_TYPES = new Set([
+  'scraping',
+  'too_many_devices',
+  'concurrent_streams',
+  'watermark_tampering',
+]);
+
+const ALLOWED_SEVERITIES = new Set(['low', 'medium', 'high']);
+
+export function validateReportFlagRequest(
+  data: unknown
+): { success: true; data: ReportFlagRequestData } | { success: false; error: string; details?: Record<string, string[]> } {
+  if (!data || typeof data !== 'object') {
+    return { success: false, error: 'Request body must be a JSON object' };
+  }
+
+  const obj = data as Record<string, unknown>;
+  const errors: Record<string, string[]> = {};
+
+  if (typeof obj.type !== 'string' || !ALLOWED_FLAG_TYPES.has(obj.type.trim())) {
+    errors.type = ['type must be one of: scraping, too_many_devices, concurrent_streams, watermark_tampering'];
+  }
+
+  if (obj.severity !== undefined && obj.severity !== null) {
+    if (typeof obj.severity !== 'string' || !ALLOWED_SEVERITIES.has(obj.severity)) {
+      errors.severity = ['severity must be low, medium, or high'];
+    }
+  }
+
+  if (obj.video_id !== undefined && obj.video_id !== null) {
+    if (typeof obj.video_id !== 'string' || !UUID_REGEX.test(obj.video_id)) {
+      errors.video_id = ['video_id must be a valid UUID'];
+    }
+  }
+
+  if (obj.session_id !== undefined && obj.session_id !== null) {
+    if (typeof obj.session_id !== 'string' || !UUID_REGEX.test(obj.session_id)) {
+      errors.session_id = ['session_id must be a valid UUID'];
+    }
+  }
+
+  if (Object.keys(errors).length > 0) {
+    return {
+      success: false,
+      error: 'Validation failed',
+      details: errors,
+    };
+  }
+
+  // Sanitize evidence to counters/booleans/short strings only (never raw IP or tokens)
+  const rawEvidence = obj.evidence && typeof obj.evidence === 'object' ? (obj.evidence as Record<string, unknown>) : {};
+  const sanitizedEvidence: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(rawEvidence)) {
+    const keyLower = k.toLowerCase();
+    if (keyLower.includes('ip') || keyLower.includes('token') || keyLower.includes('secret')) continue;
+    if (typeof v === 'number' && Number.isFinite(v)) sanitizedEvidence[k] = v;
+    else if (typeof v === 'boolean') sanitizedEvidence[k] = v;
+    else if (typeof v === 'string') sanitizedEvidence[k] = v.slice(0, 120);
+  }
+
+  return {
+    success: true,
+    data: {
+      type: (obj.type as string).trim(),
+      severity: (obj.severity as 'low' | 'medium' | 'high') || 'medium',
+      evidence: sanitizedEvidence,
+      video_id: (obj.video_id as string) || undefined,
+      session_id: (obj.session_id as string) || undefined,
+    },
+  };
+}
+
+// ============================================================================
+// Origin, CORS, Privacy & Rate-Limit Helpers (Shared across Edge Functions)
+// ============================================================================
+
+export function isOriginAllowed(origin: string | null, rootDomain: string): boolean {
+  if (!origin) return true;
+  try {
+    const parsed = new URL(origin);
+    const host = parsed.hostname.toLowerCase();
+    if (host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]') {
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    }
+    const cleanRoot = rootDomain
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/\/.*$/, '')
+      .split(':')[0];
+    if (!cleanRoot) return false;
+    return parsed.protocol === 'https:' && (host === cleanRoot || host.endsWith(`.${cleanRoot}`));
+  } catch {
+    return false;
+  }
+}
+
+export function buildCorsHeaders(origin: string | null, rootDomain: string): Record<string, string> {
+  const base: Record<string, string> = {
+    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Vary': 'Origin',
+  };
+  if (origin && isOriginAllowed(origin, rootDomain)) {
+    base['Access-Control-Allow-Origin'] = origin;
+  }
+  return base;
+}
+
+export function extractClientIp(req: Request): string {
+  const forwarded = req.headers.get('x-forwarded-for');
+  if (forwarded) {
+    const first = forwarded.split(',')[0]?.trim();
+    if (first) return first;
+  }
+  return req.headers.get('x-real-ip')?.trim() || 'unknown';
+}
+
+export async function hashIpAddress(rawIp: string, secret: string): Promise<string> {
+  if (!rawIp || rawIp === 'unknown') return 'unknown';
+  const msgUint8 = new TextEncoder().encode(`${secret}:${rawIp}`);
+  const hashBuffer = await crypto.subtle.digest('SHA-256', msgUint8);
+  const bytes = new Uint8Array(hashBuffer);
+  return Array.from(bytes.slice(0, 12))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+export function maskEmail(email: string): string {
+  const trimmed = (email || '').trim();
+  const parts = trimmed.split('@');
+  if (parts.length !== 2 || !parts[0]) return 'student';
+  const local = parts[0];
+  const visible = local.length <= 2 ? local.slice(0, 1) : local.slice(0, 2);
+  return `${visible}***@${parts[1]}`;
+}
+
+export function generateWatermarkCode(): string {
+  const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const buf = new Uint8Array(6);
+  crypto.getRandomValues(buf);
+  let code = 'WM-';
+  for (let i = 0; i < buf.length; i++) {
+    code += alphabet[buf[i] % alphabet.length];
+  }
+  return code;
+}
+
+const rateBuckets = new Map<string, number[]>();
+
+export function checkMemoryRateLimit(
+  key: string,
+  maxRequests: number,
+  windowMs: number,
+  nowMs = Date.now()
+): { allowed: boolean; retryAfterSeconds: number } {
+  const cutoff = nowMs - windowMs;
+  const existing = (rateBuckets.get(key) || []).filter((ts) => ts > cutoff);
+  if (existing.length >= maxRequests) {
+    const oldest = existing[0] ?? nowMs;
+    const retryAfterSeconds = Math.max(1, Math.ceil((oldest + windowMs - nowMs) / 1000));
+    rateBuckets.set(key, existing);
+    return { allowed: false, retryAfterSeconds };
+  }
+  existing.push(nowMs);
+  rateBuckets.set(key, existing);
+  if (rateBuckets.size > 2000) {
+    for (const [k, vals] of rateBuckets.entries()) {
+      const filtered = vals.filter((ts) => ts > cutoff);
+      if (filtered.length === 0) rateBuckets.delete(k);
+      else rateBuckets.set(k, filtered);
+    }
+  }
+  return { allowed: true, retryAfterSeconds: 0 };
 }

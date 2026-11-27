@@ -34,6 +34,7 @@ const SKIP_FILES = new Set([
   'yarn.lock',
   // This guard script itself is excluded — it contains the misspelling as a constructed constant
   'check-domain.mjs',
+  '.temp-remote-schema.sql',
 ]);
 
 const BINARY_EXTENSIONS = new Set([

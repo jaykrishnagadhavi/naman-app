@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import type { Database } from '../../../../packages/shared/src/database.types';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -20,7 +22,12 @@ function getEnvConfig(): Record<string, string> {
       }
     }
   }
-  return env;
+  // The live resume test writes a fixture. Resolve its database from the local CLI only.
+  const status = JSON.parse(execFileSync('supabase', ['status', '-o', 'json'], {
+    encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+  }));
+  if (!['localhost', '127.0.0.1'].includes(new URL(status.API_URL).hostname)) throw new Error('Expected local Supabase');
+  return { ...env, SUPABASE_URL: status.API_URL, SUPABASE_SERVICE_ROLE_KEY: status.SERVICE_ROLE_KEY };
 }
 
 export function normalizeUploadUrl(rawUrl: string, expectedBase: string): string {
@@ -39,7 +46,7 @@ export function normalizeUploadUrl(rawUrl: string, expectedBase: string): string
 describe('Caddy & Tusd Proxy Integration', () => {
   const env = getEnvConfig();
   const caddyBase = 'http://localhost:8090';
-  let supabase: SupabaseClient | null = null;
+  let supabase: SupabaseClient<Database> | null = null;
   let isCaddyRunning = false;
   let isSupabaseAccessible = false;
 
@@ -57,7 +64,7 @@ describe('Caddy & Tusd Proxy Integration', () => {
     // 2. Check if Supabase is reachable
     if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
       try {
-        supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
+        supabase = createClient<Database>(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
           auth: { persistSession: false },
         });
         const { error } = await supabase.from('videos').select('id').limit(1);
@@ -131,10 +138,12 @@ describe('Caddy & Tusd Proxy Integration', () => {
     afterAll(async () => {
       if (supabase && testVideoId) {
         try {
-          await supabase.from('videos').delete().eq('id', testVideoId);
-        } catch {
-          // ignore cleanup errors
-        }
+          const result = await fetch(`${caddyBase}/ops/delete-video`, {
+            method: 'POST', headers: { Authorization: `Bearer ${env.SERVICE_ROLE_TOKEN}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ videoId: testVideoId }),
+          });
+          expect(result.ok).toBe(true);
+        } catch (error) { throw new Error('Failed to clean up local Caddy test media', { cause: error }); }
       }
     });
 
@@ -145,9 +154,9 @@ describe('Caddy & Tusd Proxy Integration', () => {
       }
 
       testVideoId = crypto.randomUUID();
-      const fileSize = 2048; // 2KB total
-      const chunk1Size = 1024; // 1KB chunk 1
-      const chunk2Size = 1024; // 1KB chunk 2
+      const clip = fs.readFileSync(path.resolve(process.cwd(), '../../docs/qa-step10/fixtures/test_short.mp4'));
+      const fileSize = clip.length;
+      const chunk1Size = Math.floor(fileSize / 2);
 
       // 1. Insert test record in videos table
       const { error: insertErr } = await supabase.from('videos').insert({
@@ -206,7 +215,7 @@ describe('Caddy & Tusd Proxy Integration', () => {
       expect(exposeHeaders).toContain('upload-offset');
 
       // 4. Upload chunk 1 (1024 bytes) via PATCH
-      const chunk1Data = Buffer.alloc(chunk1Size, 'A');
+      const chunk1Data = clip.subarray(0, chunk1Size);
       const patch1Res = await fetch(location!, {
         method: 'PATCH',
         headers: {
@@ -239,7 +248,7 @@ describe('Caddy & Tusd Proxy Integration', () => {
       expect(resumedOffset).toBe(String(chunk1Size));
 
       // 6. Finish upload with chunk 2 (1024 bytes) starting from resumed offset
-      const chunk2Data = Buffer.alloc(chunk2Size, 'B');
+      const chunk2Data = clip.subarray(chunk1Size);
       const patch2Res = await fetch(location!, {
         method: 'PATCH',
         headers: {
@@ -256,20 +265,13 @@ describe('Caddy & Tusd Proxy Integration', () => {
       expect(patch2Res.status).toBe(204);
       expect(patch2Res.headers.get('upload-offset')).toBe(String(fileSize));
 
-      // 7. Verify final completed state via HEAD
-      const finalHead = await fetch(location!, {
-        method: 'HEAD',
-        headers: {
-          Origin: 'http://localhost:5174',
-          'Tus-Resumable': '1.0.0',
-          'Upload-Token': token,
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      expect(finalHead.status).toBe(200);
-      expect(finalHead.headers.get('upload-offset')).toBe(String(fileSize));
-    }, 20000);
+      // tusd hands the completed upload to the worker and removes its temporary URL.
+      await expect.poll(async () => {
+        const { data, error } = await supabase!.from('videos').select('status').eq('id', testVideoId).single();
+        if (error) throw error;
+        return data.status;
+      }, { timeout: 25000 }).toBe('ready');
+    }, 35000);
   });
 
   describe('Upload Token Verifier Tolerances & Error Codes', () => {

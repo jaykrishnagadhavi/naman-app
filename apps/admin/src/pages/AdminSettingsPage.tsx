@@ -3,6 +3,7 @@ import {
   useAuth,
   Badge,
   Button,
+  ErrorDetailsAlert,
 } from '@abrainoconscious/ui';
 import {
   fetchSiteSettings,
@@ -32,6 +33,10 @@ import {
   Server,
   HardDrive,
   Activity,
+  ShieldAlert,
+  Smartphone,
+  Radio,
+  Power,
 } from 'lucide-react';
 import {
   getVideoServiceUrl,
@@ -43,7 +48,7 @@ import {
   VideoQueueStatus,
 } from '../lib/video-api';
 
-type TabKey = 'brand' | 'business' | 'legal' | 'support' | 'sessions' | 'site' | 'security' | 'video';
+type TabKey = 'brand' | 'business' | 'legal' | 'support' | 'sessions' | 'site' | 'security' | 'video' | 'protection';
 
 export const AdminSettingsPage: React.FC = () => {
   const { supabase, profile, signOut } = useAuth();
@@ -59,6 +64,33 @@ export const AdminSettingsPage: React.FC = () => {
   const [videoDisk, setVideoDisk] = useState<VideoDiskUsage | null>(null);
   const [videoQueue, setVideoQueue] = useState<VideoQueueStatus | null>(null);
   const [fetchingVideoStats, setFetchingVideoStats] = useState(false);
+
+  // Playback Protection Live Telemetry State (Lean Step 11)
+  const [activeStreams, setActiveStreams] = useState<Array<{
+    id: string;
+    user_id: string;
+    student_name: string;
+    student_email: string;
+    lesson_title: string;
+    device_label: string;
+    started_at: string;
+    last_heartbeat_at: string;
+    position_seconds: number;
+  }>>([]);
+  const [recentFlags, setRecentFlags] = useState<Array<{
+    id: string;
+    user_id: string;
+    student_name: string;
+    student_email: string;
+    type: string;
+    severity: string;
+    reason: string;
+    evidence: Record<string, unknown>;
+    created_at: string;
+  }>>([]);
+  const [protectionLoading, setProtectionLoading] = useState(false);
+  const [protectionError, setProtectionError] = useState<unknown>(null);
+  const [actionBusyId, setActionBusyId] = useState<string | null>(null);
 
   const loadVideoStats = useCallback(async () => {
     setFetchingVideoStats(true);
@@ -142,6 +174,12 @@ export const AdminSettingsPage: React.FC = () => {
 
     maintenance_mode: false,
     idle_timeout_minutes: 30,
+
+    watermark_enabled: true,
+    watermark_opacity: 0.35,
+    watermark_interval_seconds: 5,
+    max_devices: 2,
+    max_concurrent_streams: 1,
   });
 
   const [rawHosts, setRawHosts] = useState('zoom.us, meet.google.com, youtube.com, youtu.be');
@@ -191,6 +229,12 @@ export const AdminSettingsPage: React.FC = () => {
 
           maintenance_mode: !!data.maintenance_mode,
           idle_timeout_minutes: data.idle_timeout_minutes || 30,
+
+          watermark_enabled: data.watermark_enabled ?? true,
+          watermark_opacity: Number(data.watermark_opacity) || 0.35,
+          watermark_interval_seconds: Number(data.watermark_interval_seconds) || 5,
+          max_devices: Number(data.max_devices) || 2,
+          max_concurrent_streams: Number(data.max_concurrent_streams) || 1,
         });
 
         if (Array.isArray(data.allowed_live_link_hosts)) {
@@ -208,6 +252,28 @@ export const AdminSettingsPage: React.FC = () => {
     }
   }, [supabase, isAdmin]);
 
+  const loadProtectionTelemetry = useCallback(async () => {
+    if (!isAdmin) return;
+    setProtectionLoading(true);
+    setProtectionError(null);
+    try {
+      const [streamsRes, flagsRes] = await Promise.all([
+        supabase.rpc('admin_list_active_streams'),
+        supabase.rpc('admin_list_recent_flags', { p_limit: 50 }),
+      ]);
+      if (streamsRes.error) throw streamsRes.error;
+      if (flagsRes.error) throw flagsRes.error;
+      const streamsObj = streamsRes.data as { streams?: any[] } | null;
+      const flagsObj = flagsRes.data as { flags?: any[] } | null;
+      setActiveStreams(Array.isArray(streamsObj?.streams) ? streamsObj.streams : []);
+      setRecentFlags(Array.isArray(flagsObj?.flags) ? flagsObj.flags : []);
+    } catch (err: unknown) {
+      setProtectionError(err);
+    } finally {
+      setProtectionLoading(false);
+    }
+  }, [supabase, isAdmin]);
+
   useEffect(() => {
     loadSettings();
   }, [loadSettings]);
@@ -215,8 +281,42 @@ export const AdminSettingsPage: React.FC = () => {
   useEffect(() => {
     if (activeTab === 'video') {
       loadVideoStats();
+    } else if (activeTab === 'protection') {
+      loadProtectionTelemetry();
     }
-  }, [activeTab, loadVideoStats]);
+  }, [activeTab, loadVideoStats, loadProtectionTelemetry]);
+
+  const handleEndActiveStream = async (sessionId: string) => {
+    if (!window.confirm('End this active playback stream immediately?')) return;
+    setActionBusyId(sessionId);
+    setToast(null);
+    try {
+      const { error } = await supabase.rpc('admin_end_stream', { p_session_id: sessionId });
+      if (error) throw error;
+      setToast({ type: 'success', message: 'Stream terminated. The student player will stop at next check.' });
+      await loadProtectionTelemetry();
+    } catch (err: unknown) {
+      setProtectionError(err);
+    } finally {
+      setActionBusyId(null);
+    }
+  };
+
+  const handleForceSignoutStudent = async (userId: string, studentName: string) => {
+    if (!window.confirm(`Force sign out "${studentName}" from all devices and end active streams?`)) return;
+    setActionBusyId(`signout:${userId}`);
+    setToast(null);
+    try {
+      const { error } = await supabase.rpc('admin_force_signout', { p_user_id: userId });
+      if (error) throw error;
+      setToast({ type: 'success', message: `${studentName} has been signed out everywhere.` });
+      await loadProtectionTelemetry();
+    } catch (err: unknown) {
+      setProtectionError(err);
+    } finally {
+      setActionBusyId(null);
+    }
+  };
 
   // Handle Save
   const handleSave = async (e?: React.FormEvent) => {
@@ -322,6 +422,7 @@ export const AdminSettingsPage: React.FC = () => {
     { key: 'site', label: 'Site & Maintenance', icon: Globe },
     { key: 'security', label: 'Security & Auth', icon: Shield },
     { key: 'video', label: 'Video Server & Storage', icon: Server },
+    { key: 'protection', label: 'Playback Protection', icon: ShieldAlert },
   ];
 
   return (
@@ -1304,6 +1405,316 @@ export const AdminSettingsPage: React.FC = () => {
                 <p>
                   • <strong>Self-Hosted:</strong> Zero reliance on third-party video hosts, Cloudflare Stream, Vimeo, or proprietary DRM services.
                 </p>
+              </div>
+            </div>
+          )}
+
+          {/* TAB 9: PLAYBACK PROTECTION (STEP 11 LEAN) */}
+          {activeTab === 'protection' && (
+            <div className="space-y-6">
+              {/* Header Card */}
+              <div className="rounded-2xl border border-amber-500/40 bg-[#081619] p-5 space-y-2">
+                <div className="flex items-center gap-2 text-amber-400 text-xs font-bold uppercase tracking-wider">
+                  <ShieldAlert className="h-4 w-4" />
+                  <span>Playback Protection Settings</span>
+                </div>
+                <h3 className="font-serif text-lg font-bold text-white">
+                  Watermarking, Device Limits &amp; Active Streams
+                </h3>
+                <p className="text-xs text-[#8D9FA4] leading-relaxed">
+                  Configure how student video sessions are watermarked and how many browsers/streams an account can use simultaneously. Plain-language settings below apply to all course playback sessions.
+                </p>
+              </div>
+
+              {/* Watermarking Config Card */}
+              <div className="rounded-2xl border border-[#1A373E] bg-[#081619] p-5 space-y-5">
+                <div className="flex items-center justify-between border-b border-[#1A373E] pb-3">
+                  <div>
+                    <h4 className="font-serif text-sm font-bold text-white flex items-center gap-2">
+                      <Shield className="h-4 w-4 text-amber-400" /> Moving Student Watermark
+                    </h4>
+                    <p className="text-xs text-[#8D9FA4]">
+                      Displays the signed-in student&apos;s name, masked email, and short session code over the video player.
+                    </p>
+                  </div>
+
+                  <label className="relative inline-flex items-center cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={form.watermark_enabled}
+                      onChange={(e) => setForm((p) => ({ ...p, watermark_enabled: e.target.checked }))}
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-[#040C0E] border border-[#1A373E] peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500" />
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  <div className="space-y-4">
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-xs text-white">
+                        <span>Watermark Opacity</span>
+                        <span className="font-mono text-amber-400">
+                          {Math.round(form.watermark_opacity * 100)}%
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0.05"
+                        max="0.50"
+                        step="0.05"
+                        value={form.watermark_opacity}
+                        onChange={(e) => setForm((p) => ({ ...p, watermark_opacity: parseFloat(e.target.value) }))}
+                        className="w-full accent-amber-500"
+                      />
+                      <span className="text-[10px] text-[#8D9FA4] block">
+                        Controls how faint or visible the watermark appears. 20%–35% keeps lessons easy to read while deterring screen recording.
+                      </span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-xs text-white">
+                        <span>Movement Interval (Seconds)</span>
+                        <span className="font-mono text-amber-400">
+                          Every {form.watermark_interval_seconds}s
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min="3"
+                        max="30"
+                        step="1"
+                        value={form.watermark_interval_seconds}
+                        onChange={(e) => setForm((p) => ({ ...p, watermark_interval_seconds: parseInt(e.target.value, 10) }))}
+                        className="w-full accent-amber-500"
+                      />
+                      <span className="text-[10px] text-[#8D9FA4] block">
+                        How often the watermark glides to a new random spot away from the player controls bar.
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Live Preview Sample */}
+                  <div className="rounded-xl border border-[#1A373E] bg-[#040C0E] p-4 flex flex-col justify-between">
+                    <span className="text-[10px] font-bold text-[#8D9FA4] uppercase tracking-wider block mb-2">
+                      Watermark Overlay Preview
+                    </span>
+                    <div className="relative aspect-video w-full rounded-lg bg-gradient-to-br from-[#081619] via-[#0E2024] to-[#040C0E] overflow-hidden border border-[#1A373E] flex items-center justify-center">
+                      <div className="text-center space-y-1">
+                        <Video className="h-8 w-8 text-[#1A373E] mx-auto" />
+                        <span className="text-[10px] text-[#8D9FA4] font-mono">HLS Video Frame</span>
+                      </div>
+
+                      {form.watermark_enabled && (
+                        <div
+                          className="absolute px-2.5 py-1 rounded bg-black/45 border border-white/15 font-mono text-[10px] sm:text-[11px] whitespace-nowrap text-white pointer-events-none select-none"
+                          style={{
+                            opacity: form.watermark_opacity,
+                            top: '22%',
+                            left: '10%',
+                          }}
+                        >
+                          Aarav Patel · aa***@example.com · WM-9B3X8A
+                        </div>
+                      )}
+                    </div>
+                    <span className="text-[10px] text-[#556B71] text-center mt-2 block">
+                      Protected in the player against DOM hiding or removal.
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Devices & Concurrency Limits */}
+              <div className="rounded-2xl border border-[#1A373E] bg-[#081619] p-5 space-y-4">
+                <h4 className="font-serif text-sm font-bold text-white flex items-center gap-2 border-b border-[#1A373E] pb-3">
+                  <Smartphone className="h-4 w-4 text-amber-400" /> Device &amp; Simultaneous Stream Limits
+                </h4>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                  <div className="rounded-xl border border-[#1A373E] bg-[#040C0E] p-4 space-y-2">
+                    <label className="font-semibold text-white block">
+                      Max Registered Devices per Account
+                    </label>
+                    <select
+                      value={form.max_devices}
+                      onChange={(e) => setForm((p) => ({ ...p, max_devices: parseInt(e.target.value, 10) }))}
+                      className="w-full rounded-lg border border-[#1A373E] bg-[#081619] px-3 py-2 text-xs text-white"
+                    >
+                      <option value="1">1 Device (Strict)</option>
+                      <option value="2">2 Devices (Recommended: Laptop + Phone)</option>
+                      <option value="3">3 Devices</option>
+                      <option value="4">4 Devices</option>
+                      <option value="5">5 Devices</option>
+                    </select>
+                    <span className="text-[10px] text-[#8D9FA4] block">
+                      Maximum browsers a student can register before being asked to remove an older device in Profile (up to 2 self-removals per week).
+                    </span>
+                  </div>
+
+                  <div className="rounded-xl border border-[#1A373E] bg-[#040C0E] p-4 space-y-2">
+                    <label className="font-semibold text-white block">
+                      Max Concurrent Streams
+                    </label>
+                    <select
+                      value={form.max_concurrent_streams}
+                      onChange={(e) => setForm((p) => ({ ...p, max_concurrent_streams: parseInt(e.target.value, 10) }))}
+                      className="w-full rounded-lg border border-[#1A373E] bg-[#081619] px-3 py-2 text-xs text-white"
+                    >
+                      <option value="1">1 Stream (Recommended)</option>
+                      <option value="2">2 Streams</option>
+                      <option value="3">3 Streams</option>
+                    </select>
+                    <span className="text-[10px] text-[#8D9FA4] block">
+                      When set to 1, pressing Play on a new browser automatically ends the older stream on the previous device.
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {Boolean(protectionError) && (
+                <ErrorDetailsAlert error={protectionError} title="Playback Monitoring Error" />
+              )}
+
+              {/* Active Streams Now (heartbeat in last 3 minutes) */}
+              <div className="rounded-2xl border border-[#1A373E] bg-[#081619] p-5 space-y-4">
+                <div className="flex items-center justify-between border-b border-[#1A373E] pb-3">
+                  <div>
+                    <h4 className="font-serif text-sm font-bold text-white flex items-center gap-2">
+                      <Radio className="h-4 w-4 text-emerald-400" /> Active Streams Now ({activeStreams.length})
+                    </h4>
+                    <p className="text-[11px] text-[#8D9FA4]">
+                      Playback sessions with a live heartbeat in the last 3 minutes.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={protectionLoading}
+                    onClick={loadProtectionTelemetry}
+                    className="text-xs gap-1.5"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${protectionLoading ? 'animate-spin' : ''}`} /> Refresh
+                  </Button>
+                </div>
+
+                {activeStreams.length === 0 ? (
+                  <p className="text-xs text-[#8D9FA4] py-4 text-center">
+                    No active student video streams in the last 3 minutes.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[560px] text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-[#1A373E] text-[10px] uppercase text-[#8D9FA4]">
+                          <th className="py-2 pr-3">Student</th>
+                          <th className="py-2 pr-3">Lesson</th>
+                          <th className="py-2 pr-3">Device</th>
+                          <th className="py-2 pr-3">Last Heartbeat</th>
+                          <th className="py-2 text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#1A373E]/60">
+                        {activeStreams.map((stream) => (
+                          <tr key={stream.id}>
+                            <td className="py-2.5 pr-3">
+                              <div className="font-semibold text-white">{stream.student_name}</div>
+                              <div className="text-[10px] text-[#8D9FA4]">{stream.student_email}</div>
+                            </td>
+                            <td className="py-2.5 pr-3 text-[#A0B1B5]">{stream.lesson_title}</td>
+                            <td className="py-2.5 pr-3 text-[#8D9FA4]">{stream.device_label}</td>
+                            <td className="py-2.5 pr-3 text-[#8D9FA4] font-mono text-[11px]">
+                              {new Date(stream.last_heartbeat_at).toLocaleTimeString()}
+                            </td>
+                            <td className="py-2.5 text-right space-x-1.5 whitespace-nowrap">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={actionBusyId === stream.id}
+                                onClick={() => handleEndActiveStream(stream.id)}
+                                className="h-7 px-2 text-[11px] border-amber-500/40 text-amber-300"
+                              >
+                                End stream
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="danger"
+                                disabled={actionBusyId === `signout:${stream.user_id}`}
+                                onClick={() => handleForceSignoutStudent(stream.user_id, stream.student_name)}
+                                className="h-7 px-2 text-[11px] gap-1"
+                              >
+                                <Power className="h-3 w-3" /> Force sign-out
+                              </Button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
+              {/* Read-Only Recent Flags Table */}
+              <div className="rounded-2xl border border-[#1A373E] bg-[#081619] p-5 space-y-4">
+                <div className="border-b border-[#1A373E] pb-3">
+                  <h4 className="font-serif text-sm font-bold text-white flex items-center gap-2">
+                    <AlertTriangle className="h-4 w-4 text-amber-400" /> Recent Playback Flags ({recentFlags.length})
+                  </h4>
+                  <p className="text-[11px] text-[#8D9FA4]">
+                    Read-only log of scraping throttles, concurrent streams, device limit triggers, and watermark tamper alerts.
+                  </p>
+                </div>
+
+                {recentFlags.length === 0 ? (
+                  <p className="text-xs text-[#8D9FA4] py-4 text-center">
+                    No playback flags recorded yet.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full min-w-[560px] text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-[#1A373E] text-[10px] uppercase text-[#8D9FA4]">
+                          <th className="py-2 pr-3">Student</th>
+                          <th className="py-2 pr-3">Type</th>
+                          <th className="py-2 pr-3">Severity</th>
+                          <th className="py-2 text-right">Time</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#1A373E]/60">
+                        {recentFlags.map((flag) => (
+                          <tr key={flag.id}>
+                            <td className="py-2.5 pr-3">
+                              <div className="font-semibold text-white">{flag.student_name}</div>
+                              <div className="text-[10px] text-[#8D9FA4]">{flag.student_email}</div>
+                            </td>
+                            <td className="py-2.5 pr-3 font-mono text-[11px] text-[#E1E8EA]">
+                              {flag.type}
+                            </td>
+                            <td className="py-2.5 pr-3">
+                              <span
+                                className={`inline-block rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
+                                  flag.severity === 'high'
+                                    ? 'bg-rose-500/20 text-rose-300 border border-rose-500/30'
+                                    : flag.severity === 'medium'
+                                    ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                                    : 'bg-slate-500/20 text-slate-300 border border-slate-500/30'
+                                }`}
+                              >
+                                {flag.severity}
+                              </span>
+                            </td>
+                            <td className="py-2.5 text-right text-[#8D9FA4] font-mono text-[11px]">
+                              {new Date(flag.created_at).toLocaleString()}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
               </div>
             </div>
           )}

@@ -67,12 +67,14 @@ import {
 
 export interface VideoData {
   id: string;
-  status: 'queued' | 'processing' | 'ready' | 'failed';
+  status: 'uploading' | 'queued' | 'transcoding' | 'ready' | 'failed' | 'processing';
+  progress?: number;
   duration_seconds: number;
   width?: number;
   height?: number;
-  renditions?: string[];
+  renditions?: any[];
   error?: string | null;
+  updated_at?: string;
 }
 
 export interface AttachmentItem {
@@ -94,7 +96,6 @@ export interface LessonData {
   program_id?: string;
   section_id: string;
   title: string;
-  slug: string;
   type: 'video' | 'text' | 'audio' | 'quiz' | 'assignment';
   sort_order: number;
   duration_seconds: number;
@@ -163,9 +164,10 @@ const SortableLessonTreeItem: React.FC<{
     }
   };
 
-  const minutes = Math.floor(lesson.duration_seconds / 60);
-  const seconds = lesson.duration_seconds % 60;
-  const durationText = lesson.duration_seconds > 0 ? `${minutes}:${seconds < 10 ? '0' : ''}${seconds}` : null;
+  const effDuration = lesson.video?.duration_seconds || lesson.duration_seconds || 0;
+  const minutes = Math.floor(effDuration / 60);
+  const seconds = effDuration % 60;
+  const durationText = effDuration > 0 ? `${minutes}:${seconds < 10 ? '0' : ''}${seconds}` : null;
 
   return (
     <div
@@ -220,7 +222,9 @@ const SortableLessonTreeItem: React.FC<{
                 <CheckCircle2 className="h-3 w-3 text-emerald-400" />
               </span>
             )}
-            {(lesson.video.status === 'processing' || lesson.video.status === 'queued') && (
+            {(lesson.video.status === 'processing' ||
+              lesson.video.status === 'queued' ||
+              lesson.video.status === 'transcoding') && (
               <span title="Video encoding in progress">
                 <Loader2 className="h-3 w-3 animate-spin text-amber-400" />
               </span>
@@ -491,11 +495,13 @@ export const AdminCourseBuilderPage: React.FC = () => {
             videos (
               id,
               status,
+              progress,
               duration_seconds,
               width,
               height,
               renditions,
-              error
+              error,
+              updated_at
             )
           )
         `)
@@ -522,7 +528,6 @@ export const AdminCourseBuilderPage: React.FC = () => {
               program_id: l.program_id,
               section_id: l.section_id,
               title: l.title,
-              slug: l.slug || '',
               type: l.type || 'video',
               sort_order: l.sort_order,
               duration_seconds: l.duration_seconds || (videoObj?.duration_seconds || 0),
@@ -550,8 +555,16 @@ export const AdminCourseBuilderPage: React.FC = () => {
       });
       setExpandedSections((prev) => (Object.keys(prev).length === 0 ? defaultExpanded : prev));
 
-      // If nothing selected yet and sections exist, select the first lesson or section
-      if (!selectedType && formattedSections.length > 0) {
+      // Keep active lessonForm in sync if a lesson is currently selected
+      if (selectedLessonId) {
+        for (const s of formattedSections) {
+          const match = s.lessons.find((l) => l.id === selectedLessonId);
+          if (match) {
+            setLessonForm(match);
+            break;
+          }
+        }
+      } else if (!selectedType && formattedSections.length > 0) {
         if (formattedSections[0].lessons.length > 0) {
           const firstLesson = formattedSections[0].lessons[0];
           setSelectedType('lesson');
@@ -569,7 +582,7 @@ export const AdminCourseBuilderPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }, [id, supabase, selectedType]);
+  }, [id, supabase, selectedType, selectedLessonId]);
 
   useEffect(() => {
     fetchCurriculum();
@@ -898,14 +911,14 @@ export const AdminCourseBuilderPage: React.FC = () => {
 
     setSavingItem(true);
     try {
+      const finalDuration = lessonForm.video?.duration_seconds || lessonForm.duration_seconds || 0;
       const { error } = await supabase.rpc('admin_save_lesson', {
         p_lesson: {
           id: lessonForm.id,
           section_id: lessonForm.section_id,
           title: lessonForm.title,
-          slug: lessonForm.slug,
           type: lessonForm.type,
-          duration_seconds: lessonForm.duration_seconds,
+          duration_seconds: finalDuration,
           is_free_preview: lessonForm.is_free_preview,
           is_published: lessonForm.is_published,
           release_mode: lessonForm.release_mode,
@@ -1075,7 +1088,7 @@ export const AdminCourseBuilderPage: React.FC = () => {
         alert('Failed to submit re-process job to video server.');
       }
     } catch (err) {
-      console.error('Error re-processing video:', err);
+      setToastMessage(err instanceof Error ? err.message : 'Failed to re-process video.');
     }
   };
 
@@ -1561,29 +1574,16 @@ export const AdminCourseBuilderPage: React.FC = () => {
               </div>
 
               <form onSubmit={handleSaveLesson} className="space-y-4 text-xs">
-                {/* Title & Slug */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="font-semibold text-white block mb-1">Lesson Title *</label>
-                    <input
-                      type="text"
-                      required
-                      value={lessonForm.title}
-                      onChange={(e) => setLessonForm({ ...lessonForm, title: e.target.value })}
-                      className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3 py-2 text-xs text-white focus:border-amber-500 focus:outline-none"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="font-semibold text-white block mb-1">Slug *</label>
-                    <input
-                      type="text"
-                      required
-                      value={lessonForm.slug}
-                      onChange={(e) => setLessonForm({ ...lessonForm, slug: e.target.value })}
-                      className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3 py-2 text-xs text-white focus:border-amber-500 focus:outline-none"
-                    />
-                  </div>
+                {/* Title */}
+                <div>
+                  <label className="font-semibold text-white block mb-1">Lesson Title *</label>
+                  <input
+                    type="text"
+                    required
+                    value={lessonForm.title}
+                    onChange={(e) => setLessonForm({ ...lessonForm, title: e.target.value })}
+                    className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3 py-2 text-xs text-white focus:border-amber-500 focus:outline-none"
+                  />
                 </div>
 
                 {/* Lesson Type & Flags */}
@@ -1652,12 +1652,16 @@ export const AdminCourseBuilderPage: React.FC = () => {
                           variant={
                             lessonForm.video.status === 'ready'
                               ? 'teal'
+                              : lessonForm.video.status === 'failed'
+                              ? 'outline'
                               : 'amber'
                           }
                           size="sm"
                           className={lessonForm.video.status === 'failed' ? 'text-rose-400 border-rose-500/30' : ''}
                         >
-                          {lessonForm.video.status.toUpperCase()}
+                          {lessonForm.video.status === 'transcoding'
+                            ? `ENCODING (${lessonForm.video.progress || 0}%)`
+                            : lessonForm.video.status.toUpperCase()}
                         </Badge>
                       )}
                     </div>
@@ -1684,7 +1688,7 @@ export const AdminCourseBuilderPage: React.FC = () => {
                     {lessonForm.video ? (
                       <div className="space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl border border-[#1A373E] bg-[#081619]">
-                          <div className="space-y-0.5">
+                          <div className="space-y-1">
                             <div className="font-medium text-white flex items-center gap-2">
                               <span>Video ID: {lessonForm.video.id.substring(0, 18)}...</span>
                               {lessonForm.video.height && (
@@ -1695,29 +1699,93 @@ export const AdminCourseBuilderPage: React.FC = () => {
                             </div>
                             <div className="text-[11px] text-[#8D9FA4]">
                               Duration:{' '}
-                              {Math.floor((lessonForm.duration_seconds || lessonForm.video.duration_seconds) / 60)}m{' '}
-                              {(lessonForm.duration_seconds || lessonForm.video.duration_seconds) % 60}s • Renditions:{' '}
-                              {lessonForm.video.renditions?.join(', ') || 'Processing...'}
+                              {Math.floor(((lessonForm.video.duration_seconds || lessonForm.duration_seconds) || 0) / 60)}m{' '}
+                              {((lessonForm.video.duration_seconds || lessonForm.duration_seconds) || 0) % 60}s • Renditions:{' '}
+                              {(() => {
+                                if (lessonForm.video.status !== 'ready') return 'Processing...';
+                                const renditionLabels = Array.isArray(lessonForm.video.renditions)
+                                  ? lessonForm.video.renditions
+                                      .map((r: any) => (typeof r === 'string' ? r : r?.name))
+                                      .filter(Boolean)
+                                  : [];
+                                return renditionLabels.length > 0 ? renditionLabels.join(', ') : 'Ready (HLS)';
+                              })()}
                             </div>
+
+                            {/* Live Transcoding / Queue Status Notice */}
+                            {lessonForm.video.status === 'transcoding' && (
+                              <div className="flex items-center gap-1.5 text-xs text-amber-300 font-medium pt-1">
+                                <Loader2 className="h-3.5 w-3.5 animate-spin text-amber-400" />
+                                <span>Encoding Renditions ({lessonForm.video.progress || 0}%)</span>
+                              </div>
+                            )}
+
+                            {lessonForm.video.status === 'queued' && (() => {
+                              const isStuck = lessonForm.video.updated_at
+                                ? Date.now() - new Date(lessonForm.video.updated_at).getTime() > 120000
+                                : false;
+                              return isStuck ? (
+                                <div className="space-y-1 pt-1">
+                                  <div className="flex items-center gap-1.5 text-xs text-amber-400 font-medium">
+                                    <AlertTriangle className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                                    <span>Stalled in transcode queue (&gt;2m). Video worker may need a restart.</span>
+                                  </div>
+                                  <Button
+                                    size="sm"
+                                    variant="secondary"
+                                    type="button"
+                                    onClick={() => handleReprocessVideo(lessonForm.video!.id)}
+                                    className="gap-1.5 text-xs text-amber-400 border-amber-500/40"
+                                  >
+                                    <RefreshCw className="h-3 w-3" /> Re-enqueue Job
+                                  </Button>
+                                </div>
+                              ) : (
+                                <div className="flex items-center gap-1.5 text-xs text-amber-300 font-medium pt-1">
+                                  <Clock className="h-3.5 w-3.5 text-amber-400" />
+                                  <span>Queued for encoding...</span>
+                                </div>
+                              );
+                            })()}
+
+                            {lessonForm.video.status === 'failed' && (
+                              <div className="space-y-1 pt-1">
+                                <div className="flex items-center gap-1.5 text-xs text-rose-400 font-medium">
+                                  <AlertTriangle className="h-3.5 w-3.5 text-rose-400 shrink-0" />
+                                  <span>Encoding failed: {lessonForm.video.error || 'Unknown transcode error'}</span>
+                                </div>
+                                <Button
+                                  size="sm"
+                                  variant="secondary"
+                                  type="button"
+                                  onClick={() => handleReprocessVideo(lessonForm.video!.id)}
+                                  className="gap-1.5 text-xs text-rose-400 border-rose-500/40"
+                                >
+                                  <RefreshCw className="h-3.5 w-3.5" /> Retry Processing
+                                </Button>
+                              </div>
+                            )}
                           </div>
 
                           <div className="flex items-center gap-2">
                             {lessonForm.video.status === 'ready' && (
-                              <Button
-                                size="sm"
-                                variant="primary"
-                                type="button"
-                                onClick={() => {
-                                  setPreviewVideoId(lessonForm.video!.id);
-                                  setPreviewVideoTitle(lessonForm.title);
-                                }}
-                                className="gap-1.5 text-xs"
-                              >
-                                <Play className="h-3.5 w-3.5 fill-black" /> Watch Admin Preview
-                              </Button>
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="primary"
+                                  type="button"
+                                  onClick={() => {
+                                    setPreviewVideoId(lessonForm.video!.id);
+                                    setPreviewVideoTitle(lessonForm.title);
+                                  }}
+                                  className="gap-1.5 text-xs"
+                                >
+                                  <Play className="h-3.5 w-3.5 fill-black" /> Watch Admin Preview
+                                </Button>
+                              </>
                             )}
 
-                            {lessonForm.video.status === 'failed' && (
+                            {lessonForm.video.status === 'ready' && (
                               <Button
                                 size="sm"
                                 variant="secondary"
@@ -2059,6 +2127,7 @@ export const AdminCourseBuilderPage: React.FC = () => {
         sections={sections}
         isOpen={publishChecklistOpen}
         onClose={() => setPublishChecklistOpen(false)}
+        onConfigureImages={() => setImagesModalOpen(true)}
         onPublishToggle={async (targetStatus) => {
           const { error } = await supabase
             .from('programs')
@@ -2075,7 +2144,10 @@ export const AdminCourseBuilderPage: React.FC = () => {
           program={course}
           isOpen={imagesModalOpen}
           onClose={() => setImagesModalOpen(false)}
-          onSaved={(updated) => setCourse((prev) => (prev ? { ...prev, ...updated } : prev))}
+          onSaved={(updated) => {
+            setCourse((prev) => (prev ? { ...prev, ...updated } : prev));
+            fetchCurriculum();
+          }}
         />
       )}
     </div>

@@ -27,6 +27,12 @@ const envSchema = z.object({
         .filter(Boolean)
     ),
 
+  // Self-referencing public base URL (no trailing slash). Used to build absolute URIs
+  // in HLS playlists so that HLS.js resolves key/segment URLs against the video service,
+  // not against the admin or student app origin.
+  VIDEO_PUBLIC_URL: z.string().url().default('http://localhost:8090'),
+  ROOT_DOMAIN: z.string().default('abrainoconscious.com'),
+
   MAX_UPLOAD_BYTES: z.coerce.number().default(10 * 1024 * 1024 * 1024), // 10 GB
   TRANSCODE_CONCURRENCY: z.coerce.number().default(1),
   DISK_ALERT_PERCENT: z.coerce.number().min(1).max(100).default(80),

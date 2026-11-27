@@ -499,6 +499,53 @@ Programs in `draft`, `archived`, or `completed` states may have null images/pric
 6. **`admin_list_bundles()` & `admin_save_bundle(p_bundle)`**:
    - Administrative bundle lifecycle management with automatic `bundle_items` synchronization.
 
+---
+
+## 13. Step 11: Protected Student Player & Anti-Piracy Architecture (`20261124000001_protected_player_and_anti_piracy.sql`)
+
+### 13.1 Schema Extensions & Tables
+1. **`user_devices` (`id`, `user_id`, `device_hash`, `label`, `user_agent_summary`, `first_seen_at`, `last_seen_at`, `revoked_at`, `created_at`)**:
+   - Stores student devices with non-invasive browser/device identifiers.
+   - Enforces max active devices per account (default 2, configurable via `site_settings.max_devices`).
+   - Rate-limits self-service removals to 2 per 7 days via `audit_log` entries.
+   - RLS: students read only their own rows; super-admin reads all; writes via `SECURITY DEFINER` RPCs / service role.
+2. **`video_sessions` (`id`, `user_id`, `lesson_id`, `video_id`, `device_id`, `token_session_id`, `watermark_id`, `ip_hash`, `is_active`, `started_at`, `last_heartbeat_at`, `ended_at`, `end_reason`, `position_seconds`)**:
+   - Tracks active playback streams and concurrent stream limits (marks replaced sessions `ended_by_new_stream`).
+   - Stores only hashed IP metadata (`ip_hash`), never plaintext IP addresses.
+   - RLS: students read only their own rows; super-admin reads all; writes via service role / RPCs.
+3. **`piracy_flags` (`id`, `user_id`, `session_id`, `type`, `severity`, `evidence`, `status`, `created_at`)**:
+   - Allowed types: `scraping`, `too_many_devices`, `concurrent_streams`, `watermark_tampering`.
+   - `evidence` stores summary counters only (never raw IP addresses or secrets).
+   - RLS: students read only their own rows; super-admin reads all; writes via service role / RPCs.
+4. **`site_settings` Playback Protection Configuration**:
+   - Columns: `watermark_enabled`, `watermark_opacity`, `watermark_interval_seconds`, `max_devices`, `max_concurrent_streams`.
+
+### 13.2 Security Definer Functions & RPCs
+1. **`register_device(p_device_hash, p_label, p_user_agent_summary)`**:
+   - Evaluates active registered device count against `site_settings.max_devices` (reactivating a previously revoked matching device hash when under the limit).
+   - Logs a low-severity `too_many_devices` flag when blocked and returns a user-friendly limit error.
+2. **`list_my_devices()` & `remove_my_device(p_device_id)`**:
+   - Lists student's active devices and remaining self-removal quota (max 2 per 7 days).
+   - Revokes device, terminates active sessions on that device, and records `device.self_remove` in `audit_log`.
+3. **`get_lesson_playback_access(p_lesson_id)`**:
+   - Checks authentication, blocked status, publication status, free-preview eligibility (any logged-in non-blocked user), active/non-expired enrollment, section + lesson drip unlock schedules (`immediate`, `fixed_date`, `days_after_enrolment`), and ready video state.
+   - Returns `{ allowed, reason, unlocks_at, video_id }`.
+4. **`record_video_heartbeat(p_session_id, p_position_seconds, p_watched_seconds)`**:
+   - Re-checks access, blocked status, and 10-minute inactivity timeout (`ended_by_new_stream`, `revoked_access`, `blocked`, `timeout`).
+   - Persists progress to `lesson_progress` and marks lessons completed at >= 90%.
+5. **`end_video_session(p_session_id, p_end_reason, p_position_seconds)`**:
+   - Closes playback session and saves final `lesson_progress` position.
+6. **`report_piracy_flag(p_type, p_severity, p_evidence, p_video_id, p_session_id)`**:
+   - Validates session ownership and logs `watermark_tampering` events reported by the client.
+7. **Admin Functions (`is_admin()` only, audited via `write_audit`)**:
+   - `admin_end_stream(p_session_id)`: Ends a single active playback session immediately.
+   - `admin_force_signout(p_user_id)`: Terminates active video sessions, revokes devices, and invalidates auth sessions/refresh tokens.
+   - `admin_list_user_devices(p_user_id)` & `admin_remove_device(p_device_id)`: Admin device inspection and removal.
+   - `admin_list_recent_flags(p_limit)` & `admin_list_active_streams()`: Read-only data sources for Settings > Playback protection.
+8. **`get_my_programs()` Course Extensions**:
+   - Includes `is_expired` and `course_progress` (`total_lessons`, `completed_lessons`, `progress_percent`, `continue_lesson`) for enrolled courses.
+
+
 
 
 

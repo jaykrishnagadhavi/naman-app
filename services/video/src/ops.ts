@@ -145,7 +145,7 @@ export async function reprocessVideo(videoId: string): Promise<{ success: boolea
   // Update status to queued
   await supabase
     .from('videos')
-    .update({ status: 'queued', progress: 0, error: null })
+    .update({ status: 'queued', progress: 0, error: null, updated_at: new Date().toISOString() })
     .eq('id', videoId);
 
   // Enqueue job

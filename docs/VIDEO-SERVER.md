@@ -306,3 +306,22 @@ The `video_keys` PostgreSQL table has `ROW LEVEL SECURITY` enabled with `video_k
    0 3 * * * rclone sync /opt/abraino-video/data/ b2-remote:abraino-video-backup/ --transfers 4
    ```
 
+---
+
+## 8. Student Streaming Architecture (Step 11)
+
+### 8.1 Student Streaming Endpoints
+| Endpoint | Method | Role | Purpose |
+| :--- | :---: | :---: | :--- |
+| `/student/master/:videoId.m3u8` | GET | Student | Serves master playlist with rolling token rewriting |
+| `/student/rendition/:videoId/:resolution.m3u8` | GET | Student | Serves variant playlist rewritten with token on segment URIs |
+| `/student/segment/:videoId/:segment` | GET | Student | Serves AES-128 encrypted .ts segment with burst protection |
+| `/student/key/:videoId` | GET | Student | Delivers raw 16-byte AES-128 decryption key from memory cache |
+
+### 8.2 Security Mechanisms
+1. **Role Separation**: Preview tokens (`role: 'preview'`) are rejected on `/student/*`. Student tokens (`role: 'student'`) are rejected on `/preview/*`.
+2. **60-Second In-Memory Key Cache**: Key requests check an in-memory cache before hitting the database, maintaining high throughput for video playback.
+3. **Burst Scraping Rate Limiting**: Redis tracks segment requests per session (`ratelimit:student:burst:<sessionId>`). If a client downloads > 20 segments in 10 seconds, it is flagged in `piracy_flags` for investigation and throttled.
+4. **No-Store Caching**: All playlists and keys are served with `Cache-Control: no-store, no-cache, must-revalidate, private` to prevent intermediary proxy caching of rolling credentials.
+
+

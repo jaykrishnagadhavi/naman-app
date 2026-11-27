@@ -289,7 +289,7 @@ export async function fetchProgramPublicDetail(
   // 2. Fetch modules without protected media
   const { data: sectionsData } = await supabase
     .from('course_sections')
-    .select('id, title, description, sort_order')
+    .select('id, title, description, sort_order, release_mode, release_at, release_offset_days')
     .eq('program_id', programRow.id)
     .order('sort_order', { ascending: true });
 
@@ -298,7 +298,7 @@ export async function fetchProgramPublicDetail(
     const sectionIds = sectionsData.map((s) => s.id);
     const { data: lessonsData } = await supabase
       .from('lessons')
-      .select('id, section_id, title, description, sort_order, duration_seconds, is_free_preview, release_at')
+      .select('id, section_id, title, description, sort_order, duration_seconds, is_free_preview, release_mode, release_at, release_offset_days')
       .in('section_id', sectionIds)
       .eq('is_published', true)
       .order('sort_order', { ascending: true });
@@ -313,13 +313,18 @@ export async function fetchProgramPublicDetail(
           sort_order: l.sort_order,
           duration_seconds: l.duration_seconds,
           is_free_preview: l.is_free_preview,
+          release_mode: l.release_mode,
           release_at: l.release_at,
+          release_offset_days: l.release_offset_days,
         }));
       modules.push({
         id: sec.id,
         title: sec.title,
         description: sec.description,
         sort_order: sec.sort_order,
+        release_mode: sec.release_mode,
+        release_at: sec.release_at,
+        release_offset_days: sec.release_offset_days,
         lessons,
       });
     }
