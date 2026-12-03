@@ -1,5 +1,5 @@
 import React from 'react';
-import { cn, formatPaise } from '@abrainoconscious/shared';
+import { cn, formatPaise } from '@abrainoconscious/shared/landing-public';
 import { Play } from 'lucide-react';
 import { Img } from './Img';
 import { ProgressRing } from './ProgressAndCountdown';

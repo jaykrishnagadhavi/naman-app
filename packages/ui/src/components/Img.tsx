@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { cn, buildSrcSetString } from '@abrainoconscious/shared';
+import { cn, buildSrcSetString } from '@abrainoconscious/shared/landing-public';
 import { IMAGES_INDEX, type ImageManifestEntry } from '../generated-images';
 
 export interface ImgProps extends React.ImgHTMLAttributes<HTMLImageElement> {
@@ -31,7 +31,7 @@ export const Img: React.FC<ImgProps> = ({
   style,
   ...props
 }) => {
-  const [isLoaded, setIsLoaded] = useState(false);
+  const [isLoaded, setIsLoaded] = useState(Boolean(priority));
   const [hasError, setHasError] = useState(false);
 
   // Look up manifest if id or relative src is provided
@@ -60,9 +60,9 @@ export const Img: React.FC<ImgProps> = ({
 
   // Reset states if src/id/srcsetMap changes
   useEffect(() => {
-    setIsLoaded(false);
+    setIsLoaded(Boolean(priority));
     setHasError(false);
-  }, [src, id, srcsetMap]);
+  }, [src, id, srcsetMap, priority]);
 
   if (hasError || (!defaultSrc && !entry)) {
     // Elegant gradient fallback as required by spec section 2 & 11
@@ -114,15 +114,17 @@ export const Img: React.FC<ImgProps> = ({
           src={defaultSrc}
           alt={alt}
           loading={priority ? 'eager' : 'lazy'}
-          decoding={priority ? 'sync' : 'async'}
+          decoding="async"
           onLoad={() => setIsLoaded(true)}
           onError={() => setHasError(true)}
           className={cn(
-            'h-full w-full object-cover transition-opacity duration-500',
-            isLoaded ? 'opacity-100' : 'opacity-0',
+            'h-full w-full object-cover',
+            !priority && 'transition-opacity duration-500',
+            priority || isLoaded ? 'opacity-100' : 'opacity-0',
             className
           )}
           style={{ objectPosition: resolvedFocalPoint }}
+          {...(priority ? ({ fetchpriority: 'high' } as Record<string, string>) : {})}
           {...props}
         />
       </picture>

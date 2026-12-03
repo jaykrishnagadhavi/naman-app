@@ -2,18 +2,46 @@
 -- Proves RLS boundaries, drip rule enforcement, free preview rules, and bundle enrollment idempotency.
 
 BEGIN;
-SELECT plan(15);
+SELECT plan(18);
 
 -- ============================================================================
 -- 1. RLS Enabled on All Tables
 -- ============================================================================
-SELECT tests.rls_is_enabled('public', 'course_sections', 'course_sections must have RLS enabled');
-SELECT tests.rls_is_enabled('public', 'lessons', 'lessons must have RLS enabled');
-SELECT tests.rls_is_enabled('public', 'lesson_media', 'lesson_media must have RLS enabled');
-SELECT tests.rls_is_enabled('public', 'videos', 'videos must have RLS enabled');
-SELECT tests.rls_is_enabled('public', 'video_keys', 'video_keys must have RLS enabled');
-SELECT tests.rls_is_enabled('public', 'bundles', 'bundles must have RLS enabled');
-SELECT tests.rls_is_enabled('public', 'bundle_items', 'bundle_items must have RLS enabled');
+SELECT is(
+  (SELECT c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'course_sections'),
+  true,
+  'course_sections must have RLS enabled'
+);
+SELECT is(
+  (SELECT c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'lessons'),
+  true,
+  'lessons must have RLS enabled'
+);
+SELECT is(
+  (SELECT c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'lesson_media'),
+  true,
+  'lesson_media must have RLS enabled'
+);
+SELECT is(
+  (SELECT c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'videos'),
+  true,
+  'videos must have RLS enabled'
+);
+SELECT is(
+  (SELECT c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'video_keys'),
+  true,
+  'video_keys must have RLS enabled'
+);
+SELECT is(
+  (SELECT c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'bundles'),
+  true,
+  'bundles must have RLS enabled'
+);
+SELECT is(
+  (SELECT c.relrowsecurity FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'bundle_items'),
+  true,
+  'bundle_items must have RLS enabled'
+);
 
 -- ============================================================================
 -- 2. Setup Seed Data for Drip & Access Rules
@@ -28,16 +56,19 @@ ON CONFLICT (id) DO UPDATE SET role = EXCLUDED.role, is_blocked = false;
 
 -- Seed program
 INSERT INTO programs (
-  id, type, category, title, slug, short_description, price_paise, status, starts_at, ends_at
+  id, type, category, title, slug, short_description, description, price_paise, status, thumbnail_url, poster_image_url, starts_at, ends_at
 ) VALUES (
   'a0000000-0000-0000-0000-000000000001'::uuid,
   'course',
-  'mindset',
+  'mental',
   'Mastery of Mind',
   'mastery-of-mind',
   'A flagship self-development course',
+  'Comprehensive self-development and clarity curriculum.',
   499900,
   'published',
+  'https://img.test/mastery-thumb.webp',
+  'https://img.test/mastery-poster.webp',
   NOW() - INTERVAL '1 day',
   NOW() + INTERVAL '30 days'
 ) ON CONFLICT (id) DO UPDATE SET status = 'published';
@@ -139,9 +170,10 @@ INSERT INTO videos (
 ) ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO video_keys (
-  video_id, key_encrypted, iv
+  video_id, encrypted_key, key_encrypted, iv
 ) VALUES (
   'd0000000-0000-0000-0000-000000000001'::uuid,
+  'encrypted-secret-key-payload',
   'encrypted-secret-key-payload',
   'random-iv-12-bytes'
 ) ON CONFLICT (video_id) DO NOTHING;
@@ -188,7 +220,9 @@ SELECT is(
 -- 4. Authenticated Student & Drip Rules Tests
 -- ============================================================================
 -- Enroll student today in program
-SET ROLE service_role;
+RESET ROLE;
+RESET request.jwt.claim.sub;
+RESET request.jwt.claim.role;
 INSERT INTO enrollments (user_id, program_id, status, source, enrolled_at)
 VALUES (
   '33333333-3333-3333-3333-333333333333'::uuid,
@@ -237,7 +271,9 @@ SELECT is(
 );
 
 -- Test 14 & 15: Bundle Enrollment Idempotency
-SET ROLE service_role;
+RESET ROLE;
+RESET request.jwt.claim.sub;
+RESET request.jwt.claim.role;
 INSERT INTO bundles (id, title, slug, description, price_paise, is_published)
 VALUES ('e0000000-0000-0000-0000-000000000001'::uuid, 'Life Mastery Bundle', 'life-mastery', 'Bundle description', 999900, true)
 ON CONFLICT (id) DO NOTHING;

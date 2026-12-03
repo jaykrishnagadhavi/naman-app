@@ -1,6 +1,6 @@
 import React, { useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { cn } from '@abrainoconscious/shared';
+import { cn } from '@abrainoconscious/shared/landing-public';
 
 export interface ContentRailProps {
   title: string;

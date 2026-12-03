@@ -78,22 +78,22 @@ Steps and their state. 'Verified' means the user confirmed it works in the brows
 | Step | What | State |
 | --- | --- | --- |
 | 1 | Scaffold, design study, design system, brand copy, photo pipeline | Done |
-| 2 | Database schema, RLS, seed, pgTAP | Done, pushed to remote |
+| 2 | Database schema, RLS, seed, pgTAP | Done locally (all 10 pgTAP suites / 185 assertions pass on fresh `db:reset`); 3 pending migrations (`20261125000001`, `20261127000001`, `20261127000002`) await user `db:push` |
 | 3 | Auth for both apps (Google, email), role guards | Verified after several bug fixes (PKCE double exchange, single client, callback timeout) |
 | 4 | Admin shell and programs manager with image upload | Verified |
 | 5 | Admin live sessions (Generate Days, session editor, link publishing) and announcements | Verified after bug fixes (empty uuid, column mismatches, first-load error) |
-| 6 | Student home, library, program pages, checkout summary | Built; explore shows real programs |
+| 6 | Student home, library, program pages, checkout summary | Built; real read-only `/orders` page wired to `orders`/`payments`; `/community` and `/badges` routes hidden; verified in browser |
 | 7 | Razorpay payments | ON HOLD (no keys) |
-| 8 | My Programs, today's session card, inbox, notifications, free join, admin enrol and revoke | Built; admin revoke needed several schema fixes. Re-verify |
-| 9 | Admin students, coupons, orders, reviews, team, settings, audit log | Built; re-verify each page |
-| 10 | Course builder and self-hosted video server | Original stall confirmed resolved by owner. Five generated clips reprocessed and played through in admin Chrome, with seeking and quality checks. See STUDENT-PLAYER.md. |
-| 11 | Lean student player and core protections (token, heartbeat, watermark, 2-device limit, anti-scraping) | Player and protections implemented. Playback pgTAP suites pass locally. Browser verification in progress. Full database suite and remote migration parity remain unresolved. |
-| 12 | Community, certificates, emails, PWA | Optional, not started. Quizzes and badges removed |
-| 13 | Landing page and landing editor | Not started (skeleton from Step 1 exists) |
+| 8 | My Programs, today's session card, inbox, notifications, free join, admin enrol and revoke | Built; `payment_interest` RLS/RPC fixed, `get_session_link`/`get_session_recording` guards & `42703` fixed; verified via pgTAP & Playwright Chromium |
+| 9 | Admin students, coupons, orders, reviews, team, settings, audit log | Built; all direct TS/Edge `audit_log` writes routed via `log_admin_audit` RPC (enforced by `db:drift`); verified in Admin Chromium QA |
+| 10 | Course builder and self-hosted video server | Original stall confirmed resolved by owner. Five generated clips reprocessed and played through in admin Chrome, with seeking and quality checks. Course builder restricted to DB-valid lesson types (`video`, `text`, `pdf`, `link`). |
+| 11 | Lean student player and core protections (token, heartbeat, watermark, 2-device limit, anti-scraping) | Implemented. All 10 pgTAP suites (185 assertions), 43 Deno tests, and 61 video tests pass locally. Pending user `db:push` and `fn:deploy`. |
+| 12 | Community, certificates, emails, PWA | Not started. `/community` routes/nav hidden; badges, streaks, and quizzes removed outside landing page (unused DB tables preserved) |
+| 13 | Landing page and landing editor | Implemented (`apps/landing`, 15 sections, Legal/Crisis Support pages, `/landing-editor` CMS with draft/preview/publish/revert, Google-only student auth switch `VITE_EMAIL_AUTH_ENABLED=false`, favicons & SEO). QA screenshots & Lighthouse report in [docs/qa-step13/](docs/qa-step13/qa-report.json). Pending user `pnpm db:push` for `20261128000001_landing_cms_and_content_security.sql`. |
 | 14 | Testing and security review | Not started |
 | 15 | Deployment (Hostinger VPS, DNS, Google production, live keys, secrets rotation) | Not started |
 
-A scope cleanup prompt (remove badges and quizzes everywhere) and a thumbnail-removal prompt were also issued; check whether they were applied.
+Stabilise pass completed (`2026-11-27`): see [test-triage.md](file:///d:/codebase/naman-app/docs/test-triage.md) for pgTAP root causes (`20261127000002`), unified `log_admin_audit` wrapper, `fn:test` expansion across all Deno tests, CI pgTAP integration, dead-file cleanup, and real `/orders` implementation.
 
 ## 8. Standing rules for every change (these exist because of real bugs)
 
@@ -121,11 +121,12 @@ A scope cleanup prompt (remove badges and quizzes everywhere) and a thumbnail-re
 
 ## 10. Pending manual tasks for the user
 
+- Run `pnpm db:push` to apply `20261128000001_landing_cms_and_content_security.sql` (Landing CMS draft/published split, preview tokens, public RPCs, and tightened RLS) to remote Supabase
 - Confirm whether Naman has a Hostinger VPS (the video server cannot run on shared hosting)
 - Razorpay: finish KYC, get test then live keys. Keys go in Supabase secrets and VITE_RAZORPAY_KEY_ID; the Key Secret never goes in an app .env
-- Set up Resend, verify a sending subdomain by DNS, add SMTP in Supabase, paste the branded email templates
+- Set up Resend, verify a sending subdomain by DNS, add SMTP in Supabase, paste the branded email templates, and once live set `VITE_EMAIL_AUTH_ENABLED=true` on Student Web and Admin (currently defaults to `false` for Google-only student signup/login until custom SMTP is verified)
 - Rotate every secret that was exposed in chat (see section 2), and delete the old Supabase project
-- At launch: switch Google OAuth to Production (needs live Privacy and Terms pages), set the Supabase Site URL and redirect URLs to the production domain, upgrade Supabase to a paid plan, point DNS for the root, app, admin and video hosts, deploy the video stack to the VPS with setup.sh, turn on 2-step verification for admin accounts, and review the legal pages and helplines list with Naman
+- At launch: switch Google OAuth to Production (needs live Privacy and Terms pages), add authorized JavaScript origins and redirect URIs for the root, app, and admin domains, configure Vercel environment variables across all three apps (`VITE_ROOT_DOMAIN`, `VITE_EMAIL_AUTH_ENABLED=false` until Resend is ready), set the Supabase Site URL and redirect URLs to the production domain, upgrade Supabase to a paid plan, point DNS for the root, app, admin and video hosts, deploy the video stack to the VPS with setup.sh, turn on 2-step verification for admin accounts, and have Naman review and verify the Legal pages (`/privacy`, `/terms`, `/refund-policy`) and Crisis Support helplines (`/support`, including `Tele-MANAS 14416`, `KIRAN 1800-599-0019`, and `Vandrevala`) before publishing final wording
 - Review docs/ADMIN-GUIDE.md with Naman so he can run the platform himself
 
 ## 11. Suggested path from here (2-day launch plan)

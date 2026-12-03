@@ -1,7 +1,6 @@
 import React from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useAuth, Badge } from '@abrainoconscious/ui';
-import { fetchSiteSettings } from '@abrainoconscious/shared';
+import { useAuth, Badge, sanitizeRichText } from '@abrainoconscious/ui';
 import {
   FileText,
   Shield,
@@ -30,20 +29,56 @@ interface PublicSettingsData {
   }>;
 }
 
+const DEFAULT_PUBLIC_LEGAL: PublicSettingsData = {
+  brand_name: 'ABrainoConscious',
+  support_email: 'support@abrainoconscious.com',
+  terms_html:
+    '<p><strong>DRAFT — To be reviewed by Naman and a lawyer before launch.</strong></p><p>All programs and cohorts offered by ABrainoConscious are educational only and are not medical, psychiatric, or therapeutic care. Governed by the laws of India.</p>',
+  privacy_html:
+    '<p><strong>DRAFT — To be reviewed by Naman and a lawyer before launch.</strong></p><p>We collect only the account details needed to deliver courses and cohorts. Under India DPDP principles, you can request access or deletion of your account data anytime.</p>',
+  refund_policy_html:
+    '<p><strong>DRAFT — To be reviewed by Naman and a lawyer before launch.</strong></p><p>Online payments are currently paused. Free programs require no billing details. Final paid refund terms will be published and confirmed at checkout once payments open.</p>',
+  medical_disclaimer_html:
+    '<p>ABrainoConscious programs are educational only and not psychotherapy, psychiatric treatment, or emergency care.</p>',
+  support_helplines: [
+    {
+      name: 'Tele-MANAS (Govt. of India)',
+      number: '14416 / 1800-891-4416',
+      hours: '24x7 Toll-Free (verify before launch)',
+      region: 'India (National)',
+      verified: false,
+    },
+    {
+      name: 'KIRAN Helpline',
+      number: '1800-599-0019',
+      hours: '24x7 (verify before launch)',
+      region: 'India (National)',
+      verified: false,
+    },
+    {
+      name: 'Vandrevala Foundation',
+      number: '+91 9999 666 555',
+      hours: '24x7 (verify before launch)',
+      region: 'India',
+      verified: false,
+    },
+  ],
+};
+
 export function usePublicSiteSettings() {
   const { supabase } = useAuth();
   return useQuery<PublicSettingsData>({
     queryKey: ['public-site-settings'],
     queryFn: async () => {
-      // Try public RPC first, fallback to table query
       try {
-        const { data, error } = await (supabase.rpc as any)('get_public_site_settings');
-        if (!error && data) return data as PublicSettingsData;
+        const { data, error } = await supabase.rpc('get_public_site_settings');
+        if (!error && data && typeof data === 'object' && !Array.isArray(data)) {
+          return data as unknown as PublicSettingsData;
+        }
       } catch {
-        // Fallback to fetchSiteSettings
+        // Fallback safely to compliant draft defaults without reading private site_settings table directly
       }
-      const data = await fetchSiteSettings(supabase);
-      return data as PublicSettingsData;
+      return DEFAULT_PUBLIC_LEGAL;
     },
     staleTime: 1000 * 60 * 5,
   });
@@ -78,16 +113,14 @@ export const TermsPage: React.FC = () => {
           <div
             className="rounded-2xl border border-[#1A373E] bg-[#081619] p-6 sm:p-8 text-xs text-[#E1E8EA] leading-relaxed space-y-4 font-sans [&>h2]:font-serif [&>h2]:text-base [&>h2]:font-bold [&>h2]:text-white [&>h3]:font-serif [&>h3]:text-sm [&>h3]:font-bold [&>h3]:text-amber-400 [&>p]:text-[#8D9FA4] [&>ul]:list-disc [&>ul]:pl-5"
             dangerouslySetInnerHTML={{
-              __html:
-                data?.terms_html ||
-                '<p>All programs and cohorts offered by ABrainoConscious are educational. Redistribution of video links or proprietary materials is strictly prohibited.</p>',
+              __html: sanitizeRichText(data?.terms_html || DEFAULT_PUBLIC_LEGAL.terms_html),
             }}
           />
 
           {data?.medical_disclaimer_html && (
             <div
               className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-xs text-amber-200"
-              dangerouslySetInnerHTML={{ __html: data.medical_disclaimer_html }}
+              dangerouslySetInnerHTML={{ __html: sanitizeRichText(data.medical_disclaimer_html) }}
             />
           )}
 
@@ -134,9 +167,7 @@ export const PrivacyPage: React.FC = () => {
           <div
             className="rounded-2xl border border-[#1A373E] bg-[#081619] p-6 sm:p-8 text-xs text-[#E1E8EA] leading-relaxed space-y-4 font-sans [&>h2]:font-serif [&>h2]:text-base [&>h2]:font-bold [&>h2]:text-white [&>h3]:font-serif [&>h3]:text-sm [&>h3]:font-bold [&>h3]:text-emerald-400 [&>p]:text-[#8D9FA4] [&>ul]:list-disc [&>ul]:pl-5"
             dangerouslySetInnerHTML={{
-              __html:
-                data?.privacy_html ||
-                '<p>We do not share your private data with third parties. You have the right to request full account erasure at any time.</p>',
+              __html: sanitizeRichText(data?.privacy_html || DEFAULT_PUBLIC_LEGAL.privacy_html),
             }}
           />
 
@@ -177,9 +208,7 @@ export const RefundPolicyPage: React.FC = () => {
           <div
             className="rounded-2xl border border-[#1A373E] bg-[#081619] p-6 sm:p-8 text-xs text-[#E1E8EA] leading-relaxed space-y-4 font-sans [&>h2]:font-serif [&>h2]:text-base [&>h2]:font-bold [&>h2]:text-white [&>h3]:font-serif [&>h3]:text-sm [&>h3]:font-bold [&>h3]:text-cyan-400 [&>p]:text-[#8D9FA4] [&>ul]:list-disc [&>ul]:pl-5"
             dangerouslySetInnerHTML={{
-              __html:
-                data?.refund_policy_html ||
-                '<p>Cohort cancellations are accepted up to 48 hours prior to Day 1. Once live challenges begin, no refunds are issued.</p>',
+              __html: sanitizeRichText(data?.refund_policy_html || DEFAULT_PUBLIC_LEGAL.refund_policy_html),
             }}
           />
 
@@ -204,29 +233,7 @@ export const SupportPage: React.FC = () => {
 
   const helplines = data?.support_helplines && data.support_helplines.length > 0
     ? data.support_helplines
-    : [
-        {
-          name: 'Tele-MANAS (Govt of India)',
-          number: '14416',
-          hours: '24/7',
-          region: 'India (National Toll-Free)',
-          verified: true,
-        },
-        {
-          name: 'KIRAN National Helpline',
-          number: '1800-599-0019',
-          hours: '24/7',
-          region: 'India (13 Languages)',
-          verified: true,
-        },
-        {
-          name: 'Vandrevala Foundation',
-          number: '+91 9999 666 555',
-          hours: '24/7',
-          region: 'Pan-India',
-          verified: true,
-        },
-      ];
+    : (DEFAULT_PUBLIC_LEGAL.support_helplines || []);
 
   return (
     <div className="max-w-4xl mx-auto space-y-8">
@@ -279,9 +286,13 @@ export const SupportPage: React.FC = () => {
                       <span>{hl.region}</span>
                     </div>
                   </div>
-                  {hl.verified && (
+                  {hl.verified ? (
                     <Badge variant="teal" className="text-[10px] shrink-0">
                       Verified
+                    </Badge>
+                  ) : (
+                    <Badge variant="outline" className="text-[10px] shrink-0 text-amber-300 border-amber-500/40">
+                      Verify before launch
                     </Badge>
                   )}
                 </div>

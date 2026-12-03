@@ -1,6 +1,6 @@
 import React from 'react';
 import { Radio, Play, Calendar, ArrowRight } from 'lucide-react';
-import { cn } from '@abrainoconscious/shared';
+import { cn } from '@abrainoconscious/shared/landing-public';
 import { CountdownTimer } from './ProgressAndCountdown';
 import { Button } from './Button';
 

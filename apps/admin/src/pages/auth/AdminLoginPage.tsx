@@ -15,6 +15,7 @@ import {
   getAdminUrl,
   getAppUrl
 } from '@abrainoconscious/shared';
+import { isAdminEmailAuthEnabled } from '../../lib/env';
 import { Eye, EyeOff, AlertCircle, Mail, ShieldAlert, CheckCircle2, Clock, ArrowRight, LogOut } from 'lucide-react';
 
 const THROTTLE_STORAGE_KEY = 'sb_admin_failed_attempts';
@@ -25,6 +26,7 @@ export const AdminLoginPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { signInWithPassword, signInWithGoogle, sendMagicLink, supabase, signOut } = useAuth();
+  const emailAuthEnabled = isAdminEmailAuthEnabled();
 
   const nextParam = sanitizeRedirectPath(searchParams.get('next'), '/');
   const timeoutReason = searchParams.get('reason') === 'idle_timeout';
@@ -304,7 +306,7 @@ export const AdminLoginPage: React.FC = () => {
             </span>
           </div>
 
-          {magicLinkSent ? (
+          {magicLinkSent && emailAuthEnabled ? (
             <div className="space-y-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-5 text-center animate-in fade-in">
               <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">
                 <CheckCircle2 className="h-5 w-5" />
@@ -366,19 +368,21 @@ export const AdminLoginPage: React.FC = () => {
                 />
               </div>
 
-              <div className="flex items-center justify-between text-xs pt-1">
-                <button
-                  type="button"
-                  onClick={() => setMode('magic-link')}
-                  className="text-[#8D9FA4] hover:text-amber-400 flex items-center gap-1.5 transition-colors"
-                >
-                  <Mail className="h-3.5 w-3.5" />
-                  <span>Email me a sign-in link</span>
-                </button>
-                <Link to="/forgot-password" className="text-amber-400 hover:text-amber-300 hover:underline">
-                  Forgot password?
-                </Link>
-              </div>
+              {emailAuthEnabled && (
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setMode('magic-link')}
+                    className="text-[#8D9FA4] hover:text-amber-400 flex items-center gap-1.5 transition-colors"
+                  >
+                    <Mail className="h-3.5 w-3.5" />
+                    <span>Email me a sign-in link</span>
+                  </button>
+                  <Link to="/forgot-password" className="text-amber-400 hover:text-amber-300 hover:underline">
+                    Forgot password?
+                  </Link>
+                </div>
+              )}
 
               <div className="pt-2">
                 <Button

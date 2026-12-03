@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { useSearchParams, Link } from 'react-router-dom';
+import { useSearchParams, Link, Navigate } from 'react-router-dom';
 import { AuthSplitLayout, useAuth, Button } from '@abrainoconscious/ui';
-import { mapAuthError, getAppUrl } from '@abrainoconscious/shared';
+import { mapAuthError, getAppUrl, sanitizeProgramSlug } from '@abrainoconscious/shared';
+import { isWebEmailAuthEnabled } from '../../lib/env';
 import { Mail, CheckCircle2, AlertCircle, ArrowLeft } from 'lucide-react';
 
 export const VerifyEmailPage: React.FC = () => {
@@ -9,7 +10,8 @@ export const VerifyEmailPage: React.FC = () => {
   const { resendVerification } = useAuth();
 
   const email = searchParams.get('email') || '';
-  const program = searchParams.get('program') || '';
+  const program = sanitizeProgramSlug(searchParams.get('program'));
+  const emailAuthEnabled = isWebEmailAuthEnabled();
 
   const [cooldown, setCooldown] = useState(60);
   const [resending, setResending] = useState(false);
@@ -17,12 +19,18 @@ export const VerifyEmailPage: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    if (cooldown <= 0) return;
+    if (!emailAuthEnabled || cooldown <= 0) return;
     const timer = setInterval(() => {
       setCooldown((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => clearInterval(timer);
-  }, [cooldown]);
+  }, [cooldown, emailAuthEnabled]);
+
+  if (!emailAuthEnabled) {
+    const query = new URLSearchParams({ notice: 'email_disabled' });
+    if (program) query.set('program', program);
+    return <Navigate to={`/login?${query.toString()}`} replace />;
+  }
 
   const handleResend = async () => {
     if (!email || cooldown > 0) return;

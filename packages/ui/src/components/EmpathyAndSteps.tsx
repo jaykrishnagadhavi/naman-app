@@ -1,6 +1,6 @@
 import React from 'react';
 import { CheckCircle2, ArrowRight } from 'lucide-react';
-import { cn } from '@abrainoconscious/shared';
+import { cn } from '@abrainoconscious/shared/landing-public';
 
 export interface EmpathyItem {
   id: string;
@@ -31,7 +31,7 @@ export const EmpathyList: React.FC<EmpathyListProps> = ({
         <h3 className="font-serif text-3xl sm:text-4xl font-bold text-[#142225]">
           {heading}
         </h3>
-        <p className="text-sm text-[#52676B] max-w-xl mx-auto">
+        <p className="text-sm text-[#3E5256] max-w-xl mx-auto">
           {subheading}
         </p>
       </div>
@@ -49,7 +49,7 @@ export const EmpathyList: React.FC<EmpathyListProps> = ({
               <h4 className="text-sm font-semibold text-[#142225] leading-snug">
                 {item.question}
               </h4>
-              <p className="text-xs text-[#52676B] leading-relaxed">
+              <p className="text-xs text-[#3E5256] leading-relaxed">
                 {item.subtext}
               </p>
             </div>
@@ -62,7 +62,7 @@ export const EmpathyList: React.FC<EmpathyListProps> = ({
           <button
             type="button"
             onClick={onCtaClick}
-            className="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-6 py-3.5 text-sm font-bold text-white shadow-md hover:bg-amber-700 active:bg-amber-800 transition-all hover:scale-[1.02]"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#9A3412] px-6 py-3.5 text-sm font-bold text-white shadow-md hover:bg-[#7C2D12] active:bg-[#6C240E] transition-all hover:scale-[1.02]"
           >
             {ctaLabel} <ArrowRight className="h-4 w-4" />
           </button>
@@ -106,9 +106,9 @@ export const NumberedSteps: React.FC<NumberedStepsProps> = ({
     },
     {
       number: '04',
-      title: 'Practise in Community',
-      description: 'Share your progress, maintain daily streaks, and stay accountable with peer students walking the same path.',
-      detail: 'Safe, moderated community without toxic hustle pressure.'
+      title: 'Apply Daily Habits',
+      description: 'Turn insights into calm action through structured daily workbooks and clear guided accountability.',
+      detail: 'Practical exercises built for lasting transformation.'
     }
   ],
   className
@@ -124,9 +124,9 @@ export const NumberedSteps: React.FC<NumberedStepsProps> = ({
             <span className="font-serif text-3xl font-bold text-amber-500">
               {step.number}
             </span>
-            <h4 className="font-serif text-lg font-semibold text-[#F8FAFA]">
+            <h3 className="font-serif text-lg font-semibold text-[#F8FAFA]">
               {step.title}
-            </h4>
+            </h3>
             <p className="text-xs text-[#8D9FA4] leading-relaxed">
               {step.description}
             </p>

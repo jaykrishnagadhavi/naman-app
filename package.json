@@ -23,7 +23,7 @@
     "seed:admin": "node scripts/seed-admin.cjs",
     "fn:serve": "supabase functions serve",
     "fn:deploy": "supabase functions deploy",
-    "fn:test": "deno test --config supabase/functions/deno.json supabase/functions/video-tokens.test.ts",
+    "fn:test": "deno test --config supabase/functions/deno.json supabase/functions",
     "video:up": "docker compose -f services/video/docker-compose.yml up -d --build",
     "video:build": "docker compose -f services/video/docker-compose.yml build",
     "video:down": "docker compose -f services/video/docker-compose.yml down",

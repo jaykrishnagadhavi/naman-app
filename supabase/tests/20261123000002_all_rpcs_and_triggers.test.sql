@@ -2,7 +2,7 @@
 -- Asserts that every single RPC path runs with realistic arguments with ZERO 42703 (undefined_column) errors.
 
 BEGIN;
-SELECT plan(33);
+SELECT plan(35);
 
 -- ============================================================================
 -- 1. Setup Test Actors & Entities
@@ -14,7 +14,7 @@ ON CONFLICT (id) DO UPDATE SET email = 'admin@abrainoconscious.test';
 
 INSERT INTO public.profiles (id, email, full_name, role, is_blocked)
 VALUES ('00000000-0000-0000-0000-000000000001', 'admin@abrainoconscious.test', 'Admin User', 'admin', false)
-ON CONFLICT (id) DO UPDATE SET email = 'admin@abrainoconscious.test', role = 'admin', is_blocked = false;
+ON CONFLICT (id) DO UPDATE SET full_name = EXCLUDED.full_name, email = 'admin@abrainoconscious.test', role = 'admin', is_blocked = false;
 
 -- Ensure test student
 INSERT INTO auth.users (id, email)
@@ -23,22 +23,23 @@ ON CONFLICT (id) DO UPDATE SET email = 'student@abrainoconscious.test';
 
 INSERT INTO public.profiles (id, email, full_name, phone, role, is_blocked)
 VALUES ('00000000-0000-0000-0000-000000000002', 'student@abrainoconscious.test', 'Student Learner', '+919876543210', 'student', false)
-ON CONFLICT (id) DO UPDATE SET email = 'student@abrainoconscious.test', role = 'student', is_blocked = false;
+ON CONFLICT (id) DO UPDATE SET full_name = EXCLUDED.full_name, email = 'student@abrainoconscious.test', role = 'student', is_blocked = false;
 
 -- Ensure test program
 INSERT INTO public.programs (
-  id, title, slug, type, category, price_paise, status, is_published,
+  id, title, slug, short_description, description, type, category, price_paise, status,
   thumbnail_url, poster_image_url
 )
 VALUES (
   '00000000-0000-0000-0000-000000000010',
   'Conscious Mindset Blueprint',
   'conscious-mindset-blueprint',
+  'Master conscious habit architecture.',
+  'Comprehensive course on conscious habit architecture and clarity.',
   'course',
   'mental',
   299900,
   'published',
-  true,
   'https://img.test/thumb.webp',
   'https://img.test/poster.webp'
 )
@@ -46,22 +47,40 @@ ON CONFLICT (id) DO UPDATE SET title = 'Conscious Mindset Blueprint', deleted_at
 
 -- Free test program for enroll_free test
 INSERT INTO public.programs (
-  id, title, slug, type, category, price_paise, status, is_published,
+  id, title, slug, short_description, description, type, category, price_paise, status,
   thumbnail_url, poster_image_url
 )
 VALUES (
   '00000000-0000-0000-0000-000000000011',
   'Free Mindfulness Primer',
   'free-mindfulness-primer',
+  'Start mindfulness in 10 minutes a day.',
+  'Free mindfulness foundational lessons.',
   'course',
   'emotional',
   0,
   'published',
-  true,
   'https://img.test/free-thumb.webp',
   'https://img.test/free-poster.webp'
 )
 ON CONFLICT (id) DO UPDATE SET price_paise = 0, deleted_at = NULL;
+
+-- Disposable program for delete_program_safely test
+INSERT INTO public.programs (
+  id, title, slug, short_description, description, type, category, price_paise, status
+)
+VALUES (
+  '00000000-0000-0000-0000-000000000012',
+  'Disposable Draft Program',
+  'disposable-draft-program',
+  'Draft to test safe delete.',
+  'Full description for disposable draft program.',
+  'course',
+  'emotional',
+  0,
+  'draft'
+)
+ON CONFLICT (id) DO UPDATE SET deleted_at = NULL, status = 'draft';
 
 -- Course section
 INSERT INTO public.course_sections (id, program_id, title, sort_order)
@@ -75,7 +94,7 @@ ON CONFLICT (id) DO NOTHING;
 
 -- Session
 INSERT INTO public.program_sessions (id, program_id, day_number, title, scheduled_at, live_platform, status)
-VALUES ('00000000-0000-0000-0000-000000000040', '00000000-0000-0000-0000-000000000010', 1, 'Day 1 Orientation', NOW() + INTERVAL '1 day', 'zoom', 'published')
+VALUES ('00000000-0000-0000-0000-000000000040', '00000000-0000-0000-0000-000000000010', 1, 'Day 1 Orientation', NOW() + INTERVAL '1 day', 'zoom', 'scheduled')
 ON CONFLICT (id) DO NOTHING;
 
 -- Coupon
@@ -130,7 +149,7 @@ END;
 $$;
 
 SELECT results_eq(
-  $$ SELECT status FROM enrollments WHERE user_id = '00000000-0000-0000-0000-000000000002' AND program_id = '00000000-0000-0000-0000-000000000010' $$,
+  $$ SELECT status::text FROM enrollments WHERE user_id = '00000000-0000-0000-0000-000000000002' AND program_id = '00000000-0000-0000-0000-000000000010' $$,
   $$ VALUES ('revoked') $$,
   'admin_revoke_enrollment sets status to revoked'
 );
@@ -145,22 +164,26 @@ END;
 $$;
 
 SELECT results_eq(
-  $$ SELECT status FROM enrollments WHERE user_id = '00000000-0000-0000-0000-000000000002' AND program_id = '00000000-0000-0000-0000-000000000010' $$,
+  $$ SELECT status::text FROM enrollments WHERE user_id = '00000000-0000-0000-0000-000000000002' AND program_id = '00000000-0000-0000-0000-000000000010' $$,
   $$ VALUES ('active') $$,
   'admin_restore_enrollment restores status to active'
 );
 
 -- 8. delete_program_safely
 SELECT lives_ok(
-  $$ SELECT delete_program_safely('00000000-0000-0000-0000-000000000011'::uuid) $$,
+  $$ SELECT delete_program_safely('00000000-0000-0000-0000-000000000012'::uuid) $$,
   'delete_program_safely marks program archived and soft-deleted'
 );
 
--- 9. publish_session_link
+-- 9. publish_session_link & recording link setup
 SELECT lives_ok(
   $$ SELECT publish_session_link('00000000-0000-0000-0000-000000000040'::uuid, 'https://zoom.us/j/999999999', false) $$,
   'publish_session_link publishes link and writes audit'
 );
+
+UPDATE public.session_links
+SET recording_url = 'https://video.test/day1.m3u8', recording_visible = true
+WHERE session_id = '00000000-0000-0000-0000-000000000040'::uuid;
 
 -- 10. fan_out_scheduled_announcements
 SELECT lives_ok(
@@ -222,16 +245,20 @@ SELECT lives_ok(
   'validate_coupon succeeds'
 );
 
--- 16. handle_deletion_request
-DO $$
-DECLARE v_del_id UUID := gen_random_uuid();
-BEGIN
-  INSERT INTO account_deletion_requests (id, user_id, reason, status)
-  VALUES (v_del_id, '00000000-0000-0000-0000-000000000002', 'Privacy test', 'processing');
+-- 16. handle_deletion_request (student inserts own request, admin processes it)
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000002';
+SET request.jwt.claim.role = 'authenticated';
 
-  PERFORM handle_deletion_request(v_del_id, 'completed', 'Processed by admin');
-END;
-$$;
+INSERT INTO account_deletion_requests (id, user_id, reason, status)
+VALUES ('00000000-0000-0000-0000-000000000060'::uuid, '00000000-0000-0000-0000-000000000002', 'Privacy test', 'processing');
+
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+SET request.jwt.claim.role = 'authenticated';
+
+SELECT lives_ok(
+  $$ SELECT handle_deletion_request('00000000-0000-0000-0000-000000000060'::uuid, 'completed', 'Processed by admin') $$,
+  'handle_deletion_request updates deletion request cleanly'
+);
 
 SELECT ok(
   EXISTS(SELECT 1 FROM audit_log WHERE entity = 'account_deletion_requests' AND action = 'deletion_request.update'),
@@ -280,10 +307,17 @@ SELECT lives_ok(
   'get_session_link executes for enrolled student'
 );
 
--- 23. get_session_recording
-SELECT lives_ok(
-  $$ SELECT get_session_recording('00000000-0000-0000-0000-000000000040'::uuid) $$,
-  'get_session_recording executes for enrolled student'
+-- 23. get_session_recording (verifies no 42703 column error and returns visible recording)
+SELECT is(
+  (get_session_recording('00000000-0000-0000-0000-000000000040'::uuid)->>'ok'),
+  'true',
+  'get_session_recording returns visible recording cleanly without column errors'
+);
+
+SELECT is(
+  (get_session_recording('00000000-0000-0000-0000-000000000040'::uuid)->>'recording_url'),
+  'https://video.test/day1.m3u8',
+  'get_session_recording returns expected recording_url'
 );
 
 -- 24. complete_task
@@ -338,9 +372,13 @@ SELECT throws_ok(
 );
 
 -- 32. Publishing integrity check constraint enforces thumbnail & poster
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
+SET request.jwt.claim.role = 'authenticated';
+
 SELECT throws_ok(
-  $$ INSERT INTO programs (title, slug, type, price_paise, status) VALUES ('Bad Draft', 'bad-draft', 'course', 1000, 'published') $$,
-  'check_published_program',
+  $$ INSERT INTO programs (title, slug, short_description, description, type, category, price_paise, status) VALUES ('Bad Draft', 'bad-draft', 'Short', 'Long', 'course', 'mental', 1000, 'published') $$,
+  '23514',
+  NULL,
   'Publishing constraint blocks publishing without thumbnail and poster images'
 );
 

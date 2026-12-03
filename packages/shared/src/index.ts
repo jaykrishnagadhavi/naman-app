@@ -13,6 +13,7 @@ export * from './enrolled';
 export * from './admin-business';
 export * from './course-builder';
 export * from './video-playback';
+export * from './landing';
 
 import type { Database } from './database.types';
 export type ProgramRow = Database['public']['Tables']['programs']['Row'];

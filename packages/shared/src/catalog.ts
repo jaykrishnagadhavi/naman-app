@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Database } from './database.types';
+import type { TypedRestClient } from './landing-runtime';
+export type { SupabaseClient };
 import type {
   CatalogItem,
   CatalogResult,
@@ -66,7 +67,7 @@ function isRpcMissing(error: unknown): boolean {
  * direct RLS table queries if RPC has not yet been pushed to remote DB.
  */
 export async function fetchCatalog(
-  supabase: SupabaseClient<Database>,
+  supabase: TypedRestClient,
   params: CatalogFilterParams = {}
 ): Promise<CatalogResult> {
   const {
@@ -185,7 +186,7 @@ export async function fetchCatalog(
  * Fetch top trending programs for rails and Peterson-style ranked lists.
  */
 export async function fetchTrendingPrograms(
-  supabase: SupabaseClient<Database>,
+  supabase: TypedRestClient,
   limit = 10
 ): Promise<CatalogItem[]> {
   try {
@@ -231,7 +232,7 @@ export async function fetchTrendingPrograms(
  * Isolates and NEVER selects protected session_links or lesson_media.
  */
 export async function fetchProgramPublicDetail(
-  supabase: SupabaseClient<Database>,
+  supabase: TypedRestClient & { auth?: SupabaseClient['auth'] },
   slug: string
 ): Promise<ProgramPublicDetail | null> {
   if (!slug || !slug.trim()) return null;
@@ -368,17 +369,19 @@ export async function fetchProgramPublicDetail(
   // 5. Check active enrollment for current user if signed in
   let is_enrolled = false;
   try {
-    const { data: sessionRes } = await supabase.auth.getSession();
-    const userId = sessionRes?.session?.user?.id;
-    if (userId) {
-      const { data: enrolRes } = await supabase
-        .from('enrollments')
-        .select('id')
-        .eq('user_id', userId)
-        .eq('program_id', programRow.id)
-        .eq('status', 'active')
-        .maybeSingle();
-      if (enrolRes) is_enrolled = true;
+    if (supabase.auth) {
+      const { data: sessionRes } = await supabase.auth.getSession();
+      const userId = sessionRes?.session?.user?.id;
+      if (userId) {
+        const { data: enrolRes } = await supabase
+          .from('enrollments')
+          .select('id')
+          .eq('user_id', userId)
+          .eq('program_id', programRow.id)
+          .eq('status', 'active')
+          .maybeSingle();
+        if (enrolRes) is_enrolled = true;
+      }
     }
   } catch {
     // Ignore auth lookup errors in public detail fetch
@@ -403,7 +406,7 @@ export async function fetchProgramPublicDetail(
  * Fetch platform stats for landing page and student home quiet strip.
  */
 export async function fetchPublicStats(
-  supabase: SupabaseClient<Database>
+  supabase: TypedRestClient
 ): Promise<PublicStats> {
   try {
     const { data, error } = await supabase.rpc('get_public_stats' as any);

@@ -96,6 +96,26 @@ To install: Open the Supabase Dashboard -> **Authentication -> Email Templates**
 
 ---
 
+## 4b. Temporary Google-Only Sign-In Switch (`VITE_EMAIL_AUTH_ENABLED`)
+
+Until custom transactional SMTP (Resend) is connected and domain-verified, Supabase's built-in email sender is heavily rate-limited and restricted to team emails. To prevent broken signups or dropped password-reset mails:
+
+- **Default Flag:** `VITE_EMAIL_AUTH_ENABLED` defaults to `false` in `apps/web`, `apps/admin`, and `.env.example`.
+- **When `false` (Current Default):**
+  - Student `/login` and `/signup` show only **Continue with Google** (email/password inputs, magic-link toggle, and *Forgot password?* are hidden).
+  - Direct visits to email-dependent student routes (`/verify-email`, `/forgot-password`, `/reset-password`) cleanly redirect to `/login?notice=email_disabled` (preserving `?program=<slug>`) with a calm explanation banner.
+  - Admin Studio `/login` remains **Google-first** at the top of the card; outbound email actions (*Email me a sign-in link* and *Forgot password?*) are hidden while password fallback stays available for pre-seeded/MFA recovery.
+
+### Checklist to Enable Email Auth (`VITE_EMAIL_AUTH_ENABLED=true`)
+Once Resend SMTP is ready:
+1. Verify domain DNS records (`SPF`, `DKIM`, `DMARC`) in Resend for `abrainoconscious.com`.
+2. In **Supabase Dashboard -> Project Settings -> Auth -> SMTP Settings**, enable Custom SMTP with Resend credentials (`smtp.resend.com`, port `465` or `587`).
+3. Paste the five branded templates from `docs/email-templates/` into **Supabase -> Authentication -> Email Templates**.
+4. Test email confirmation, magic-link, and password reset flows against a real external mailbox (confirm zero rate-limit or team-only bounces).
+5. Set `VITE_EMAIL_AUTH_ENABLED=true` in `apps/web/.env`, `apps/admin/.env`, and your hosting environment (Vercel project settings for `app` and `admin`), then rebuild and redeploy.
+
+---
+
 ## 5. What Changes at Launch
 
 | Component | Development / Staging | Production Launch |

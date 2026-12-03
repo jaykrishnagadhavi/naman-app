@@ -289,23 +289,23 @@ serve(async (req: Request) => {
             .eq("id", targetUser.id);
         }
 
-        // Audit Log Entry
-        await supabase.from("audit_log").insert({
-          actor_id: caller.id,
-          actor_role: "admin",
-          action: "team.add_member",
-          entity: "profiles",
-          entity_id: targetUser.id,
-          entity_name: cleanEmail,
-          diff: {
+        // Audit Log Entry via SECURITY DEFINER wrapper RPC
+        const { error: addAuditErr } = await supabase.rpc("log_admin_audit", {
+          p_action: "team.add_member",
+          p_entity: "profiles",
+          p_entity_id: targetUser.id,
+          p_entity_name: cleanEmail,
+          p_diff: {
             email: cleanEmail,
             role,
             previous_role: previousRole,
             created_auth_user: wasNewlyCreated,
           },
-          ip_address: clientIp,
-          created_at: new Date().toISOString(),
+          p_actor_id: caller.id,
         });
+        if (addAuditErr) {
+          console.error("Failed to record team.add_member audit log:", addAuditErr);
+        }
 
         return new Response(
           JSON.stringify({
@@ -343,7 +343,7 @@ serve(async (req: Request) => {
         // Fetch target profile
         const { data: targetProfile, error: targetErr } = await supabase
           .from("profiles")
-          .select("id, role, full_name")
+          .select("id, role, full_name, email")
           .eq("id", user_id)
           .maybeSingle();
 
@@ -377,22 +377,22 @@ serve(async (req: Request) => {
 
         if (updateErr) throw updateErr;
 
-        // Audit Log Entry
-        await supabase.from("audit_log").insert({
-          actor_id: caller.id,
-          actor_role: "admin",
-          action: "team.change_role",
-          entity: "profiles",
-          entity_id: user_id,
-          entity_name: targetProfile.full_name || targetProfile.email,
-          diff: {
+        // Audit Log Entry via SECURITY DEFINER wrapper RPC
+        const { error: changeAuditErr } = await supabase.rpc("log_admin_audit", {
+          p_action: "team.change_role",
+          p_entity: "profiles",
+          p_entity_id: user_id,
+          p_entity_name: targetProfile.full_name || targetProfile.email || user_id,
+          p_diff: {
             target_name: targetProfile.full_name,
             previous_role: targetProfile.role,
             new_role,
           },
-          ip_address: clientIp,
-          created_at: new Date().toISOString(),
+          p_actor_id: caller.id,
         });
+        if (changeAuditErr) {
+          console.error("Failed to record team.change_role audit log:", changeAuditErr);
+        }
 
         return new Response(
           JSON.stringify({
@@ -426,7 +426,7 @@ serve(async (req: Request) => {
 
         const { data: targetProfile, error: targetErr } = await supabase
           .from("profiles")
-          .select("id, role, full_name")
+          .select("id, role, full_name, email")
           .eq("id", user_id)
           .maybeSingle();
 
@@ -460,22 +460,22 @@ serve(async (req: Request) => {
 
         if (demoteErr) throw demoteErr;
 
-        // Audit Log Entry
-        await supabase.from("audit_log").insert({
-          actor_id: caller.id,
-          actor_role: "admin",
-          action: "team.remove_member",
-          entity: "profiles",
-          entity_id: user_id,
-          entity_name: targetProfile.full_name || targetProfile.email,
-          diff: {
+        // Audit Log Entry via SECURITY DEFINER wrapper RPC
+        const { error: removeAuditErr } = await supabase.rpc("log_admin_audit", {
+          p_action: "team.remove_member",
+          p_entity: "profiles",
+          p_entity_id: user_id,
+          p_entity_name: targetProfile.full_name || targetProfile.email || user_id,
+          p_diff: {
             target_name: targetProfile.full_name,
             previous_role: targetProfile.role,
             new_role: "student",
           },
-          ip_address: clientIp,
-          created_at: new Date().toISOString(),
+          p_actor_id: caller.id,
         });
+        if (removeAuditErr) {
+          console.error("Failed to record team.remove_member audit log:", removeAuditErr);
+        }
 
         return new Response(
           JSON.stringify({

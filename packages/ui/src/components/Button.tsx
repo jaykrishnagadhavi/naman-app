@@ -1,5 +1,5 @@
 import React from 'react';
-import { cn } from '@abrainoconscious/shared';
+import { cn } from '@abrainoconscious/shared/landing-public';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: 'primary' | 'secondary' | 'ghost' | 'cta' | 'outline' | 'danger';

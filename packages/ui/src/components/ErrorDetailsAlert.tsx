@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AlertTriangle, ChevronDown, ChevronUp, X } from 'lucide-react';
-import { type AppErrorDetails, extractAppError } from '@abrainoconscious/shared';
+import { type AppErrorDetails, extractAppError } from '@abrainoconscious/shared/landing-public';
 
 export interface ErrorDetailsAlertProps {
   error: AppErrorDetails | unknown;

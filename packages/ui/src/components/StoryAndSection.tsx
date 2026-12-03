@@ -1,5 +1,5 @@
 import React from 'react';
-import { cn } from '@abrainoconscious/shared';
+import { cn } from '@abrainoconscious/shared/landing-public';
 
 export interface SectionBandProps extends React.HTMLAttributes<HTMLElement> {
   variant?: 'dark' | 'paper';
@@ -60,7 +60,7 @@ export const StoryPanel: React.FC<StoryPanelProps> = ({
       <div className="space-y-4">
         <div className="flex items-center justify-between">
           <span className="font-serif text-2xl font-bold text-amber-700">{number}</span>
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#52676B] bg-[#E3DFD2] px-2.5 py-0.5 rounded-full">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-[#3E5256] bg-[#E3DFD2] px-2.5 py-0.5 rounded-full">
             {pillar}
           </span>
         </div>
@@ -71,9 +71,9 @@ export const StoryPanel: React.FC<StoryPanelProps> = ({
           </div>
         )}
 
-        <h4 className="font-serif text-lg font-bold text-[#142225] leading-snug">
+        <h3 className="font-serif text-lg font-bold text-[#142225] leading-snug">
           {title}
-        </h4>
+        </h3>
 
         <div className="space-y-3 pt-1 text-xs">
           <div className="rounded-xl bg-[#E5E0D3] p-3 border border-[#D9D3C4]">

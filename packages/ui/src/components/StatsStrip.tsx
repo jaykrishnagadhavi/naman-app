@@ -1,5 +1,5 @@
 import React from 'react';
-import { cn } from '@abrainoconscious/shared';
+import { cn } from '@abrainoconscious/shared/landing-public';
 
 export interface StatItem {
   value: string;
@@ -15,14 +15,15 @@ export interface StatsStripProps {
 
 export const StatsStrip: React.FC<StatsStripProps> = ({
   stats = [
-    { value: '25,000+', label: 'Active Students', detail: 'Growing across 4 pillars' },
-    { value: '18', label: 'Live Challenges & Courses', detail: 'Guided directly by Naman' },
-    { value: '120+', label: 'Hours of Structured Video', detail: 'Ad-free in our private player' },
-    { value: '98%', label: 'Completion Satisfaction', detail: 'Sample student benchmark' }
+    { value: '0', label: 'Active Learners', detail: 'Learning across 4 pillars' },
+    { value: '0', label: 'Published Programs', detail: 'Guided directly by Naman' },
+    { value: '0', label: 'Focused Lessons', detail: 'Distraction-free private player' },
+    { value: '0', label: 'Hours of Guidance', detail: 'Live + structured courses' }
   ],
   className,
   variant = 'dark'
 }) => {
+  if (!stats || stats.length === 0) return null;
   const isPaper = variant === 'paper';
 
   return (

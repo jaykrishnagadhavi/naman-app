@@ -171,6 +171,48 @@ const checks = [
           /CREATE\s+OR\s+REPLACE\s+FUNCTION\s+admin_end_stream/i.test(allSql) &&
           /CREATE\s+OR\s+REPLACE\s+FUNCTION\s+admin_force_signout/i.test(allSql),
   },
+  {
+    name: 'Step 13 site_content draft/published & testimonials sample/published columns added cleanly',
+    pass: /site_content[\s\S]*?ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+draft/i.test(allSql) &&
+          /site_content[\s\S]*?ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+published/i.test(allSql) &&
+          /testimonials[\s\S]*?ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+is_sample/i.test(allSql) &&
+          /testimonials[\s\S]*?ADD\s+COLUMN\s+IF\s+NOT\s+EXISTS\s+is_published/i.test(allSql),
+  },
+  {
+    name: 'Step 13 Landing CMS RPCs defined (get_landing_content, save_draft, publish, revert, preview)',
+    pass: /CREATE\s+FUNCTION\s+public\.get_landing_content/i.test(allSql) &&
+          /CREATE\s+FUNCTION\s+public\.admin_save_landing_draft/i.test(allSql) &&
+          /CREATE\s+FUNCTION\s+public\.admin_publish_landing/i.test(allSql) &&
+          /CREATE\s+FUNCTION\s+public\.admin_revert_landing/i.test(allSql) &&
+          /CREATE\s+FUNCTION\s+public\.get_landing_preview_content/i.test(allSql),
+  },
+  {
+    name: 'No TypeScript file inserts directly into audit_log (all writes use log_admin_audit RPC)',
+    pass: (() => {
+      const roots = ['apps', 'packages', 'services', path.join('supabase', 'functions')];
+      const offenders = [];
+      const walk = (dir) => {
+        if (!fs.existsSync(dir)) return;
+        for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+          if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name === '.turbo') continue;
+          const full = path.join(dir, entry.name);
+          if (entry.isDirectory()) {
+            walk(full);
+          } else if (/\.(ts|tsx|mts)$/.test(entry.name) && entry.name !== 'database.types.ts') {
+            const content = fs.readFileSync(full, 'utf8');
+            if (/\.from\(\s*['"`]audit_log['"`]\s*\)\s*\.insert\s*\(/s.test(content)) {
+              offenders.push(path.relative(rootDir, full));
+            }
+          }
+        }
+      };
+      for (const r of roots) walk(path.join(rootDir, r));
+      if (offenders.length > 0) {
+        console.error('  Direct audit_log.insert offenders:', offenders.join(', '));
+      }
+      return offenders.length === 0;
+    })(),
+  },
 ];
 
 let failed = 0;

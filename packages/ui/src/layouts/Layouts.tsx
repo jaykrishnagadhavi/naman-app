@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import {
-  Menu, X, Home, Compass, BookOpen, MessageSquare,
+  Menu, Home, Compass, BookOpen, MessageSquare,
   Settings, LogOut, ShieldAlert, BarChart3, Users, Video,
-  Calendar, CreditCard, Tag, Edit3, MessageCircle, Moon, Sun,
+  Calendar, CreditCard, Tag, Edit3, Moon, Sun,
   Search, Sparkles, Bell, User, HelpCircle, FileText, Layers
 } from 'lucide-react';
-import { cn, getRootDomain } from '@abrainoconscious/shared';
+import { cn } from '@abrainoconscious/shared';
 import { Button } from '../components/Button';
 import { Img } from '../components/Img';
 import {
@@ -16,175 +16,7 @@ import {
   DropdownMenuSeparator,
 } from '../components/DropdownMenu';
 
-// 1. Landing Layout
-export interface LandingLayoutProps {
-  children: React.ReactNode;
-  onJoin?: () => void;
-  onLogin?: () => void;
-  currentYear?: number;
-}
-
-export const LandingLayout: React.FC<LandingLayoutProps> = ({
-  children,
-  onJoin,
-  onLogin,
-  currentYear = 2026
-}) => {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  return (
-    <div className="min-h-screen bg-[#040C0E] text-[#E1E8EA] selection:bg-amber-500 selection:text-black">
-      {/* Top Header */}
-      <header className="sticky top-0 z-50 w-full border-b border-[#1A373E]/80 bg-[#040C0E]/90 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto flex h-16 items-center justify-between px-4 sm:px-6 lg:px-8">
-          {/* Logo / Brand Name */}
-          <a href="/" className="flex items-center gap-3 group">
-            <div className="relative h-9 w-9 overflow-hidden rounded-full border border-amber-500/40 bg-black shadow">
-              <Img
-                id="brand/logo"
-                alt="ABrainoConscious emblem"
-                aspectRatio="1/1"
-                className="h-full w-full object-cover scale-125"
-              />
-            </div>
-            <div className="flex flex-col">
-              <span className="font-serif text-lg font-bold tracking-tight text-[#F8FAFA] group-hover:text-amber-400 transition-colors">
-                ABrainoConscious
-              </span>
-              <span className="text-[10px] text-[#8D9FA4] -mt-1 hidden sm:block">
-                Four Pillars of Personal Growth
-              </span>
-            </div>
-          </a>
-
-          {/* Desktop Nav */}
-          <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-[#8D9FA4]">
-            <a href="#pillars" className="hover:text-white transition-colors">The 4 Pillars</a>
-            <a href="#programs" className="hover:text-white transition-colors">Programs</a>
-            <a href="#story" className="hover:text-white transition-colors">Our Story</a>
-            <a href="#how-it-works" className="hover:text-white transition-colors">How It Works</a>
-            <a href="#channel" className="hover:text-white transition-colors">From the Channel</a>
-            <a href="#faq" className="hover:text-white transition-colors">FAQ</a>
-            <a href="#creator" className="hover:text-white transition-colors">About Naman</a>
-          </nav>
-
-          {/* CTA & Login */}
-          <div className="hidden sm:flex items-center gap-4">
-            <button
-              type="button"
-              onClick={onLogin}
-              className="text-xs font-medium text-[#8D9FA4] hover:text-white transition-colors"
-            >
-              Login
-            </button>
-            <Button size="sm" variant="primary" onClick={onJoin}>
-              JOIN NOW
-            </Button>
-          </div>
-
-          {/* Mobile hamburger */}
-          <div className="flex sm:hidden items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="rounded-lg p-2 text-[#8D9FA4] hover:bg-[#0E2024] hover:text-white"
-            >
-              {mobileMenuOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
-            </button>
-          </div>
-        </div>
-
-        {/* Mobile dropdown menu */}
-        {mobileMenuOpen && (
-          <div className="md:hidden border-b border-[#1A373E] bg-[#081619] px-4 py-4 space-y-3">
-            <nav className="flex flex-col space-y-2.5 text-sm font-medium text-[#8D9FA4]">
-              <a href="#pillars" onClick={() => setMobileMenuOpen(false)} className="hover:text-white">The 4 Pillars</a>
-              <a href="#programs" onClick={() => setMobileMenuOpen(false)} className="hover:text-white">Programs</a>
-              <a href="#story" onClick={() => setMobileMenuOpen(false)} className="hover:text-white">Our Story</a>
-              <a href="#how-it-works" onClick={() => setMobileMenuOpen(false)} className="hover:text-white">How It Works</a>
-              <a href="#channel" onClick={() => setMobileMenuOpen(false)} className="hover:text-white">From the Channel</a>
-              <a href="#faq" onClick={() => setMobileMenuOpen(false)} className="hover:text-white">FAQ</a>
-              <a href="#creator" onClick={() => setMobileMenuOpen(false)} className="hover:text-white">About Naman</a>
-            </nav>
-            <div className="pt-3 border-t border-[#1A373E] flex items-center justify-between">
-              <button
-                type="button"
-                onClick={onLogin}
-                className="text-xs text-[#8D9FA4] hover:text-white"
-              >
-                Already enrolled? Login
-              </button>
-              <Button size="sm" variant="primary" onClick={onJoin}>
-                JOIN NOW
-              </Button>
-            </div>
-          </div>
-        )}
-      </header>
-
-      {/* Main Content */}
-      <main className="flex-1">
-        {children}
-      </main>
-
-      {/* Footer */}
-      <footer className="border-t border-[#1A373E] bg-[#081619] pt-12 pb-24 sm:pb-12 text-[#8D9FA4] text-xs">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-            <div className="space-y-3 md:col-span-2">
-              <div className="flex items-center gap-2">
-                <span className="font-serif text-lg font-bold text-white">ABrainoConscious</span>
-              </div>
-              <p className="text-xs max-w-sm text-[#8D9FA4] leading-relaxed">
-                Educational live challenges and structured courses helping you grow emotionally, mentally, academically, and personally. Guided by Naman.
-              </p>
-              <div className="text-[11px] text-[#556B71]">
-                Domain: {getRootDomain()} • Built for students and lifelong learners.
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <h5 className="font-semibold text-white uppercase tracking-wider text-[11px]">Growth Pillars</h5>
-              <ul className="space-y-1.5">
-                <li><a href="#pillars" className="hover:text-white">Emotional Resilience</a></li>
-                <li><a href="#pillars" className="hover:text-white">Mental Clarity</a></li>
-                <li><a href="#pillars" className="hover:text-white">Academic Mastery</a></li>
-                <li><a href="#pillars" className="hover:text-white">Personal Momentum</a></li>
-              </ul>
-            </div>
-
-            <div className="space-y-2">
-              <h5 className="font-semibold text-white uppercase tracking-wider text-[11px]">Platform & Legal</h5>
-              <ul className="space-y-1.5">
-                <li><a href="/login" className="hover:text-white">Student Portal</a></li>
-                <li><a href="/refund-policy" className="hover:text-white">Refund Policy</a></li>
-                <li><a href="/terms" className="hover:text-white">Terms of Service</a></li>
-                <li><a href="/privacy" className="hover:text-white">Privacy Policy</a></li>
-                <li><a href="/support" className="hover:text-white">Crisis Support & Helplines</a></li>
-              </ul>
-            </div>
-          </div>
-
-          {/* Mandatory Claims & Mental Health Guardrails Disclaimer */}
-          <div className="rounded-xl border border-[#1A373E] bg-[#040C0E] p-4 text-[11px] leading-relaxed text-[#8D9FA4]/80 space-y-1.5">
-            <p className="font-semibold text-amber-400">Important Educational Disclaimer & Crisis Support:</p>
-            <p>
-              All programs, challenges, videos, and community interactions provided on ABrainoConscious are strictly educational in nature and designed for self-growth and habit building. They are <strong>not a substitute for professional mental healthcare, clinical diagnosis, psychiatry, or medical therapy</strong>. We make no guaranteed claims of specific exam ranks, marks, or career incomes.
-            </p>
-            <p>
-              If you or someone you know is undergoing an acute psychological crisis, please contact the free national helplines immediately: <strong>Tele-MANAS (Govt. of India): 14416 or 1800-891-4416 (24x7 Toll-Free)</strong> or KIRAN at 1800-599-0019. (Verify helpline details before emergency use).
-            </p>
-          </div>
-
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-t border-[#1A373E]/60 pt-6 text-[11px]">
-            <p>© {currentYear} ABrainoConscious by Naman. All rights reserved.</p>
-            <p className="text-[#556B71]">All video content protected by multi-layer anti-piracy encryption.</p>
-          </div>
-        </div>
-      </footer>
-    </div>
-  );
-};
+export { LandingLayout, type LandingLayoutProps } from './LandingLayout';
 
 // 2. Student Layout
 export interface StudentLayoutProps {
@@ -217,7 +49,6 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
   const desktopNavItems = [
     { label: 'Explore', path: '/explore', icon: Compass },
     { label: 'My Programs', path: '/my-programs', icon: BookOpen },
-    { label: 'Community', path: '/community', icon: MessageSquare },
   ];
 
   const mobileNavItems = [
@@ -448,9 +279,33 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
       </header>
 
       {/* Main Student Body */}
-      <main id="main-content" tabIndex={-1} className="max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-20 md:pb-8 outline-none">
+      <main id="main-content" tabIndex={-1} className="max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-8 outline-none">
         {children}
       </main>
+
+      {/* Student App Footer with Legal & Support Links */}
+      <footer className="border-t border-[#1A373E] bg-[#081619]/70 text-[#8D9FA4] text-[11px] pb-24 md:pb-8">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <p className="text-white/90 font-medium">ABrainoConscious Student Sanctuary</p>
+            <p className="text-[#556B71]">Educational self-growth only — not clinical therapy or medical care.</p>
+          </div>
+          <nav aria-label="Footer legal links" className="flex flex-wrap items-center gap-4">
+            <button type="button" onClick={() => onNavigate?.('/terms')} className="hover:text-white underline-offset-2 hover:underline">
+              Terms
+            </button>
+            <button type="button" onClick={() => onNavigate?.('/privacy')} className="hover:text-white underline-offset-2 hover:underline">
+              Privacy
+            </button>
+            <button type="button" onClick={() => onNavigate?.('/refund-policy')} className="hover:text-white underline-offset-2 hover:underline">
+              Refund Policy
+            </button>
+            <button type="button" onClick={() => onNavigate?.('/support')} className="text-amber-400 hover:underline underline-offset-2">
+              Crisis Support & Helplines
+            </button>
+          </nav>
+        </div>
+      </footer>
 
       {/* Mobile Bottom Navigation */}
       <nav
@@ -554,7 +409,6 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       groupName: 'Site',
       items: [
         { label: 'Landing Editor', path: '/landing-editor', icon: Edit3 },
-        { label: 'Community', path: '/community', icon: MessageCircle },
         { label: 'Reviews', path: '/reviews', icon: Sparkles },
       ],
     },

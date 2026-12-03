@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, BadgeTile } from '@abrainoconscious/ui';
+import { Button } from '@abrainoconscious/ui';
 import { CRISIS_HELPLINES } from '@abrainoconscious/shared';
 import {
   PhoneCall,
@@ -72,36 +72,7 @@ export const CrisisSupportPage: React.FC = () => {
   );
 };
 
-export const CommunityPage: React.FC = () => (
-  <div className="space-y-6 max-w-3xl mx-auto">
-    <h1 className="font-serif text-3xl font-bold text-white">Student Community Circle</h1>
-    <p className="text-xs text-[#8D9FA4]">A safe space to share daily reflections and habit streaks.</p>
-    <div className="p-6 rounded-xl border border-[#1A373E] bg-[#0E2024] text-center text-xs text-[#8D9FA4]">
-      Community feed is active for enrolled students.
-    </div>
-  </div>
-);
-
-export const BadgesPage: React.FC = () => (
-  <div className="space-y-6">
-    <h1 className="font-serif text-3xl font-bold text-white">Milestone Badges</h1>
-    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-      <BadgeTile title="Day 1 Complete" description="Finished first daily assignment." isEarned={true} earnedDate="Oct 2026" />
-      <BadgeTile title="7-Day Streak" description="Maintained active attendance for 7 days." isEarned={true} earnedDate="Oct 2026" />
-      <BadgeTile title="21-Day Finisher" description="Completed the entire challenge." isEarned={false} />
-      <BadgeTile title="Active Contributor" description="Shared 5 helpful reflections." isEarned={false} />
-    </div>
-  </div>
-);
-
-export const OrdersPage: React.FC = () => (
-  <div className="space-y-6 max-w-4xl mx-auto">
-    <h1 className="font-serif text-3xl font-bold text-white">Orders & Invoices</h1>
-    <div className="rounded-xl border border-[#1A373E] bg-[#0E2024] p-4 text-xs text-[#8D9FA4]">
-      Order #AB-9281 • 21-Day Mindset Reset • ₹999 Paid • <span className="text-emerald-400">Captured</span>
-    </div>
-  </div>
-);
+export { OrdersPage } from './OrdersPage';
 
 export const ProfilePage: React.FC = () => (
   <div className="space-y-6 max-w-xl mx-auto">

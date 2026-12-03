@@ -21,8 +21,6 @@ import {
   CourseWatchPage,
   MyProgramsPage,
   InboxPage,
-  CommunityPage,
-  BadgesPage,
   OrdersPage
 } from './pages/WebPages';
 import {
@@ -111,15 +109,17 @@ const AppContent: React.FC = () => {
     staleTime: 1000 * 30,
   });
 
-  // Public Site Settings (Maintenance mode and brand details)
+  // Public Site Settings (Maintenance mode and brand details via SECURITY DEFINER RPC)
   const { data: publicSettings } = useQuery({
     queryKey: ['web-site-settings'],
     queryFn: async () => {
-      const { data } = await supabase
-        .from('site_settings')
-        .select('maintenance_mode, brand_name, support_email')
-        .maybeSingle();
-      return data;
+      const { data, error } = await supabase.rpc('get_public_site_settings');
+      if (error || !data || typeof data !== 'object' || Array.isArray(data)) return null;
+      return data as {
+        maintenance_mode?: boolean;
+        brand_name?: string;
+        support_email?: string;
+      };
     },
     staleTime: 1000 * 60,
   });
@@ -309,22 +309,6 @@ const AppContent: React.FC = () => {
           element={
             <RequireAuth>
               <InboxPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/community"
-          element={
-            <RequireAuth>
-              <CommunityPage />
-            </RequireAuth>
-          }
-        />
-        <Route
-          path="/badges"
-          element={
-            <RequireAuth>
-              <BadgesPage />
             </RequireAuth>
           }
         />

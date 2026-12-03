@@ -17,7 +17,7 @@
 --    - trigger-based audit logging (programs)
 
 BEGIN;
-SELECT plan(22);
+SELECT plan(26);
 
 -- ============================================================================
 -- 1. Schema Tests: audit_log table
@@ -36,7 +36,7 @@ ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.profiles (id, full_name, email, role, is_blocked)
 VALUES ('00000000-0000-0000-0000-000000000001', 'Super Administrator', 'admin.audit@test.com', 'admin', false)
-ON CONFLICT (id) DO UPDATE SET role = 'admin', is_blocked = false;
+ON CONFLICT (id) DO UPDATE SET full_name = EXCLUDED.full_name, email = EXCLUDED.email, role = 'admin', is_blocked = false;
 
 -- 2. Ensure test student exists
 INSERT INTO auth.users (id, email)
@@ -45,22 +45,23 @@ ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.profiles (id, full_name, email, role, is_blocked)
 VALUES ('00000000-0000-0000-0000-000000000042', 'Aarav Patel', 'learner.audit@test.com', 'student', false)
-ON CONFLICT (id) DO UPDATE SET role = 'student', is_blocked = false;
+ON CONFLICT (id) DO UPDATE SET full_name = EXCLUDED.full_name, email = EXCLUDED.email, role = 'student', is_blocked = false;
 
 -- 3. Ensure test program exists
 INSERT INTO public.programs (
-  id, title, slug, type, category, price_paise, status, is_published,
+  id, title, slug, short_description, description, type, category, price_paise, status,
   thumbnail_url, poster_image_url
 )
 VALUES (
   '00000000-0000-0000-0000-000000000043',
   'Emotional Mastery Masterclass',
   'emotional-mastery-masterclass',
+  'Emotional mastery foundations.',
+  'Full curriculum covering emotional mastery foundations.',
   'course',
   'emotional',
   499900,
   'published',
-  true,
   'https://images.abrainoconscious.com/thumb.webp',
   'https://images.abrainoconscious.com/poster.webp'
 )
@@ -71,24 +72,49 @@ INSERT INTO public.course_sections (id, program_id, title, sort_order)
 VALUES ('00000000-0000-0000-0000-000000000044', '00000000-0000-0000-0000-000000000043', 'Core Principles', 1)
 ON CONFLICT (id) DO NOTHING;
 
--- Act as the Super Admin
+-- ============================================================================
+-- 2. Audit Wrapper & Locked-Down write_audit ACL Tests
+-- ============================================================================
+-- 2a. Students cannot call raw write_audit or log_admin_audit
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000042';
+SET request.jwt.claim.role = 'authenticated';
+
+SELECT throws_ok(
+  $$ SELECT write_audit(
+       '00000000-0000-0000-0000-000000000001'::uuid,
+       'spoofed',
+       'manual_test',
+       'test-999',
+       'Spoofed',
+       '{}'::jsonb
+     ) $$,
+  '42501',
+  NULL,
+  'Raw write_audit execution is revoked from authenticated role'
+);
+
+SELECT throws_ok(
+  $$ SELECT log_admin_audit('spoofed', 'manual_test', 'test-999', 'Spoofed', '{}'::jsonb) $$,
+  '42501',
+  'Unauthorized: administrator or staff role required',
+  'log_admin_audit rejects student callers'
+);
+
+-- 2b. Switch to Super Admin and verify log_admin_audit succeeds
 SET ROLE authenticated;
 SET request.jwt.claim.sub = '00000000-0000-0000-0000-000000000001';
 SET request.jwt.claim.role = 'authenticated';
 
--- ============================================================================
--- 2. Direct write_audit RPC Test
--- ============================================================================
 SELECT lives_ok(
-  $$ SELECT write_audit(
-       '00000000-0000-0000-0000-000000000001'::uuid,
+  $$ SELECT log_admin_audit(
        'test_direct_audit',
        'manual_test',
        'test-999',
        'Direct Test Label',
        '{"foo": "bar"}'::jsonb
      ) $$,
-  'write_audit executes without error'
+  'log_admin_audit executes without error for admin'
 );
 
 SELECT results_eq(
@@ -97,7 +123,7 @@ SELECT results_eq(
      WHERE action = 'test_direct_audit' AND entity_id = 'test-999'
      LIMIT 1 $$,
   $$ VALUES ('test_direct_audit', 'manual_test', 'test-999', 'Direct Test Label', 'admin') $$,
-  'write_audit correctly populated entity_name and resolved actor_role'
+  'log_admin_audit correctly populated entity_name and resolved actor_role'
 );
 
 -- ============================================================================
@@ -138,7 +164,7 @@ END;
 $$;
 
 SELECT results_eq(
-  $$ SELECT status FROM enrollments
+  $$ SELECT status::text FROM enrollments
      WHERE user_id = '00000000-0000-0000-0000-000000000042'
        AND program_id = '00000000-0000-0000-0000-000000000043' $$,
   $$ VALUES ('revoked') $$,
@@ -172,7 +198,7 @@ END;
 $$;
 
 SELECT results_eq(
-  $$ SELECT status FROM enrollments
+  $$ SELECT status::text FROM enrollments
      WHERE user_id = '00000000-0000-0000-0000-000000000042'
        AND program_id = '00000000-0000-0000-0000-000000000043' $$,
   $$ VALUES ('active') $$,
@@ -298,7 +324,7 @@ SELECT lives_ok(
        p_day_number => 1,
        p_scheduled_at => NOW() + INTERVAL '1 day',
        p_live_platform => 'zoom',
-       p_status => 'published',
+       p_status => 'scheduled',
        p_live_url => 'https://zoom.us/j/123456789',
        p_is_link_published => true
      ) $$,

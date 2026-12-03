@@ -152,19 +152,22 @@ serve(async (req) => {
     }
     await supabaseAdmin.from("videos").delete().eq("id", video_id);
 
-    // Audit log
-    await supabaseAdmin.from("audit_log").insert({
-      actor_id: user.id,
-      action: "delete_video",
-      entity: "video",
-      entity_id: video_id,
-      entity_name: video.original_filename,
-      diff: {
+    // Audit log via SECURITY DEFINER wrapper RPC
+    const { error: auditErr } = await supabaseAdmin.rpc("log_admin_audit", {
+      p_action: "delete_video",
+      p_entity: "video",
+      p_entity_id: video_id,
+      p_entity_name: video.original_filename ?? null,
+      p_diff: {
         filename: video.original_filename,
         lesson_id: video.lesson_id,
         forced: confirm,
       },
+      p_actor_id: user.id,
     });
+    if (auditErr) {
+      console.error("Failed to record delete_video audit log:", auditErr);
+    }
 
     return new Response(
       JSON.stringify({

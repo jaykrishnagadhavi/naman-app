@@ -5,6 +5,7 @@ export type TypedSupabaseClient = SupabaseClient<Database>;
 
 export const WEB_AUTH_STORAGE_KEY = 'sb-web-auth';
 export const ADMIN_AUTH_STORAGE_KEY = 'sb-admin-auth';
+export const LANDING_AUTH_STORAGE_KEY = 'sb-landing-auth';
 
 export interface BrowserClientOptions {
   storageKey?: string;

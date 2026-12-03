@@ -4,12 +4,19 @@
   "private": true,
   "main": "./src/index.ts",
   "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./landing-public": "./src/landing-public.ts",
+    "./supabase": "./src/supabase.ts",
+    "./*": "./src/*"
+  },
   "scripts": {
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src --ext .ts"
   },
   "dependencies": {
+    "@supabase/postgrest-js": "2.118.0",
     "@supabase/supabase-js": "^2.118.0",
     "clsx": "^2.1.1",
     "tailwind-merge": "^2.6.0",

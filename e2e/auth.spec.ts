@@ -74,6 +74,6 @@ test.describe('ABrainoConscious Authentication Suite', () => {
 
     // Must render admin dashboard with management header
     await page.waitForURL((url) => url.pathname === '/');
-    await expect(page.locator('text=Platform Overview')).toBeVisible();
+    await expect(page.locator('h1:has-text("Studio Overview")')).toBeVisible();
   });
 });

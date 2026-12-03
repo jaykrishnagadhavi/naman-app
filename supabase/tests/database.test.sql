@@ -2,7 +2,7 @@
 -- Run via: pnpm db:test (supabase test db)
 
 BEGIN;
-SELECT plan(22);
+SELECT plan(26);
 
 -- ============================================================================
 -- Helper Test Variables
@@ -105,6 +105,29 @@ SELECT set_config('request.jwt.claim.role', 'authenticated', true);
 SELECT isnt_empty(
   'SELECT * FROM session_links WHERE session_id IN (SELECT id FROM program_sessions WHERE program_id = ''c1111111-1111-1111-1111-111111111111''::uuid)',
   'Enrolled student CAN read session_links for their enrolled program'
+);
+
+SELECT is_empty(
+  'SELECT * FROM session_links WHERE session_id = ''e4444444-4444-4444-4444-444444444444''::uuid',
+  'Enrolled student CANNOT read unpublished session_links row via RLS'
+);
+
+SELECT is(
+  (get_session_link('e4444444-4444-4444-4444-444444444444'::uuid)->>'reason'),
+  'not_published',
+  'get_session_link refuses unpublished session link for enrolled student'
+);
+
+SELECT is(
+  (get_session_link('e1111111-1111-1111-1111-111111111111'::uuid)->>'reason'),
+  'ended',
+  'get_session_link enforces ended / join-window guard for enrolled student'
+);
+
+SELECT is(
+  (get_session_recording('e1111111-1111-1111-1111-111111111111'::uuid)->>'ok'),
+  'true',
+  'get_session_recording returns visible recording for enrolled student without errors'
 );
 
 SELECT is(

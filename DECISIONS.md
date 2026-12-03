@@ -403,3 +403,21 @@ The encoder preserves aspect ratio without upscaling, resets timestamps, supplie
 Student tickets last five minutes and renew on the heartbeat. Native HLS uses authenticated path routes with renewal. iPhone Safari still needs a physical-device check.
 
 Migration 20261127000001 serializes stream starts per account and device removal quota checks. It was rehearsed on a fresh local database. Both playback pgTAP suites passed. Seven older database suites still fail or stop early, including obsolete program columns, a missing test helper and an enrolled live-link assertion. Remote migration history remains blocked by HTTP 403. This validation does not establish launch readiness.
+
+## Step 13 Architecture & Decisions (30 November 2026)
+
+### 1. Temporary Google-Only Student Auth Switch (`VITE_EMAIL_AUTH_ENABLED`)
+- **Decision**: Default `VITE_EMAIL_AUTH_ENABLED` to `false` in `apps/web` and `apps/admin` (`apps/web/.env.test` sets `true` so existing Playwright email auth flows continue running locally without mocking Google OAuth).
+- **Rationale**: Supabase's built-in mailer is strictly rate-limited and only delivers to project team members until custom SMTP (Resend) is configured. When `false`, student `/login` and `/signup` display **Continue with Google** exclusively (preserving `?program=` query attribution), and `/forgot-password`, `/reset-password`, and `/verify-email` redirect cleanly to `/login?notice=email_disabled`. Admin login continues to surface Google OAuth first with an emergency password fallback toggle. Flipping `VITE_EMAIL_AUTH_ENABLED=true` post-Resend restores student email signup/reset without code changes.
+
+### 2. Landing Bundle Splitting & Lightweight PostgREST Client
+- **Decision**: Split marketing-only UI components into lightweight `@abrainoconscious/ui` subpath exports (`landing`, `landing-hero`, `landing-dialog`, `landing-legal`) with a Zod-free runtime helper (`landing-runtime.ts`) and replaced `@supabase/supabase-js` on `apps/landing` with a dedicated `PostgrestClient<Database>` wrapper (`createLandingRestClient`).
+- **Rationale**: Anonymous public landing routes only read public/published RPCs and submit waitlist interest — they do not need GoTrue auth, Realtime, Storage, Tiptap, FloatingUI, or Zod validation at startup. Combined with non-blocking Google Fonts (`display=optional`), image dimension/priority hints, and `content-visibility: auto` on below-the-fold sections, Mobile Lighthouse scores on `apps/landing` reached **94 Performance, 100 Accessibility, 100 Best Practices, 100 SEO**.
+
+### 3. Draft / Private Preview / Publish CMS & Public RLS Hardening
+- **Decision**: Added draft vs published separation on `site_content`, expiring SHA-256-hashed `landing_preview_tokens` (`get_landing_preview_content`), `testimonials.is_sample` / `is_published` filtering, and restricted direct anonymous reads of `site_settings` in `20261128000001_landing_cms_and_content_security.sql`.
+- **Rationale**: Cross-origin previews between `admin` and `landing` cannot share localStorage or Admin session cookies, so short-lived hashed tokens enable safe inspection on `/preview?token=...` (marked `noindex, nofollow` and excluded from `sitemap.xml`) before publishing to live visitors. Public `site_settings` access goes through `get_public_site_settings()` so internal operational settings remain protected, and all Admin CMS mutations log diffs through `log_admin_audit`.
+
+### 4. Legal Drafts, Crisis Helplines & Role Separation
+- **Decision**: Seeded `/privacy`, `/terms`, `/refund-policy`, and `/support` (`Tele-MANAS 14416 / 1800-891-4416`, `KIRAN 1800-599-0019`, `Vandrevala`) with explicit pre-launch verification notices, and restricted Legal & Helplines edits to `Super Admin` (`admin`) while letting `Staff` prepare landing copy drafts and testimonials/FAQs.
+- **Rationale**: Allows editorial delegation without letting non-admin staff alter compliance disclosures or emergency helpline numbers unreviewed before launch.

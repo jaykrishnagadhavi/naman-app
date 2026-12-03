@@ -1,18 +1,25 @@
 import React, { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { AuthSplitLayout, useAuth, Button } from '@abrainoconscious/ui';
-import { ForgotPasswordSchema, mapAuthError, getAppUrl } from '@abrainoconscious/shared';
+import { ForgotPasswordSchema, mapAuthError, getAppUrl, sanitizeProgramSlug } from '@abrainoconscious/shared';
+import { isWebEmailAuthEnabled } from '../../lib/env';
 import { AlertCircle, CheckCircle2, ArrowLeft } from 'lucide-react';
 
 export const ForgotPasswordPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const { sendPasswordReset } = useAuth();
-  const programParam = searchParams.get('program');
+  const programParam = sanitizeProgramSlug(searchParams.get('program'));
 
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  if (!isWebEmailAuthEnabled()) {
+    const query = new URLSearchParams({ notice: 'email_disabled' });
+    if (programParam) query.set('program', programParam);
+    return <Navigate to={`/login?${query.toString()}`} replace />;
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

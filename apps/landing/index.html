@@ -3,33 +3,64 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>ABrainoConscious by Naman — Live Challenges & Self-Growth Courses</title>
-    <meta name="description" content="Master your mind, emotions, studies and habits with Naman. Educational live challenges and structured courses across Emotional, Mental, Academic, and Personal growth pillars." />
-    <meta property="og:title" content="ABrainoConscious by Naman — Four Pillars of Growth" />
-    <meta property="og:description" content="Turn Naman's YouTube frameworks into structured daily habits, live challenges, and deep clarity." />
-    <meta property="og:type" content="website" />
-    <meta property="og:image" content="/img/brand/logo-960.webp" />
-    <link rel="icon" type="image/webp" href="/img/brand/logo-480.webp" />
+    <title>ABrainoConscious by Naman — Four Pillars of Personal Growth</title>
+    <meta
+      data-rh="true"
+      name="description"
+      content="Master your mind, emotions, studies, and daily habits with Naman. Educational live cohorts and structured courses across Emotional, Mental, Academic, and Personal growth."
+    />
+    <meta data-rh="true" property="og:title" content="ABrainoConscious by Naman — Four Pillars of Personal Growth" />
+    <meta
+      data-rh="true"
+      property="og:description"
+      content="Practical cohorts and focused courses across emotional resilience, mental clarity, academic mastery, and personal momentum."
+    />
+    <meta data-rh="true" property="og:type" content="website" />
+    <meta data-rh="true" property="og:image" content="/img/brand/logo-960.webp" />
+    <meta name="theme-color" content="#040C0E" />
+
+    <!-- Full Favicon Set -->
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48x48.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+
+    <!-- Fonts preconnect (loaded asynchronously after initial paint in main.tsx) & Preloaded Hero Portrait -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "EducationalOrganization",
-      "name": "ABrainoConscious",
-      "url": "https://abrainoconscious.com",
-      "founder": {
-        "@type": "Person",
-        "name": "Naman"
-      },
-      "description": "Educational platform helping people grow emotionally, mentally, academically, and personally."
-    }
-    </script>
+    <link
+      rel="preload"
+      as="image"
+      fetchpriority="high"
+      href="/img/naman/naman-header-960.avif"
+      type="image/avif"
+      imagesrcset="/img/naman/naman-header-480.avif 480w, /img/naman/naman-header-960.avif 960w"
+      imagesizes="(max-width: 1024px) 92vw, 448px"
+    />
   </head>
   <body class="bg-[#040C0E] text-[#E1E8EA]">
-    <div id="root"></div>
+    <!-- Pre-rendered semantic initial shell for instant paint and non-JS crawlers (hydrated cleanly by React) -->
+    <div id="root">
+      <main style="max-width: 72rem; margin: 0 auto; padding: 3rem 1.5rem; font-family: system-ui, sans-serif;">
+        <p style="font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: #F5871F;">
+          ABrainoConscious by Naman
+        </p>
+        <h1 style="font-size: 2.25rem; font-weight: 700; color: #F8FAFA; margin: 0.5rem 0 1rem;">
+          Master Your Mind, Emotions, Studies &amp; Habits — Together.
+        </h1>
+        <p style="max-width: 42rem; color: #98AAB0; line-height: 1.6;">
+          Educational live cohorts and structured courses across Emotional Resilience, Mental Clarity, Academic Mastery, and Personal Momentum. Educational only; not clinical therapy or medical advice.
+        </p>
+        <nav aria-label="Legal and support" style="margin-top: 2rem; display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.875rem;">
+          <a href="/privacy" style="color: #F5871F;">Privacy Policy</a>
+          <a href="/terms" style="color: #F5871F;">Terms of Service</a>
+          <a href="/refund-policy" style="color: #F5871F;">Refund Policy</a>
+          <a href="/support" style="color: #F5871F;">Crisis Support &amp; Helplines</a>
+        </nav>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

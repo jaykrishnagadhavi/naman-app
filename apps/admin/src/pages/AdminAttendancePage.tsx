@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 
 export const AdminAttendancePage: React.FC = () => {
-  const { supabase, profile } = useAuth();
+  const { supabase } = useAuth();
 
   const [selectedProgramId, setSelectedProgramId] = useState<string>('');
   const [lowEngagementOnly, setLowEngagementOnly] = useState<boolean>(false);
@@ -135,17 +135,17 @@ export const AdminAttendancePage: React.FC = () => {
       downloadCsv(`attendance-students-${selectedProgramId.slice(0, 8)}.csv`, csv);
     }
 
-    // Audit Log
-    const { data: { user } } = await supabase.auth.getUser();
-    await supabase.from('audit_log').insert({
-      actor_id: user?.id,
-      actor_role: profile?.role || 'admin',
-      action: 'attendance.export_csv',
-      entity: 'session_attendance',
-      entity_id: selectedProgramId,
-      entity_name: progTitle || 'Attendance Export',
-      diff: { program: progTitle, view: activeView },
+    // Audit Log via SECURITY DEFINER wrapper RPC
+    const { error: auditErr } = await supabase.rpc('log_admin_audit', {
+      p_action: 'attendance.export_csv',
+      p_entity: 'session_attendance',
+      p_entity_id: selectedProgramId,
+      p_entity_name: progTitle || 'Attendance Export',
+      p_diff: { program: progTitle, view: activeView },
     });
+    if (auditErr) {
+      console.error('Failed to record attendance export audit log:', auditErr);
+    }
   };
 
   return (

@@ -26,6 +26,7 @@ import {
   ProgramRow,
   convertSrtToVtt,
   validateAttachmentFile,
+  type LessonType,
 } from '@abrainoconscious/shared';
 import {
   createVideoUploadToken,
@@ -45,9 +46,7 @@ import {
   ChevronRight,
   Video,
   FileText,
-  Volume2,
-  HelpCircle,
-  FileCheck,
+  Link as LinkIcon,
   CheckCircle2,
   AlertTriangle,
   Loader2,
@@ -96,7 +95,7 @@ export interface LessonData {
   program_id?: string;
   section_id: string;
   title: string;
-  type: 'video' | 'text' | 'audio' | 'quiz' | 'assignment';
+  type: LessonType;
   sort_order: number;
   duration_seconds: number;
   is_free_preview: boolean;
@@ -151,14 +150,12 @@ const SortableLessonTreeItem: React.FC<{
     switch (lesson.type) {
       case 'video':
         return <Video className="h-3.5 w-3.5 text-amber-400 shrink-0" />;
-      case 'audio':
-        return <Volume2 className="h-3.5 w-3.5 text-cyan-400 shrink-0" />;
       case 'text':
         return <FileText className="h-3.5 w-3.5 text-emerald-400 shrink-0" />;
-      case 'quiz':
-        return <HelpCircle className="h-3.5 w-3.5 text-purple-400 shrink-0" />;
-      case 'assignment':
-        return <FileCheck className="h-3.5 w-3.5 text-blue-400 shrink-0" />;
+      case 'pdf':
+        return <FileText className="h-3.5 w-3.5 text-amber-400 shrink-0" />;
+      case 'link':
+        return <LinkIcon className="h-3.5 w-3.5 text-blue-400 shrink-0" />;
       default:
         return <FileText className="h-3.5 w-3.5 text-[#8D9FA4] shrink-0" />;
     }
@@ -1599,9 +1596,8 @@ export const AdminCourseBuilderPage: React.FC = () => {
                     >
                       <option value="video">Video (Self-Hosted HLS)</option>
                       <option value="text">Text / Article</option>
-                      <option value="audio">Audio Guided</option>
-                      <option value="quiz">Quiz / Assessment</option>
-                      <option value="assignment">Assignment</option>
+                      <option value="pdf">PDF Document</option>
+                      <option value="link">External Link</option>
                     </select>
                   </div>
 

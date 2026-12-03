@@ -1,19 +1,21 @@
 import React, { useState } from 'react';
-import { Check, ShieldCheck, Play, ArrowRight } from 'lucide-react';
-import { cn, formatPaise } from '@abrainoconscious/shared';
-import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from './Feedback';
+import { Check, ShieldCheck, Play, ArrowRight, ChevronDown } from 'lucide-react';
+import { cn, formatPaise } from '@abrainoconscious/shared/landing-public';
 import { Button } from './Button';
 
 // Pricing Card
 export interface PricingCardProps {
   title: string;
   badge?: string;
+  ribbon?: string;
   description: string;
   pricePaise: number;
   compareAtPricePaise?: number;
   features: string[];
   isFeatured?: boolean;
   ctaText?: string;
+  guaranteeText?: string | null;
+  pricingSubtitle?: string;
   onJoin?: () => void;
   className?: string;
 }
@@ -21,60 +23,74 @@ export interface PricingCardProps {
 export const PricingCard: React.FC<PricingCardProps> = ({
   title,
   badge,
+  ribbon,
   description,
   pricePaise,
   compareAtPricePaise,
   features,
   isFeatured = false,
   ctaText = 'Join Program Now',
+  guaranteeText = null,
+  pricingSubtitle,
   onJoin,
   className
 }) => {
+  const isFree = pricePaise === 0;
+  const labelPill = ribbon || badge;
+
   return (
     <div
       className={cn(
-        'relative flex flex-col justify-between rounded-3xl border p-8 transition-all duration-300 text-white shadow-xl',
+        'relative flex flex-col justify-between rounded-3xl border p-8 transition-all duration-300 text-[var(--color-text-body,white)] shadow-xl',
         isFeatured
-          ? 'border-amber-500 bg-gradient-to-b from-[#152B30] to-[#081619] shadow-glow scale-[1.02]'
-          : 'border-[#1A373E] bg-[#0E2024] hover:border-[#1A373E]/80',
+          ? 'border-amber-500 bg-gradient-to-b from-[#152B30] to-[#081619] text-white shadow-glow md:scale-[1.02]'
+          : 'border-[var(--color-border,#1A373E)] bg-[var(--color-surface-2,#0E2024)] hover:border-[#F5871F]/50',
         className
       )}
     >
-      {badge && (
+      {labelPill && (
         <div className="absolute -top-3.5 left-8 rounded-full bg-gradient-to-r from-amber-500 to-amber-600 px-3.5 py-1 text-xs font-bold text-black shadow-md uppercase tracking-wide">
-          {badge}
+          {labelPill}
         </div>
       )}
 
       <div className="space-y-6">
         <div className="space-y-2">
-          <h4 className="font-serif text-2xl font-bold text-[#F8FAFA]">{title}</h4>
-          <p className="text-xs text-[#8D9FA4] leading-relaxed">{description}</p>
+          <h3 className={cn('font-serif text-2xl font-bold', isFeatured ? 'text-[#F8FAFA]' : 'text-[var(--color-text-title,#F8FAFA)]')}>
+            {title}
+          </h3>
+          <p className={cn('text-xs leading-relaxed', isFeatured ? 'text-[#A9BCC1]' : 'text-[var(--color-text-muted,#8D9FA4)]')}>
+            {description}
+          </p>
         </div>
 
-        <div className="flex items-baseline gap-2 pt-2 border-t border-[#1A373E]">
-          <span className="font-serif text-4xl font-bold text-white">
-            {formatPaise(pricePaise)}
+        <div className={cn('flex items-baseline gap-2 pt-2 border-t', isFeatured ? 'border-[#1A373E]' : 'border-[var(--color-border,#1A373E)]')}>
+          <span className={cn('font-serif text-4xl font-bold', isFeatured ? 'text-white' : 'text-[var(--color-text-title,white)]')}>
+            {isFree ? 'Free' : formatPaise(pricePaise)}
           </span>
-          {compareAtPricePaise && (
+          {!isFree && compareAtPricePaise && compareAtPricePaise > pricePaise && (
             <span className="text-sm text-[#8D9FA4] line-through">
               {formatPaise(compareAtPricePaise)}
             </span>
           )}
-          <span className="text-xs text-amber-400 font-semibold ml-1">One-time payment</span>
+          <span className="text-xs text-amber-500 font-semibold ml-1">
+            {pricingSubtitle ?? (isFree ? 'Open free access' : 'Payments opening soon')}
+          </span>
         </div>
 
-        <div className="space-y-3 pt-2">
-          <span className="text-[11px] font-semibold text-white uppercase tracking-wider block">
-            What's Included:
-          </span>
-          {features.map((feat, i) => (
-            <div key={i} className="flex items-start gap-2.5 text-xs text-[#E1E8EA]">
-              <Check className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
-              <span>{feat}</span>
-            </div>
-          ))}
-        </div>
+        {features.length > 0 && (
+          <div className="space-y-3 pt-2">
+            <span className={cn('text-[11px] font-semibold uppercase tracking-wider block', isFeatured ? 'text-white' : 'text-[var(--color-text-title,white)]')}>
+              What's Included:
+            </span>
+            {features.map((feat, i) => (
+              <div key={i} className={cn('flex items-start gap-2.5 text-xs', isFeatured ? 'text-[#E1E8EA]' : 'text-[var(--color-text-body,#E1E8EA)]')}>
+                <Check className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
+                <span>{feat}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="pt-8 space-y-3">
@@ -86,10 +102,12 @@ export const PricingCard: React.FC<PricingCardProps> = ({
         >
           {ctaText} <ArrowRight className="h-4 w-4 ml-1.5" />
         </Button>
-        <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#8D9FA4]">
-          <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-          <span>7-Day Money-Back Guarantee</span>
-        </div>
+        {guaranteeText && (
+          <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#8D9FA4]">
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+            <span>{guaranteeText}</span>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -105,23 +123,50 @@ export const FaqAccordion: React.FC<{ items: FaqItem[]; className?: string }> = 
   items,
   className
 }) => {
+  const [openIdx, setOpenIdx] = useState<number | null>(null);
+
   return (
-    <Accordion type="single" collapsible className={cn('w-full space-y-3', className)}>
-      {items.map((item, idx) => (
-        <AccordionItem
-          key={idx}
-          value={`item-${idx}`}
-          className="rounded-xl border border-[#1A373E] bg-[#081619] px-5 py-1 text-white shadow-ambient data-[state=open]:border-amber-500/40"
-        >
-          <AccordionTrigger className="font-serif text-sm sm:text-base font-semibold text-[#F8FAFA] hover:text-amber-400 text-left py-4">
-            {item.question}
-          </AccordionTrigger>
-          <AccordionContent className="text-xs text-[#8D9FA4] leading-relaxed pb-4 pt-1 border-t border-[#1A373E]/50">
-            {item.answer}
-          </AccordionContent>
-        </AccordionItem>
-      ))}
-    </Accordion>
+    <div className={cn('w-full space-y-3', className)}>
+      {items.map((item, idx) => {
+        const isOpen = openIdx === idx;
+        const panelId = `faq-panel-${idx}`;
+        return (
+          <div
+            key={idx}
+            data-state={isOpen ? 'open' : 'closed'}
+            className={cn(
+              'rounded-xl border bg-[#081619] px-5 py-1 text-white shadow-ambient transition-colors',
+              isOpen ? 'border-amber-500/40' : 'border-[#1A373E]'
+            )}
+          >
+            <button
+              type="button"
+              aria-expanded={isOpen}
+              aria-controls={panelId}
+              onClick={() => setOpenIdx(isOpen ? null : idx)}
+              className="flex w-full items-center justify-between gap-4 py-4 font-serif text-sm sm:text-base font-semibold text-[#F8FAFA] hover:text-amber-400 text-left transition-colors"
+            >
+              <span>{item.question}</span>
+              <ChevronDown
+                className={cn(
+                  'h-4 w-4 shrink-0 text-amber-500 transition-transform duration-200',
+                  isOpen && 'rotate-180'
+                )}
+              />
+            </button>
+            {isOpen && (
+              <div
+                id={panelId}
+                role="region"
+                className="text-xs text-[#8D9FA4] leading-relaxed pb-4 pt-1 border-t border-[#1A373E]/50"
+              >
+                {item.answer}
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
   );
 };
 
@@ -179,98 +224,50 @@ export const YouTubeVideoCard: React.FC<YouTubeVideoCardProps> = ({
       </div>
 
       <div className="p-4 space-y-1">
-        <h4 className="font-serif text-sm font-semibold text-[#F8FAFA] line-clamp-2">
+        <h3 className="font-serif text-sm font-semibold text-[#F8FAFA] line-clamp-2">
           {title}
-        </h4>
+        </h3>
         <span className="text-[11px] text-amber-400 font-medium">Free on YouTube</span>
       </div>
     </div>
   );
 };
 
-// Pillar Card
-export interface PillarCardProps {
-  title: string;
-  tagline: string;
-  description: string;
-  icon: React.ReactNode;
-  accentColor?: string;
-  programsCount?: number;
-  onClick?: () => void;
-  className?: string;
-}
-
-export const PillarCard: React.FC<PillarCardProps> = ({
-  title,
-  tagline,
-  description,
-  icon,
-  programsCount = 3,
-  onClick,
-  className
-}) => {
-  return (
-    <div
-      onClick={onClick}
-      className={cn(
-        'group flex flex-col justify-between rounded-2xl border border-[#1A373E] bg-[#0E2024] p-6 text-white shadow-ambient transition-all duration-300 hover:border-amber-500/50 hover:shadow-lift hover:-translate-y-1 cursor-pointer select-none',
-        className
-      )}
-    >
-      <div className="space-y-4">
-        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-[#152B30] text-amber-500 shadow-inner group-hover:scale-110 transition-transform">
-          {icon}
-        </div>
-        <div>
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-400">
-            {tagline}
-          </span>
-          <h4 className="font-serif text-xl font-bold text-[#F8FAFA] mt-0.5">
-            {title}
-          </h4>
-        </div>
-        <p className="text-xs text-[#8D9FA4] leading-relaxed">
-          {description}
-        </p>
-      </div>
-
-      <div className="mt-6 pt-3 border-t border-[#1A373E] flex items-center justify-between text-xs text-[#8D9FA4]">
-        <span>{programsCount} Programs Available</span>
-        <span className="text-amber-500 font-medium group-hover:translate-x-1 transition-transform">
-          Explore &rarr;
-        </span>
-      </div>
-    </div>
-  );
-};
+export { PillarCard, type PillarCardProps } from './PillarCard';
 
 // Sticky Mobile Bottom CTA Bar
 export interface StickyCtaBarProps {
   title?: string;
   pricePaise?: number;
+  subtitle?: string;
+  ctaLabel?: string;
   onJoin: () => void;
   className?: string;
 }
 
 export const StickyCtaBar: React.FC<StickyCtaBarProps> = ({
-  title = 'Join ABrainoConscious',
-  pricePaise = 99900,
+  title = 'ABrainoConscious Programs',
+  pricePaise,
+  subtitle = 'Free courses open • Sign in with Google',
+  ctaLabel = 'JOIN NOW',
   onJoin,
   className
 }) => {
   return (
     <div
       className={cn(
-        'fixed bottom-0 left-0 right-0 z-40 block sm:hidden border-t border-[#1A373E] bg-[#081619]/95 px-4 py-3 backdrop-blur-md text-white shadow-2xl',
+        'fixed bottom-0 left-0 right-0 z-40 block sm:hidden border-t border-[var(--color-border,#1A373E)] bg-[var(--color-surface-1,#081619)]/95 px-4 py-3 backdrop-blur-md text-[var(--color-text-title,white)] shadow-2xl',
         className
       )}
     >
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="font-serif text-xs font-bold text-[#F8FAFA] truncate">{title}</p>
+          <p className="font-serif text-xs font-bold text-[var(--color-text-title,#F8FAFA)] truncate">{title}</p>
           <div className="flex items-baseline gap-1.5 text-xs">
-            <span className="font-bold text-amber-500">{formatPaise(pricePaise)}</span>
-            <span className="text-[10px] text-[#8D9FA4]">7-day refund guarantee</span>
+            {typeof pricePaise === 'number' && pricePaise > 0 && (
+              <span className="font-bold text-amber-500">{formatPaise(pricePaise)}</span>
+            )}
+            <span className="text-[10px] text-[var(--color-text-muted,#8D9FA4)] truncate">{subtitle}</span>
           </div>
         </div>
         <button
@@ -278,7 +275,7 @@ export const StickyCtaBar: React.FC<StickyCtaBarProps> = ({
           onClick={onJoin}
           className="shrink-0 rounded-xl bg-amber-500 px-5 py-2.5 text-xs font-bold text-black shadow-md hover:bg-amber-400 active:bg-amber-600 transition-colors"
         >
-          JOIN NOW
+          {ctaLabel}
         </button>
       </div>
     </div>

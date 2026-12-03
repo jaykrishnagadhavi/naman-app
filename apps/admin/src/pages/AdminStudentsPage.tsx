@@ -475,17 +475,17 @@ export const AdminStudentsPage: React.FC = () => {
     const filename = `students-directory-${new Date().toISOString().slice(0, 10)}.csv`;
     downloadCsv(filename, csvData);
 
-    // Audit Log Entry for CSV export
-    const { data: { user } } = await supabase.auth.getUser();
-    await supabase.from('audit_log').insert({
-      actor_id: user?.id,
-      actor_role: currentAdminProfile?.role || 'admin',
-      action: 'students.export_csv',
-      entity: 'profiles',
-      entity_id: 'export',
-      entity_name: 'Students Directory CSV Export',
-      diff: { count: exportResult.students.length, filters: { searchQuery, selectedProgramFilter } },
+    // Audit Log Entry for CSV export via SECURITY DEFINER wrapper RPC
+    const { error: auditErr } = await supabase.rpc('log_admin_audit', {
+      p_action: 'students.export_csv',
+      p_entity: 'profiles',
+      p_entity_id: 'export',
+      p_entity_name: 'Students Directory CSV Export',
+      p_diff: { count: exportResult.students.length, filters: { searchQuery, selectedProgramFilter } },
     });
+    if (auditErr) {
+      console.error('Failed to record students.export_csv audit log:', auditErr);
+    }
   };
 
   // Bulk Selection Handlers

@@ -643,7 +643,7 @@ export const AdminProgramEditorPage: React.FC = () => {
                   >
                     <div className="font-serif text-xs font-bold text-white">Self-Paced Video Course</div>
                     <div className="text-[11px] text-[#8D9FA4] mt-1">
-                      Pre-recorded video curriculum with modules and quizzes.
+                      Pre-recorded video curriculum with structured sections and lessons.
                     </div>
                   </button>
                 </div>

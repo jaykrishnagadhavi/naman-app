@@ -25,7 +25,7 @@ SELECT lives_ok(
 
 -- Test 3: get_catalog result contains no drafts for anon
 SELECT ok(
-  NOT (get_catalog()->'items'::text LIKE '%"status": "draft"%'),
+  NOT ((get_catalog()->'items')::text LIKE '%"status": "draft"%'),
   'get_catalog never exposes draft programs to anonymous visitors'
 );
 
@@ -71,10 +71,15 @@ SELECT is_empty(
   'Anon client cannot read session_links directly'
 );
 
--- Test 10: Anon client cannot read lesson_media table directly
+-- Test 10: Anon client cannot read paid (non-free-preview) lesson_media rows directly
 SELECT is_empty(
-  'SELECT * FROM lesson_media',
-  'Anon client cannot read lesson_media directly'
+  $$
+    SELECT lm.*
+    FROM lesson_media lm
+    JOIN lessons l ON l.id = lm.lesson_id
+    WHERE l.is_free_preview = false
+  $$,
+  'Anon client cannot read paid lesson_media rows directly'
 );
 
 SELECT * FROM finish();

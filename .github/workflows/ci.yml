@@ -38,6 +38,17 @@ jobs:
       - name: Run Tests
         run: pnpm test
 
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Start Local Supabase
+        run: supabase start
+
+      - name: Run Database pgTAP Tests
+        run: pnpm db:test
+
       - name: Run Video Service Tests
         run: pnpm video:test
 

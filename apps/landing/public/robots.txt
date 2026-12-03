@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /preview
+Disallow: /design-system
+
+Sitemap: https://abrainoconscious.com/sitemap.xml

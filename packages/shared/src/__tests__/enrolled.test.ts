@@ -196,9 +196,34 @@ describe('Step 8 Enrolled Student Queries & Security', () => {
     });
   });
 
-  it('registerPaymentInterest captures student lead without requiring payments', async () => {
+  it('registerPaymentInterest registers student lead via SECURITY DEFINER RPC', async () => {
+    const mockRpc = vi.fn().mockResolvedValue({ error: null });
+    const mockSupabase = {
+      rpc: mockRpc,
+      auth: {
+        getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'u-1' } } }),
+      },
+    } as any;
+
+    const res = await registerPaymentInterest(mockSupabase, {
+      program_id: 'p-1',
+      email: 'Student@Example.com ',
+      phone: ' +91 98765 43210 ',
+    });
+
+    expect(res.ok).toBe(true);
+    expect(mockRpc).toHaveBeenCalledWith('register_payment_interest', {
+      p_program_id: 'p-1',
+      p_email: 'student@example.com',
+      p_phone: '+91 98765 43210',
+    });
+  });
+
+  it('registerPaymentInterest falls back to direct table insert when RPC is not yet deployed (PGRST202)', async () => {
+    const mockRpc = vi.fn().mockResolvedValue({ error: { code: 'PGRST202', message: 'Could not find the function' } });
     const mockInsert = vi.fn().mockResolvedValue({ error: null });
     const mockSupabase = {
+      rpc: mockRpc,
       auth: {
         getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'u-1' } } }),
       },

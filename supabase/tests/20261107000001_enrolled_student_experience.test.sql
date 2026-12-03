@@ -3,7 +3,7 @@
 -- get_session_link, get_session_recording, and admin enrollment functions.
 
 BEGIN;
-SELECT plan(12);
+SELECT plan(15);
 
 -- ============================================================================
 -- 1. Anonymous Access Tests
@@ -85,15 +85,17 @@ SELECT throws_ok(
 );
 
 -- ============================================================================
--- 3. Anonymous Payment Interest Registration
+-- 3. Payment Interest Registration (Anonymous, Conflict-Safe & Spoof-Protected)
 -- ============================================================================
 SET ROLE anon;
--- Test 11: Anon can insert payment interest
+SET request.jwt.claim.sub = '';
+SET request.jwt.claim.role = 'anon';
+
+-- Test 11: Anon can insert payment interest without user_id
 SELECT lives_ok(
   $$
     INSERT INTO payment_interest (program_id, email)
-    VALUES ('00000000-0000-0000-0000-000000000001'::uuid, 'interested_visitor@gmail.com')
-    ON CONFLICT (program_id, email) DO NOTHING;
+    VALUES ('c2222222-2222-2222-2222-222222222222'::uuid, 'interested_visitor@gmail.com');
   $$,
   'Anonymous visitor can register payment interest'
 );
@@ -102,6 +104,39 @@ SELECT lives_ok(
 SELECT is_empty(
   'SELECT * FROM payment_interest',
   'Anon visitor cannot select rows from payment_interest'
+);
+
+-- Test 13: Anon cannot spoof user_id on insert
+SELECT throws_ok(
+  $$
+    INSERT INTO payment_interest (program_id, user_id, email)
+    VALUES ('c2222222-2222-2222-2222-222222222222'::uuid, '44444444-4444-4444-4444-444444444444'::uuid, 'spoof@gmail.com');
+  $$,
+  '42501',
+  NULL,
+  'Anonymous visitor cannot spoof user_id on payment_interest insert'
+);
+
+-- Test 14: Authenticated student can conflict-upsert lead via register_payment_interest RPC
+SET ROLE authenticated;
+SET request.jwt.claim.sub = '44444444-4444-4444-4444-444444444444';
+SET request.jwt.claim.role = 'authenticated';
+
+SELECT is(
+  (register_payment_interest('c2222222-2222-2222-2222-222222222222'::uuid, 'interested_visitor@gmail.com', '+919999888877')->>'ok'),
+  'true',
+  'Authenticated student can upsert existing payment_interest via register_payment_interest RPC'
+);
+
+-- Test 15: Authenticated student cannot spoof another user's user_id directly
+SELECT throws_ok(
+  $$
+    INSERT INTO payment_interest (program_id, user_id, email)
+    VALUES ('c2222222-2222-2222-2222-222222222222'::uuid, '33333333-3333-3333-3333-333333333333'::uuid, 'other@gmail.com');
+  $$,
+  '42501',
+  NULL,
+  'Authenticated student cannot spoof another user_id in payment_interest'
 );
 
 SELECT * FROM finish();

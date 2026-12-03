@@ -170,6 +170,81 @@ export interface UploadProgramImageResult {
   uploadedPaths: string[];
 }
 
+export interface UploadBucketImageOptions {
+  supabase: TypedSupabaseClient;
+  bucket: 'program-images' | 'site-assets';
+  pathPrefix: string;
+  widths: number[];
+  primaryWidth: number;
+  aspectRatio: number;
+  file: File;
+  crop?: ImageCropParams;
+  onProgress?: (progressPercent: number) => void;
+}
+
+export async function processAndUploadBucketImage({
+  supabase,
+  bucket,
+  pathPrefix,
+  widths,
+  primaryWidth,
+  aspectRatio,
+  file,
+  crop = { zoom: 1, position: { x: 50, y: 50 } },
+  onProgress,
+}: UploadBucketImageOptions): Promise<UploadProgramImageResult> {
+  const validation = await validateImageFile(file);
+  if (!validation.valid) {
+    throw new Error(validation.error || 'Invalid image file');
+  }
+
+  onProgress?.(15);
+
+  const img = await loadImageElement(file);
+  onProgress?.(30);
+
+  const blobs: { width: number; blob: Blob }[] = [];
+  for (const w of widths) {
+    const blob = await renderWebpRendition(img, w, aspectRatio, crop);
+    blobs.push({ width: w, blob });
+  }
+
+  onProgress?.(55);
+
+  const timestamp = Date.now();
+  const srcset: Record<string, string> = {};
+  const uploadedPaths: string[] = [];
+  const totalRenditions = blobs.length;
+  let completedRenditions = 0;
+
+  for (const item of blobs) {
+    const storagePath = `${pathPrefix}-${timestamp}-${item.width}.webp`;
+    const { error: uploadError } = await supabase.storage
+      .from(bucket)
+      .upload(storagePath, item.blob, {
+        contentType: 'image/webp',
+        cacheControl: '31536000',
+        upsert: false,
+      });
+
+    if (uploadError) {
+      throw new Error(`Failed to upload image (${item.width}w): ${uploadError.message}`);
+    }
+
+    uploadedPaths.push(storagePath);
+
+    const { data: { publicUrl } } = supabase.storage.from(bucket).getPublicUrl(storagePath);
+    srcset[item.width.toString()] = publicUrl;
+
+    completedRenditions++;
+    const progress = Math.round(55 + (completedRenditions / totalRenditions) * 45);
+    onProgress?.(progress);
+  }
+
+  const primaryUrl = srcset[primaryWidth.toString()] || srcset[widths[0].toString()];
+  return { primaryUrl, srcset, uploadedPaths };
+}
+
 /**
  * End-to-end program image pipeline:
  * 1. Validates magic bytes & file size (<=10MB).
@@ -185,73 +260,50 @@ export async function processAndUploadProgramImage({
   crop = { zoom: 1, position: { x: 50, y: 50 } },
   onProgress,
 }: UploadProgramImageOptions): Promise<UploadProgramImageResult> {
-  // 1. Validate magic bytes
-  const validation = await validateImageFile(file);
-  if (!validation.valid) {
-    throw new Error(validation.error || 'Invalid image file');
-  }
+  return processAndUploadBucketImage({
+    supabase,
+    bucket: 'program-images',
+    pathPrefix: `programs/${programId}/${kind}`,
+    widths: TARGET_WIDTHS_BY_KIND[kind],
+    primaryWidth: PRIMARY_WIDTH_BY_KIND[kind],
+    aspectRatio: ASPECT_RATIO_BY_KIND[kind],
+    file,
+    crop,
+    onProgress,
+  });
+}
 
-  onProgress?.(15);
-
-  // 2. Decode image and generate renditions
-  const img = await loadImageElement(file);
-  onProgress?.(30);
-
-  const widths = TARGET_WIDTHS_BY_KIND[kind];
-  const ratio = ASPECT_RATIO_BY_KIND[kind];
-  const primaryWidth = PRIMARY_WIDTH_BY_KIND[kind];
-
-  const blobs: { width: number; blob: Blob }[] = [];
-  for (const w of widths) {
-    const blob = await renderWebpRendition(img, w, ratio, crop);
-    blobs.push({ width: w, blob });
-  }
-
-  onProgress?.(55);
-
-  // 3. Upload all renditions under programs/<programId>/<kind>-<timestamp>-<width>.webp
-  const timestamp = Date.now();
-  const srcset: Record<string, string> = {};
-  const uploadedPaths: string[] = [];
-
-  const totalRenditions = blobs.length;
-  let completedRenditions = 0;
-
-  for (const item of blobs) {
-    const storagePath = `programs/${programId}/${kind}-${timestamp}-${item.width}.webp`;
-
-    const { error: uploadError } = await supabase.storage
-      .from('program-images')
-      .upload(storagePath, item.blob, {
-        contentType: 'image/webp',
-        cacheControl: '31536000', // 1 year immutable cache
-        upsert: false,
-      });
-
-    if (uploadError) {
-      throw new Error(`Failed to upload ${kind} image (${item.width}w): ${uploadError.message}`);
-    }
-
-    uploadedPaths.push(storagePath);
-
-    const { data: { publicUrl } } = supabase.storage
-      .from('program-images')
-      .getPublicUrl(storagePath);
-
-    srcset[item.width.toString()] = publicUrl;
-
-    completedRenditions++;
-    const progress = Math.round(55 + (completedRenditions / totalRenditions) * 45);
-    onProgress?.(progress);
-  }
-
-  const primaryUrl = srcset[primaryWidth.toString()] || srcset[widths[0].toString()];
-
-  return {
-    primaryUrl,
-    srcset,
-    uploadedPaths,
-  };
+/**
+ * Uploads editorial landing assets (creator portraits, testimonial avatars, hero visuals)
+ * safely into the 'site-assets' bucket with magic-byte validation, WebP encoding, and EXIF stripping.
+ */
+export async function processAndUploadSiteAssetImage({
+  supabase,
+  folder,
+  aspectRatio = 4 / 5,
+  file,
+  crop = { zoom: 1, position: { x: 50, y: 50 } },
+  onProgress,
+}: {
+  supabase: TypedSupabaseClient;
+  folder: 'creator' | 'testimonials' | 'channel' | 'hero';
+  aspectRatio?: number;
+  file: File;
+  crop?: ImageCropParams;
+  onProgress?: (progressPercent: number) => void;
+}): Promise<UploadProgramImageResult> {
+  const safeFolder = folder.replace(/[^a-z0-9_-]/gi, '').toLowerCase() || 'misc';
+  return processAndUploadBucketImage({
+    supabase,
+    bucket: 'site-assets',
+    pathPrefix: `landing/${safeFolder}/${safeFolder}`,
+    widths: [480, 960],
+    primaryWidth: 960,
+    aspectRatio,
+    file,
+    crop,
+    onProgress,
+  });
 }
 
 /**

@@ -303,17 +303,17 @@ export async function adminSetBlockedStatus(
 
     if (updErr) throw updErr;
 
-    // Log in audit_log
-    const { data: { user } } = await supabase.auth.getUser();
-    await supabase.from('audit_log').insert({
-      actor_id: user?.id,
-      actor_role: 'admin',
-      action: params.blocked ? 'student.blocked' : 'student.unblocked',
-      entity: 'profiles',
-      entity_id: params.userId,
-      entity_name: params.userId,
-      diff: { is_blocked: params.blocked, reason: params.reason },
+    // Log via SECURITY DEFINER audit wrapper RPC
+    const { error: auditErr } = await supabase.rpc('log_admin_audit', {
+      p_action: params.blocked ? 'student.blocked' : 'student.unblocked',
+      p_entity: 'profiles',
+      p_entity_id: params.userId,
+      p_entity_name: params.userId,
+      p_diff: { is_blocked: params.blocked, reason: params.reason },
     });
+    if (auditErr) {
+      console.error('Failed to record student block audit log:', auditErr);
+    }
   }
 
   return { ok: true, user_id: params.userId, is_blocked: params.blocked };

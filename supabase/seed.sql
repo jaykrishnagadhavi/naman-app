@@ -429,22 +429,38 @@ VALUES
   );
 
 -- Protected links: 3 with live_url, 2 with recording_url
-INSERT INTO session_links (session_id, live_url, recording_url)
+INSERT INTO session_links (
+  session_id,
+  live_url,
+  recording_url,
+  link_published_at,
+  link_published_by,
+  recording_visible
+)
 VALUES
   (
     'e1111111-1111-1111-1111-111111111111',
     'https://us02web.zoom.us/j/82736481920?pwd=secretDay1Join',
-    'https://video.abrainoconscious.com/recordings/sprint-day-1-recording.m3u8'
+    'https://video.abrainoconscious.com/recordings/sprint-day-1-recording.m3u8',
+    NOW() - INTERVAL '3 days',
+    '11111111-1111-1111-1111-111111111111',
+    true
   ),
   (
     'e2222222-2222-2222-2222-222222222222',
     'https://us02web.zoom.us/j/82736481920?pwd=secretDay2Join',
-    'https://video.abrainoconscious.com/recordings/sprint-day-2-recording.m3u8'
+    'https://video.abrainoconscious.com/recordings/sprint-day-2-recording.m3u8',
+    NOW() - INTERVAL '2 days',
+    '11111111-1111-1111-1111-111111111111',
+    true
   ),
   (
     'e4444444-4444-4444-4444-444444444444',
     'https://us02web.zoom.us/j/82736481920?pwd=secretDay4JoinLiveNow',
-    NULL
+    NULL,
+    NULL,
+    NULL,
+    false
   );
 
 -- ============================================================================
@@ -691,7 +707,7 @@ VALUES
   );
 
 -- ============================================================================
--- 9. Progress, Attendance, Reviews, Certificates, Quizzes & Badges
+-- 9. Progress, Attendance, Reviews & Certificates
 -- ============================================================================
 -- Attendance for student_enrolled in Day 1 and Day 2
 INSERT INTO session_attendance (user_id, session_id, attended_at, duration_minutes)
@@ -728,48 +744,6 @@ VALUES
 INSERT INTO certificates (certificate_code, user_id, program_id, title, issued_at)
 VALUES
   ('ABC-2026-FOCUS-001', '33333333-3333-3333-3333-333333333333', 'c1111111-1111-1111-1111-111111111111', '21-Day Mental Discipline & Focus Sprint', NOW() - INTERVAL '1 day');
-
--- Quiz on Lesson 1
-INSERT INTO quizzes (id, lesson_id, title, description, passing_score_percent)
-VALUES
-  ('00000001-1111-1111-1111-111111111111', 'fee11111-1111-1111-1111-111111111111', 'Deep Work & Attention Baseline Quiz', 'Test your understanding of passive reading traps and active recall foundations.', 70);
-
-INSERT INTO quiz_questions (quiz_id, question_text, options, correct_option_index, explanation, sort_order)
-VALUES
-  (
-    '00000001-1111-1111-1111-111111111111',
-    'Why does highlighting textbook paragraphs lead to an illusion of competence?',
-    '["It uses too much physical ink", "Recognition is passive and creates familiarity without synaptic recall", "It takes longer than writing flashcards", "It strains eyesight"]'::jsonb,
-    1,
-    'Highlighting relies on recognition memory (seeing familiar words), which tricks the brain into believing it can reproduce the knowledge actively from scratch without cues.',
-    1
-  ),
-  (
-    '00000001-1111-1111-1111-111111111111',
-    'According to the Friction Rule, what is the best way to prevent phone distraction while studying?',
-    '["Relying purely on willpower", "Leaving the phone on silent face-down on your desk", "Physically putting the phone in another room or behind high friction", "Checking it once every 15 minutes"]'::jsonb,
-    2,
-    'Physical distance and effort create cognitive pause time, interrupting unconscious craving loops before they take over.',
-    2
-  ),
-  (
-    '00000001-1111-1111-1111-111111111111',
-    'What is the optimal duration of a natural human ultradian focus cycle?',
-    '["15-20 minutes", "45-60 minutes", "90-120 minutes followed by rest", "4 continuous hours without water"]'::jsonb,
-    2,
-    'Biological ultradian rhythms peak around 90 minutes before mental fatigue sets in, requiring a 15-20 minute cognitive break.',
-    3
-  );
-
--- Badges
-INSERT INTO badges (id, slug, title, description, icon_url)
-VALUES
-  ('bda11111-1111-1111-1111-111111111111', 'first-step', 'First Step Taken', 'Enrolled in your first transformational program on ABrainoConscious.', '/badges/first-step.svg'),
-  ('bda22222-2222-2222-2222-222222222222', 'seven-day-streak', '7-Day Focus Streak', 'Attended live sessions or logged study tasks 7 days consecutively.', '/badges/seven-day-streak.svg'),
-  ('bda33333-3333-3333-3333-333333333333', 'challenge-finisher', 'Challenge Finisher', 'Completed 100% of tasks and earned graduation certificate.', '/badges/challenge-finisher.svg');
-
-INSERT INTO user_badges (user_id, badge_id)
-VALUES ('33333333-3333-3333-3333-333333333333', 'bda11111-1111-1111-1111-111111111111');
 
 -- ============================================================================
 -- 10. Community Posts & Interactions
@@ -810,126 +784,277 @@ VALUES
 -- ============================================================================
 -- 11. Site Content, Testimonials, FAQs & Settings
 -- ============================================================================
-INSERT INTO site_content (key, value)
+INSERT INTO site_content (key, draft, published, value)
 VALUES
   (
     'hero',
     '{
-      "headline": "Master your mind, emotions, studies and habits — with a friend in your corner.",
-      "subhead": "Real, grounded self-growth for ambitious Indian students and professionals. Zero fluff, zero fake urgency — just practical daily systems that stick.",
-      "primary_cta": "Explore Programs",
-      "primary_cta_link": "#trending",
-      "secondary_link_text": "Already a member? Sign In",
-      "secondary_link_url": "http://localhost:5173/login",
-      "trust_line": "7-day risk-free money-back guarantee • Over 14,000 students guided"
-    }'::jsonb
+      "eyebrow": "EDUCATIONAL LIVE COHORTS & STRUCTURED COURSES",
+      "headline": "Master Your Mind, Emotions, Studies & Habits — Together.",
+      "subhead": "Step away from fragile willpower cycles. Join Naman for grounded daily cohorts and focused video courses that help you think clearly, handle pressure, study deeply, and move forward steadily.",
+      "primary_cta": "JOIN NEXT COHORT",
+      "secondary_cta": "Explore Programs",
+      "member_cta": "Already a member? Login",
+      "trust_line": "Google sign-in ready • Free lessons open • Paid cohorts opening soon",
+      "default_program_slug": ""
+    }'::jsonb,
+    '{
+      "eyebrow": "EDUCATIONAL LIVE COHORTS & STRUCTURED COURSES",
+      "headline": "Master Your Mind, Emotions, Studies & Habits — Together.",
+      "subhead": "Step away from fragile willpower cycles. Join Naman for grounded daily cohorts and focused video courses that help you think clearly, handle pressure, study deeply, and move forward steadily.",
+      "primary_cta": "JOIN NEXT COHORT",
+      "secondary_cta": "Explore Programs",
+      "member_cta": "Already a member? Login",
+      "trust_line": "Google sign-in ready • Free lessons open • Paid cohorts opening soon",
+      "default_program_slug": ""
+    }'::jsonb,
+    '{}'::jsonb
   ),
   (
-    'stats',
+    'stats_config',
     '{
-      "students": 14200,
-      "programs": 8,
-      "lessons": 64,
-      "hours": 52
-    }'::jsonb
+      "show_students": true,
+      "show_programs": true,
+      "show_lessons": true,
+      "show_hours": true,
+      "labels": {
+        "students": "Learners Joined",
+        "programs": "Published Programs",
+        "lessons": "Focused Lessons",
+        "hours": "Hours of Guidance"
+      }
+    }'::jsonb,
+    '{
+      "show_students": true,
+      "show_programs": true,
+      "show_lessons": true,
+      "show_hours": true,
+      "labels": {
+        "students": "Learners Joined",
+        "programs": "Published Programs",
+        "lessons": "Focused Lessons",
+        "hours": "Hours of Guidance"
+      }
+    }'::jsonb,
+    '{}'::jsonb
   ),
   (
     'story_panels',
-    '[
-      {"num": "01", "pillar": "Academic", "title": "The Exam Pressure Trap", "problem": "Staring at a massive syllabus, paralyzed by the fear of disappointing your parents.", "solution": "A daily active recall system that breaks revision into manageable 90-minute blocks."},
-      {"num": "02", "pillar": "Mental", "title": "The Late-Night Overthinking Loop", "problem": "Tossing in bed replay past conversations and catastrophizing your entire future.", "solution": "A 5-minute cognitive mental audit routine that empties your mind before sleep."},
-      {"num": "03", "pillar": "Personal", "title": "The Dopamine & Scrolling Pit", "problem": "Picking up your phone for a two-minute break and losing three hours to reels.", "solution": "Physical environmental friction that stops addiction before willpower even engages."},
-      {"num": "04", "pillar": "Emotional", "title": "The Isolation & Self-Doubt Wave", "problem": "Feeling completely alone in your struggles while everyone on LinkedIn seems ahead.", "solution": "A supportive peer accountability group where honest struggle is met with mentorship."},
-      {"num": "05", "pillar": "Academic", "title": "Passive Reading vs Real Retention", "problem": "Reading textbooks for 8 hours only to forget 90% by mock exam morning.", "solution": "The Feynman-Leitner hybrid method that encodes concepts into permanent memory."},
-      {"num": "06", "pillar": "Personal", "title": "The Monday Reset That Dies by Wednesday", "problem": "Starting every week with burst motivation and burning out 48 hours later.", "solution": "Micro-habits built around biological energy cycles rather than unreliable hype."}
-    ]'::jsonb
+    '{
+      "eyebrow": "How Your Reality Changes",
+      "headline": "Moving from Inner Friction to Grounded Calm",
+      "subheading": "True growth does not happen by forcing harder. It happens when you understand how attention, emotion, and daily habits actually work.",
+      "panels": [
+        {"num": "01", "pillar": "Academic", "illustration": "desk-focus", "title": "Exam Pressure & Avoidance", "beforeText": "Staring at an overwhelming syllabus for hours, paralyzed by guilt and fear of falling short.", "afterText": "Clear 90-minute active recall blocks that turn dense chapters into steady, measurable daily progress."},
+        {"num": "02", "pillar": "Mental", "illustration": "mind-untangle", "title": "The Late-Night Overthinking Loop", "beforeText": "Lying awake replaying conversations and catastrophizing decisions you have not even reached yet.", "afterText": "A calm 5-minute evening mental offload that separates real next steps from background noise."},
+        {"num": "03", "pillar": "Personal", "illustration": "phone-friction", "title": "The Endless Scroll Trap", "beforeText": "Unlocking your phone for a short break and watching two focused hours vanish into feeds.", "afterText": "Practical environment design so you protect deep attention without relying on fragile willpower."},
+        {"num": "04", "pillar": "Emotional", "illustration": "grounded-calm", "title": "Navigating Self-Doubt Alone", "beforeText": "Feeling isolated with internal pressure while everyone online looks effortlessly ahead.", "afterText": "A structured mentor-led rhythm and honest reflection tools that rebuild steady self-respect."},
+        {"num": "05", "pillar": "Academic", "illustration": "memory-map", "title": "Re-Reading Without Retention", "beforeText": "Highlighting pages all day only to go blank when you try to recall ideas from scratch.", "afterText": "Spaced recall and synthesis notes that encode understanding durably under real pressure."},
+        {"num": "06", "pillar": "Personal", "illustration": "steady-compass", "title": "The All-or-Nothing Restart Cycle", "beforeText": "Sprinting intensely on Monday and abandoning the whole routine by Wednesday afternoon.", "afterText": "Sustainable daily baselines built for imperfect days so one missed session never derails a week."}
+      ]
+    }'::jsonb,
+    '{
+      "eyebrow": "How Your Reality Changes",
+      "headline": "Moving from Inner Friction to Grounded Calm",
+      "subheading": "True growth does not happen by forcing harder. It happens when you understand how attention, emotion, and daily habits actually work.",
+      "panels": [
+        {"num": "01", "pillar": "Academic", "illustration": "desk-focus", "title": "Exam Pressure & Avoidance", "beforeText": "Staring at an overwhelming syllabus for hours, paralyzed by guilt and fear of falling short.", "afterText": "Clear 90-minute active recall blocks that turn dense chapters into steady, measurable daily progress."},
+        {"num": "02", "pillar": "Mental", "illustration": "mind-untangle", "title": "The Late-Night Overthinking Loop", "beforeText": "Lying awake replaying conversations and catastrophizing decisions you have not even reached yet.", "afterText": "A calm 5-minute evening mental offload that separates real next steps from background noise."},
+        {"num": "03", "pillar": "Personal", "illustration": "phone-friction", "title": "The Endless Scroll Trap", "beforeText": "Unlocking your phone for a short break and watching two focused hours vanish into feeds.", "afterText": "Practical environment design so you protect deep attention without relying on fragile willpower."},
+        {"num": "04", "pillar": "Emotional", "illustration": "grounded-calm", "title": "Navigating Self-Doubt Alone", "beforeText": "Feeling isolated with internal pressure while everyone online looks effortlessly ahead.", "afterText": "A structured mentor-led rhythm and honest reflection tools that rebuild steady self-respect."},
+        {"num": "05", "pillar": "Academic", "illustration": "memory-map", "title": "Re-Reading Without Retention", "beforeText": "Highlighting pages all day only to go blank when you try to recall ideas from scratch.", "afterText": "Spaced recall and synthesis notes that encode understanding durably under real pressure."},
+        {"num": "06", "pillar": "Personal", "illustration": "steady-compass", "title": "The All-or-Nothing Restart Cycle", "beforeText": "Sprinting intensely on Monday and abandoning the whole routine by Wednesday afternoon.", "afterText": "Sustainable daily baselines built for imperfect days so one missed session never derails a week."}
+      ]
+    }'::jsonb,
+    '{}'::jsonb
   ),
   (
     'empathy_questions',
-    '[
-      {"q": "Do you sit down to study with good intentions, only to find yourself scrolling reels 45 minutes later?", "tag": "Personal"},
-      {"q": "Do you feel like you are working all day, yet your syllabus never seems to move?", "tag": "Academic"},
-      {"q": "Does a single critical comment or low mock test score ruin your entire week?", "tag": "Emotional"},
-      {"q": "Are you exhausted before your day has even started, overwhelmed by mental fog?", "tag": "Mental"},
-      {"q": "Do you wish you had an honest mentor who actually understands the reality of Indian competitive exams?", "tag": "Community"}
-    ]'::jsonb
+    '{
+      "heading": "Let''s talk about YOU.",
+      "subheading": "If any of these sound familiar, you are not broken. You are navigating heavy pillars without clear, human tools.",
+      "cta_label": "Yes, this is me — Explore programs",
+      "items": [
+        {"id": "emp-1", "question": "Do you sit down to study or work with genuine intent, only to find yourself losing an hour to distraction?", "subtext": "This is rarely laziness. It is usually cognitive overload and an unmanaged nervous system seeking relief."},
+        {"id": "emp-2", "question": "Are you constantly exhausted even when you spend the whole day at your desk?", "subtext": "Switching rapidly between guilt, half-focus, and anxiety drains far more energy than calm deep work."},
+        {"id": "emp-3", "question": "Does a difficult mock test score or harsh remark derail your focus for several days?", "subtext": "Without steady emotional grounding, performance swings pull your self-worth up and down every week."},
+        {"id": "emp-4", "question": "Have you watched hours of advice videos yet still feel unclear on what to change tomorrow morning?", "subtext": "Passive inspiration fades in 48 hours. Small, repeatable daily tasks inside a guided structure build momentum."},
+        {"id": "emp-5", "question": "Do you wish you had a grounded mentor who understands Indian academic and career pressure without empty hype?", "subtext": "Real guidance meets you with honesty, practical systems, and respect for your actual daily schedule."}
+      ]
+    }'::jsonb,
+    '{
+      "heading": "Let''s talk about YOU.",
+      "subheading": "If any of these sound familiar, you are not broken. You are navigating heavy pillars without clear, human tools.",
+      "cta_label": "Yes, this is me — Explore programs",
+      "items": [
+        {"id": "emp-1", "question": "Do you sit down to study or work with genuine intent, only to find yourself losing an hour to distraction?", "subtext": "This is rarely laziness. It is usually cognitive overload and an unmanaged nervous system seeking relief."},
+        {"id": "emp-2", "question": "Are you constantly exhausted even when you spend the whole day at your desk?", "subtext": "Switching rapidly between guilt, half-focus, and anxiety drains far more energy than calm deep work."},
+        {"id": "emp-3", "question": "Does a difficult mock test score or harsh remark derail your focus for several days?", "subtext": "Without steady emotional grounding, performance swings pull your self-worth up and down every week."},
+        {"id": "emp-4", "question": "Have you watched hours of advice videos yet still feel unclear on what to change tomorrow morning?", "subtext": "Passive inspiration fades in 48 hours. Small, repeatable daily tasks inside a guided structure build momentum."},
+        {"id": "emp-5", "question": "Do you wish you had a grounded mentor who understands Indian academic and career pressure without empty hype?", "subtext": "Real guidance meets you with honesty, practical systems, and respect for your actual daily schedule."}
+      ]
+    }'::jsonb,
+    '{}'::jsonb
   ),
   (
     'how_it_works',
-    '[
-      {"step": "01", "title": "Watch the Concept", "description": "Crisp 15-minute lessons explaining the neuroscience and psychology behind the habit."},
-      {"step": "02", "title": "Execute the Daily Task", "description": "A single tangible, actionable exercise designed to take 20 minutes max."},
-      {"step": "03", "title": "Attend the Live Session", "description": "Daily live Q&A with Naman to troubleshoot roadblocks and maintain accountability."},
-      {"step": "04", "title": "Reflect in Community", "description": "Share your progress in a private circle of peers on the exact same journey."}
-    ]'::jsonb
+    '{
+      "eyebrow": "The Cohort Rhythm",
+      "headline": "A Calm Daily Cycle Built for Real Schedules",
+      "subheading": "Short, high-clarity lessons paired with practical daily reflection and live check-ins.",
+      "steps": [
+        {"number": "01", "title": "Watch the Lesson", "description": "Focused, ad-free lessons explaining the psychology and structure behind the habit.", "detail": "Clear teaching on web and mobile."},
+        {"number": "02", "title": "Do Today''s Daily Task", "description": "Complete a realistic 15-minute workbook exercise designed to immediately test the concept in your real day.", "detail": "Actionable prompts without fluff."},
+        {"number": "03", "title": "Attend the Live Session", "description": "Join live interactive Q&A sessions with Naman to work through real roadblocks together.", "detail": "Direct links and session recordings."},
+        {"number": "04", "title": "Build Consistent Habits", "description": "Review your progress day by day and turn short sprints into calm, durable routines.", "detail": "Grounded follow-through that lasts."}
+      ]
+    }'::jsonb,
+    '{
+      "eyebrow": "The Cohort Rhythm",
+      "headline": "A Calm Daily Cycle Built for Real Schedules",
+      "subheading": "Short, high-clarity lessons paired with practical daily reflection and live check-ins.",
+      "steps": [
+        {"number": "01", "title": "Watch the Lesson", "description": "Focused, ad-free lessons explaining the psychology and structure behind the habit.", "detail": "Clear teaching on web and mobile."},
+        {"number": "02", "title": "Do Today''s Daily Task", "description": "Complete a realistic 15-minute workbook exercise designed to immediately test the concept in your real day.", "detail": "Actionable prompts without fluff."},
+        {"number": "03", "title": "Attend the Live Session", "description": "Join live interactive Q&A sessions with Naman to work through real roadblocks together.", "detail": "Direct links and session recordings."},
+        {"number": "04", "title": "Build Consistent Habits", "description": "Review your progress day by day and turn short sprints into calm, durable routines.", "detail": "Grounded follow-through that lasts."}
+      ]
+    }'::jsonb,
+    '{}'::jsonb
   ),
   (
     'creator_bio',
     '{
       "name": "Naman",
-      "title": "Creator & Mentor, ABrainoConscious",
-      "bio": "Having built ABrainoConscious from a small YouTube community into a platform serving thousands of learners across India, Naman focuses on practical, human, and sustainable self-development. He believes in honest discipline over toxic productivity.",
-      "youtube_subscribers": "150K+",
-      "quote": "You do not need more motivation. You need a clearer system, kind self-talk, and a friend who keeps you honest."
-    }'::jsonb
-  ),
-  (
-    'timeline',
-    '[
-      {"year": "2023", "milestone": "The YouTube Journey Begins", "detail": "Starting ABrainoConscious to share raw, unvarnished lessons on mental discipline and focus."},
-      {"year": "2024", "milestone": "First 10,000 Students & 7-Day Sprints", "detail": "Launching live cohorts that proved community accountability is 10x more effective than solitary study."},
-      {"year": "2026", "milestone": "The Comprehensive Platform", "detail": "Uniting live cohorts, self-paced video packages, and anti-piracy tech under one bespoke roof."}
-    ]'::jsonb
+      "title": "Founder & Instructor, ABrainoConscious",
+      "headline": "\"No hype, no shame. Just practical clarity for your real struggles.\"",
+      "bio": "Founder of ABrainoConscious, educator, and mentor focused on helping students and young professionals cut through mental clutter and build resilient emotional, academic, and personal foundations.",
+      "portrait_url": "",
+      "portrait_alt": "Naman teaching with a marker against studio backdrop",
+      "youtube_url": "https://www.youtube.com/@abrainoconscious",
+      "instagram_url": "",
+      "podcast_url": "",
+      "credentials": [
+        "Practical frameworks across Emotional, Mental, Academic, and Personal growth",
+        "Structured daily tasks designed around realistic student and work schedules",
+        "Grounded educational mentorship without toxic productivity or exaggerated promises"
+      ],
+      "timeline": [
+        {"year": "Chapter 01", "milestone": "Long-Form YouTube Essays", "detail": "Starting ABrainoConscious to speak honestly about focus, overthinking, and emotional clarity."},
+        {"year": "Chapter 02", "milestone": "Live Cohorts & Daily Practice", "detail": "Building guided daily routines and interactive calls that turn insight into steady action."},
+        {"year": "Chapter 03", "milestone": "The Focused Learning Platform", "detail": "Uniting live cohorts, self-paced courses, and distraction-free lessons in one dedicated home."}
+      ]
+    }'::jsonb,
+    '{
+      "name": "Naman",
+      "title": "Founder & Instructor, ABrainoConscious",
+      "headline": "\"No hype, no shame. Just practical clarity for your real struggles.\"",
+      "bio": "Founder of ABrainoConscious, educator, and mentor focused on helping students and young professionals cut through mental clutter and build resilient emotional, academic, and personal foundations.",
+      "portrait_url": "",
+      "portrait_alt": "Naman teaching with a marker against studio backdrop",
+      "youtube_url": "https://www.youtube.com/@abrainoconscious",
+      "instagram_url": "",
+      "podcast_url": "",
+      "credentials": [
+        "Practical frameworks across Emotional, Mental, Academic, and Personal growth",
+        "Structured daily tasks designed around realistic student and work schedules",
+        "Grounded educational mentorship without toxic productivity or exaggerated promises"
+      ],
+      "timeline": [
+        {"year": "Chapter 01", "milestone": "Long-Form YouTube Essays", "detail": "Starting ABrainoConscious to speak honestly about focus, overthinking, and emotional clarity."},
+        {"year": "Chapter 02", "milestone": "Live Cohorts & Daily Practice", "detail": "Building guided daily routines and interactive calls that turn insight into steady action."},
+        {"year": "Chapter 03", "milestone": "The Focused Learning Platform", "detail": "Uniting live cohorts, self-paced courses, and distraction-free lessons in one dedicated home."}
+      ]
+    }'::jsonb,
+    '{}'::jsonb
   ),
   (
     'plans_copy',
     '{
-      "guarantee_title": "7-Day 100% Money-Back Guarantee",
-      "guarantee_body": "Join any live challenge or course. Attend the sessions and try the daily tasks. If you don’t feel significantly more focused and calm within 7 days, email support for a full, prompt refund. No questions asked."
-    }'::jsonb
+      "eyebrow": "Programs & Enrolment",
+      "headline": "Start Where You Are Today",
+      "subheading": "Jump directly into open free programs right away, or leave your contact on paid programs to be notified when online enrolment opens.",
+      "paid_cta_label": "Notify me when enrolment opens",
+      "free_cta_label": "Start Learning Free",
+      "guarantee_title": "Honest Enrolment Approach",
+      "guarantee_body": "Online payment processing for paid cohorts is opening shortly. Free programs are immediately open with Google sign-in, and you can join the priority notification list on any upcoming paid cohort."
+    }'::jsonb,
+    '{
+      "eyebrow": "Programs & Enrolment",
+      "headline": "Start Where You Are Today",
+      "subheading": "Jump directly into open free programs right away, or leave your contact on paid programs to be notified when online enrolment opens.",
+      "paid_cta_label": "Notify me when enrolment opens",
+      "free_cta_label": "Start Learning Free",
+      "guarantee_title": "Honest Enrolment Approach",
+      "guarantee_body": "Online payment processing for paid cohorts is opening shortly. Free programs are immediately open with Google sign-in, and you can join the priority notification list on any upcoming paid cohort."
+    }'::jsonb,
+    '{}'::jsonb
   ),
   (
     'footer',
     '{
-      "helpline_notice": "ABrainoConscious is an educational platform, not a clinical mental health provider. If you or someone you know is in crisis, please call Tele-MANAS (14416) or KIRAN (1800-599-0019) for free 24/7 confidential professional support in India.",
-      "copyright": "© 2026 ABrainoConscious. All rights reserved."
-    }'::jsonb
-  );
+      "tagline": "Educational live challenges and structured courses helping you grow emotionally, mentally, academically, and personally. Guided by Naman.",
+      "disclaimer_title": "Important Educational Disclaimer & Crisis Support",
+      "disclaimer_body": "All programs, challenges, lessons, and materials on ABrainoConscious are strictly educational and built for self-reflection and habit systems. They are not a substitute for professional mental healthcare, clinical diagnosis, psychiatry, or therapy, and we do not guarantee specific exam ranks or career incomes.",
+      "final_cta_headline": "Stop Navigating Four Heavy Pillars Alone.",
+      "final_cta_subhead": "Step into a calmer, structured rhythm with practical daily tools and direct mentorship from Naman.",
+      "copyright": "© 2026 ABrainoConscious by Naman. All rights reserved."
+    }'::jsonb,
+    '{
+      "tagline": "Educational live challenges and structured courses helping you grow emotionally, mentally, academically, and personally. Guided by Naman.",
+      "disclaimer_title": "Important Educational Disclaimer & Crisis Support",
+      "disclaimer_body": "All programs, challenges, lessons, and materials on ABrainoConscious are strictly educational and built for self-reflection and habit systems. They are not a substitute for professional mental healthcare, clinical diagnosis, psychiatry, or therapy, and we do not guarantee specific exam ranks or career incomes.",
+      "final_cta_headline": "Stop Navigating Four Heavy Pillars Alone.",
+      "final_cta_subhead": "Step into a calmer, structured rhythm with practical daily tools and direct mentorship from Naman.",
+      "copyright": "© 2026 ABrainoConscious by Naman. All rights reserved."
+    }'::jsonb,
+    '{}'::jsonb
+  )
+ON CONFLICT (key) DO UPDATE SET
+  draft = EXCLUDED.draft,
+  published = EXCLUDED.published,
+  value = EXCLUDED.published;
 
--- Testimonials
-INSERT INTO testimonials (author_name, author_role, content, rating, is_featured, sort_order)
+-- Sample Testimonials (explicitly marked is_sample = true so NOT shown publicly by default)
+INSERT INTO testimonials (
+  name,
+  role_or_city,
+  quote,
+  author_name,
+  author_role,
+  content,
+  rating,
+  is_sample,
+  is_published,
+  is_featured,
+  sort_order
+)
 VALUES
   (
-    'Kavita R.',
-    'NEET 2026 Aspirant, Kota',
-    'Before joining Naman’s sprint, I was having near-daily panic attacks over mock test ranks. The cognitive grounding methods gave me back control of my nervous system.',
+    'Sample Learner A',
+    'Kota • Draft Sample',
+    'Sample placeholder entry stored only for internal Landing Editor layout testing.',
+    'Sample Learner A',
+    'Kota • Draft Sample',
+    'Sample placeholder entry stored only for internal Landing Editor layout testing.',
     5,
     true,
+    true,
+    false,
     1
   ),
   (
-    'Devendra Patel',
-    'Software Engineer, Bengaluru',
-    'The ultradian rhythm technique doubled my coding output without burnout. The live morning calls create accountability you simply can’t get from a book.',
+    'Sample Learner B',
+    'Bengaluru • Draft Sample',
+    'Sample placeholder entry stored only for internal Landing Editor layout testing.',
+    'Sample Learner B',
+    'Bengaluru • Draft Sample',
+    'Sample placeholder entry stored only for internal Landing Editor layout testing.',
     5,
     true,
+    true,
+    false,
     2
-  ),
-  (
-    'Sanya Malhotra',
-    'CA Finalist, Delhi',
-    'Studying 10 hours alone in a room was making me feel isolated and depressed. Being part of this community made me realize everyone struggles — and gave me the tools to push through.',
-    5,
-    true,
-    3
-  ),
-  (
-    'Ankit Tiwari',
-    'UPSC CSE Aspirant',
-    'No toxic hustle culture or fake hype. Naman speaks to you like an older brother who genuinely cares about your wellbeing.',
-    5,
-    true,
-    4
   );
 
 -- FAQs
@@ -937,42 +1062,42 @@ INSERT INTO faqs (question, answer, category, sort_order, is_published)
 VALUES
   (
     'What happens if I miss a live session?',
-    'Every live session is recorded and published inside your dashboard within 60 minutes with full timestamps and resource links.',
+    'Every live session recording is posted inside your student dashboard once available, alongside the day''s reflection prompt and resource links.',
     'general',
     1,
     true
   ),
   (
     'Is this program suitable for working professionals or just students?',
-    'Both! Over 40% of our members are early-career professionals balancing demanding workloads while preparing for entrance exams or career shifts.',
+    'Both. The daily exercises are designed around focused 15–20 minute windows so both college students and working professionals can follow through sustainably.',
     'general',
     2,
     true
   ),
   (
-    'What is your refund policy?',
-    'We offer a 7-day no-questions-asked money-back guarantee on all programs. If you participate and don’t find it genuinely transformative, you get 100% of your fee back.',
+    'How does enrolment and refunds work right now?',
+    'Free programs can be started right away with Google sign-in. Paid cohort checkout is currently on hold; click Notify Me on any paid program to hear when admissions open and final refund terms take effect.',
     'billing',
     3,
     true
   ),
   (
     'What language are the sessions conducted in?',
-    'Sessions are conducted in clear, conversational Hinglish (a natural blend of Hindi and English) ensuring clarity and ease of understanding for everyone.',
+    'Sessions are conducted in clear, conversational Hinglish (a natural blend of Hindi and English) so ideas stay relatable and practical.',
     'general',
     4,
     true
   ),
   (
-    'Are live links accessible on mobile devices?',
-    'Yes, the platform is fully responsive and installable as a Progressive Web App (PWA) on Android and iOS.',
+    'Is my course progress and live call access mobile-friendly?',
+    'Yes. Both the student portal and protected video player are designed mobile-first so you can join live calls and watch lessons smoothly on phone, tablet, or desktop.',
     'technical',
     5,
     true
   ),
   (
     'Is ABrainoConscious a mental healthcare service?',
-    'No. ABrainoConscious is strictly an educational self-development platform. It is not psychotherapy or psychiatric medical care.',
+    'No. ABrainoConscious is strictly an educational self-development platform. It is not psychotherapy, psychiatric treatment, or crisis healthcare.',
     'general',
     6,
     true
@@ -995,7 +1120,7 @@ VALUES (
   'support@abrainoconscious.com',
   '+919876543210',
   '07AAAAA0000A1Z5',
-  'All educational content and trademarks are property of ABrainoConscious. Unauthorized recording, downloading, or distribution of video courses is strictly prohibited and subject to legal prosecution under the Indian Copyright Act, 1957.',
+  'All educational content and trademarks are property of ABrainoConscious. Unauthorized recording, downloading, or distribution of video courses is strictly prohibited.',
   false,
   'test'
 )

@@ -10,7 +10,6 @@ import {
   PublicOnly,
   useAdminIdleTimeout,
   AdminIdleWarningModal,
-  ComingSoonPlaceholder,
   MissingLinkBanner,
 } from '@abrainoconscious/ui';
 import { ADMIN_AUTH_STORAGE_KEY } from '@abrainoconscious/shared';
@@ -30,6 +29,7 @@ import { AdminAuditLogPage } from './pages/AdminAuditLogPage';
 import { AdminCoursesPage } from './pages/AdminCoursesPage';
 import { AdminCourseBuilderPage } from './pages/AdminCourseBuilderPage';
 import { AdminBundlesPage } from './pages/AdminBundlesPage';
+import { AdminLandingEditorPage } from './pages/AdminLandingEditorPage';
 import { AdminLoginPage } from './pages/auth/AdminLoginPage';
 import { AdminForgotPasswordPage } from './pages/auth/AdminForgotPasswordPage';
 import { AdminResetPasswordPage } from './pages/auth/AdminResetPasswordPage';
@@ -513,25 +513,9 @@ const AdminAppContent: React.FC = () => {
             <Route
               path="/landing-editor"
               element={
-                <ComingSoonPlaceholder
-                  stepNumber={7}
-                  stepName="Landing CMS"
-                  title="Landing Page Visual CMS"
-                  description="Live homepage content editor, hero copy modification, and visual block management will be available in Step 7."
-                  onNavigateToPrograms={() => navigate('/programs')}
-                />
-              }
-            />
-            <Route
-              path="/community"
-              element={
-                <ComingSoonPlaceholder
-                  stepNumber={8}
-                  stepName="Community & Moderation"
-                  title="Student Community Feed"
-                  description="Cohort discussion boards, post moderation, comment filtering, and report resolution will be available in Step 8."
-                  onNavigateToPrograms={() => navigate('/programs')}
-                />
+                <PageErrorBoundary pageName="Landing Page Editor">
+                  <AdminLandingEditorPage />
+                </PageErrorBoundary>
               }
             />
             <Route

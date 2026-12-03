@@ -26,6 +26,7 @@ Naman Studio enforces a **passwordless authentication architecture**:
 | **Students Directory** | Learners | Full | Read & Note | View learner progress, enroll/revoke cohort seats, handle account inquiries. |
 | **Attendance & Tasks** | Engagement | Full | Full | Monitor daily attendance, track completion rates, filter low-engagement students. |
 | **Reviews Queue** | Moderation | Full | Full | Approve, hide, or moderate student course feedback and testimonials. |
+| **Landing Page Editor** | CMS & Legal | Full | Drafts, Media, Publish | Edit homepage section drafts, private previews, testimonials, FAQs, and publish non-legal changes. Legal & Helplines remain Administrator only. |
 | **Coupons Engine** | Marketing | Full | Simulator Only | Create discount codes, set caps, configure validity windows, run simulator. |
 | **Orders & Payments** | Finance | View Only | No Access | Read-only ledger, revenue cards (₹0 on hold), payment interest demand. |
 | **Team Management** | Security | Full | No Access | Invite staff, modify roles, revoke team privileges via Edge Function. |
@@ -247,6 +248,32 @@ Every sensitive administrative action triggers an append-only entry in `audit_lo
 
 ### 10.2 Inspecting State Diffs
 Click **"Inspect Diff"** on any audit log entry to open the JSON before-and-after state viewer. This provides cryptographic-level traceability of exactly what parameters were altered, by whom, and at what timestamp.
+
+---
+
+## 11. Landing Page Editor & Legal Pages
+
+Use **Landing Editor** in the sidebar (`/landing-editor`) to update the public homepage, testimonials, FAQs, legal policies, and support helplines without touching code.
+
+### 11.1 Drafts, Private Preview, Publishing & Reverting
+Every homepage section saves as a **draft** first so visitors never see half-finished edits:
+1. Edit fields in any tab (**Hero & Stats**, **Story & Empathy**, **Pillars & How It Works**, **Channel & Creator**, **Plans & Footer**) and click the section's **Save Draft** button. A badge shows whether the section is **"In sync with live site"** or has **"Unpublished draft changes"**.
+2. Click **Private Preview** in the top bar to generate a short-lived preview link and open the draft safely on the public site (`/preview?token=...`). Search engines are blocked from indexing preview URLs.
+3. Click **Publish Changes** when you are ready to push all saved drafts live to visitors immediately.
+4. If you want to undo unpublished draft edits on a section, click **Revert Draft to Live** to restore what visitors currently see.
+
+### 11.2 Images, Videos & Program Links
+- **Images**: Upload portraits or covers directly inside **Channel & Creator** to store them in the `site-assets` bucket cleanly. Always verify your portrait focal point before publishing.
+- **Channel & Creator Videos**: Leave the promo or YouTube video URL blank if you are not ready to show a video yet — empty video slots stay hidden cleanly instead of rendering broken embeds.
+- **Featured CTA Program**: Leave **Default CTA Program Slug** blank in Hero settings to automatically link **"Join Next Cohort"** to your current featured cohort, or enter a specific program slug.
+
+### 11.3 Testimonials & FAQs
+- In **Testimonials**, add, edit, reorder, or delete student quotes and toggle **Published** to control visibility on the homepage. Any testimonial marked as **Sample Placeholder** (`is_sample`) stays hidden from public visitors even if published.
+- In **FAQs**, create, reorder, and toggle answers under the **Frequently Asked Questions** accordion on the homepage.
+
+### 11.4 Legal Pages & Crisis Support Helplines (Super Admin Only)
+- Only **Super Admin (`admin`)** can edit the **Legal & Helplines** tab (`/privacy`, `/terms`, `/refund-policy`, `/support`); **Staff** accounts see a read-only lock on that tab.
+- **Important Pre-Launch Check**: Review every legal draft and verify all crisis support phone numbers (**Tele-MANAS `14416 / 1800-891-4416`**, **KIRAN `1800-599-0019`**, **Vandrevala Foundation**) and your official business entity, grievance officer, and support contact details before launch.
 
 ---
 *End of Administrator & Staff Operations Manual.*

@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, Navigate, useSearchParams } from 'react-router-dom';
 import { AuthSplitLayout, PasswordStrengthMeter, useAuth, Button } from '@abrainoconscious/ui';
-import { ResetPasswordSchema, mapAuthError } from '@abrainoconscious/shared';
+import { ResetPasswordSchema, mapAuthError, sanitizeProgramSlug } from '@abrainoconscious/shared';
+import { isWebEmailAuthEnabled } from '../../lib/env';
 import { Eye, EyeOff, AlertCircle, CheckCircle2 } from 'lucide-react';
 
 export const ResetPasswordPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const { updatePassword } = useAuth();
+  const programParam = sanitizeProgramSlug(searchParams.get('program'));
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -15,6 +18,12 @@ export const ResetPasswordPage: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  if (!isWebEmailAuthEnabled()) {
+    const query = new URLSearchParams({ notice: 'email_disabled' });
+    if (programParam) query.set('program', programParam);
+    return <Navigate to={`/login?${query.toString()}`} replace />;
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

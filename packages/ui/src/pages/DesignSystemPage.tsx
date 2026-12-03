@@ -8,7 +8,7 @@ import {
   Table, TableHeader, TableBody, TableRow, TableHead, TableCell,
   Avatar, Tooltip, Skeleton, EmptyState, Toast,
   ProgressRing, CountdownTimer, PosterCard, ContentRail, HeroBanner,
-  CategoryChips, SearchBar, StatsStrip, BadgeTile,
+  CategoryChips, SearchBar, StatsStrip,
   SectionBand, StoryPanel, EmpathyList, NumberedSteps, ModuleAccordion,
   CreatorCard, TestimonialCard, PricingCard, FaqAccordion, YouTubeVideoCard,
   PillarCard, JoinButton, Img, ImageUploader
@@ -138,7 +138,7 @@ export const DesignSystemPage: React.FC = () => {
               <Checkbox id="c2" label="Send me study reminders 30 mins before live calls" />
               <div className="flex items-center gap-3 pt-2">
                 <Switch id="s1" defaultChecked />
-                <label htmlFor="s1" className="text-xs text-[#E1E8EA]">Daily Habit Streak Protection</label>
+                <label htmlFor="s1" className="text-xs text-[#E1E8EA]">Daily Session Reminders</label>
               </div>
             </div>
           </div>
@@ -222,7 +222,7 @@ export const DesignSystemPage: React.FC = () => {
 
             <Avatar fallbackText="NK" alt="Naman" />
 
-            <Tooltip content="Earned when attending 7 consecutive live sessions">
+            <Tooltip content="Available for enrolled cohort participants">
               <Badge variant="amber">Hover for Tooltip</Badge>
             </Tooltip>
 
@@ -231,7 +231,7 @@ export const DesignSystemPage: React.FC = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
             <Toast title="New Announcement from Naman" description="Workbook for Day 4 has been uploaded." type="info" />
-            <EmptyState title="No Active Quizzes" description="Quizzes unlock after completing lesson 3." />
+            <EmptyState title="No Sessions Scheduled" description="Upcoming live sessions will appear here once published." />
           </div>
         </section>
 
@@ -350,13 +350,6 @@ export const DesignSystemPage: React.FC = () => {
               progressPercent={45}
             />
           </ContentRail>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <BadgeTile title="Day 1 Complete" description="Finished first daily assignment." isEarned={true} earnedDate="Oct 2026" />
-            <BadgeTile title="7-Day Streak" description="Maintained active attendance for 7 days." isEarned={true} earnedDate="Oct 2026" />
-            <BadgeTile title="21-Day Finisher" description="Completed the entire challenge." isEarned={false} />
-            <BadgeTile title="Active Contributor" description="Shared 5 reflections." isEarned={false} />
-          </div>
         </section>
 
         {/* 6. LANDING STYLE COMPONENTS */}
@@ -422,7 +415,7 @@ export const DesignSystemPage: React.FC = () => {
               description="Guided cohort with Naman."
               pricePaise={99900}
               compareAtPricePaise={249900}
-              features={['21 live calls', 'Daily workbook', 'Community circle']}
+              features={['21 live calls', 'Daily workbook', 'Session recordings']}
               isFeatured={true}
             />
             <YouTubeVideoCard

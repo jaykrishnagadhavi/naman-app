@@ -14,15 +14,18 @@ import {
   sanitizeProgramSlug,
   getAppUrl
 } from '@abrainoconscious/shared';
-import { Eye, EyeOff, AlertCircle, Mail, CheckCircle2 } from 'lucide-react';
+import { isWebEmailAuthEnabled } from '../../lib/env';
+import { Eye, EyeOff, AlertCircle, Mail, CheckCircle2, Info } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { signInWithPassword, signInWithGoogle, sendMagicLink } = useAuth();
+  const emailAuthEnabled = isWebEmailAuthEnabled();
 
   const nextParam = sanitizeRedirectPath(searchParams.get('next'), '/');
   const programParam = sanitizeProgramSlug(searchParams.get('program'));
+  const emailDisabledNotice = searchParams.get('notice') === 'email_disabled';
 
   const [mode, setMode] = useState<'password' | 'magic-link'>('password');
   const [email, setEmail] = useState('');
@@ -138,15 +141,17 @@ export const LoginPage: React.FC = () => {
       quoteAuthor="Naman — ABrainoConscious"
     >
       <div className="space-y-6">
+        {emailDisabledNotice && (
+          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200 flex items-start gap-2.5">
+            <Info className="h-4 w-4 shrink-0 text-amber-400 mt-0.5" />
+            <span className="leading-relaxed">
+              Email sign-in and password recovery are temporarily paused while we upgrade our email delivery. Please continue with Google to sign in or join.
+            </span>
+          </div>
+        )}
+
         {/* Google OAuth Button */}
         <GoogleButton onClick={handleGoogleLogin} loading={googleLoading} label="Continue with Google" />
-
-        <div className="relative flex items-center justify-center">
-          <div className="w-full border-t border-[#1A373E]" />
-          <span className="absolute bg-[#081619] px-3 text-[11px] uppercase tracking-wider text-[#556B71]">
-            or sign in with email
-          </span>
-        </div>
 
         {errorMessage && (
           <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-3.5 text-xs text-red-300 flex items-start gap-2 animate-in fade-in">
@@ -155,127 +160,156 @@ export const LoginPage: React.FC = () => {
           </div>
         )}
 
-        {magicLinkSent ? (
-          <div className="space-y-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-5 text-center animate-in fade-in">
-            <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">
-              <CheckCircle2 className="h-5 w-5" />
-            </div>
-            <div className="space-y-1">
-              <h3 className="font-semibold text-white text-sm">Sign-in Link Dispatched</h3>
-              <p className="text-xs text-[#8D9FA4]">
-                We sent a secure magic link to <strong className="text-white">{email}</strong>. Tap it to enter immediately.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                setMagicLinkSent(false);
-                setMode('password');
-              }}
-              className="text-xs text-amber-400 hover:underline pt-2 inline-block"
-            >
-              Back to Password Sign In
-            </button>
-          </div>
-        ) : mode === 'password' ? (
-          /* Password Form */
-          <form onSubmit={handlePasswordSubmit} noValidate className="space-y-4">
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-white">Email Address</label>
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                placeholder="you@domain.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#556B71] transition-colors focus:border-amber-500 focus:outline-none"
-              />
+        {emailAuthEnabled ? (
+          <>
+            <div className="relative flex items-center justify-center">
+              <div className="w-full border-t border-[#1A373E]" />
+              <span className="absolute bg-[#081619] px-3 text-[11px] uppercase tracking-wider text-[#556B71]">
+                or sign in with email
+              </span>
             </div>
 
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <label className="block text-xs font-semibold text-white">Password</label>
+            {magicLinkSent ? (
+              <div className="space-y-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-5 text-center animate-in fade-in">
+                <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">
+                  <CheckCircle2 className="h-5 w-5" />
+                </div>
+                <div className="space-y-1">
+                  <h3 className="font-semibold text-white text-sm">Sign-in Link Dispatched</h3>
+                  <p className="text-xs text-[#8D9FA4]">
+                    We sent a secure magic link to <strong className="text-white">{email}</strong>. Tap it to enter immediately.
+                  </p>
+                </div>
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="text-[11px] text-[#8D9FA4] hover:text-white flex items-center gap-1"
+                  onClick={() => {
+                    setMagicLinkSent(false);
+                    setMode('password');
+                  }}
+                  className="text-xs text-amber-400 hover:underline pt-2 inline-block"
                 >
-                  {showPassword ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
-                  <span>{showPassword ? 'Hide' : 'Show'}</span>
+                  Back to Password Sign In
                 </button>
               </div>
-              <input
-                type={showPassword ? 'text' : 'password'}
-                required
-                autoComplete="current-password"
-                placeholder="Your account password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#556B71] transition-colors focus:border-amber-500 focus:outline-none"
-              />
-            </div>
+            ) : mode === 'password' ? (
+              /* Password Form */
+              <form onSubmit={handlePasswordSubmit} noValidate className="space-y-4">
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-white">Email Address</label>
+                  <input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    placeholder="you@domain.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#556B71] transition-colors focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
 
-            <div className="flex items-center justify-between text-xs pt-1">
-              <button
-                type="button"
-                onClick={() => setMode('magic-link')}
-                className="text-[#8D9FA4] hover:text-amber-400 flex items-center gap-1.5 transition-colors"
-              >
-                <Mail className="h-3.5 w-3.5" />
-                <span>Email me a sign-in link</span>
-              </button>
-              <Link to={forgotPasswordLink} className="text-amber-400 hover:text-amber-300 hover:underline">
-                Forgot password?
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between">
+                    <label className="block text-xs font-semibold text-white">Password</label>
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="text-[11px] text-[#8D9FA4] hover:text-white flex items-center gap-1"
+                    >
+                      {showPassword ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                      <span>{showPassword ? 'Hide' : 'Show'}</span>
+                    </button>
+                  </div>
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
+                    placeholder="Your account password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#556B71] transition-colors focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setMode('magic-link')}
+                    className="text-[#8D9FA4] hover:text-amber-400 flex items-center gap-1.5 transition-colors"
+                  >
+                    <Mail className="h-3.5 w-3.5" />
+                    <span>Email me a sign-in link</span>
+                  </button>
+                  <Link to={forgotPasswordLink} className="text-amber-400 hover:text-amber-300 hover:underline">
+                    Forgot password?
+                  </Link>
+                </div>
+
+                <div className="pt-2">
+                  <Button type="submit" variant="primary" disabled={loading} className="w-full font-bold">
+                    {loading ? 'Signing In...' : 'Sign In'}
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              /* Magic Link Form */
+              <form onSubmit={handleMagicLinkSubmit} noValidate className="space-y-4">
+                <div className="space-y-1">
+                  <label className="block text-xs font-semibold text-white">Email Address</label>
+                  <input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    placeholder="you@domain.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#556B71] transition-colors focus:border-amber-500 focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setMode('password')}
+                    className="text-[#8D9FA4] hover:text-white"
+                  >
+                    &larr; Use password instead
+                  </button>
+                </div>
+
+                <div className="pt-2">
+                  <Button type="submit" variant="primary" disabled={loading} className="w-full font-bold">
+                    {loading ? 'Dispatching Link...' : 'Send Magic Sign-In Link'}
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            <p className="text-center text-xs text-[#8D9FA4]">
+              Don't have an account yet?{' '}
+              <Link to={signupLink} className="font-semibold text-amber-400 hover:text-amber-300 hover:underline">
+                Join Now &rarr;
               </Link>
-            </div>
-
-            <div className="pt-2">
-              <Button type="submit" variant="primary" disabled={loading} className="w-full font-bold">
-                {loading ? 'Signing In...' : 'Sign In'}
-              </Button>
-            </div>
-          </form>
+            </p>
+          </>
         ) : (
-          /* Magic Link Form */
-          <form onSubmit={handleMagicLinkSubmit} noValidate className="space-y-4">
-            <div className="space-y-1">
-              <label className="block text-xs font-semibold text-white">Email Address</label>
-              <input
-                type="email"
-                required
-                autoComplete="email"
-                placeholder="you@domain.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#556B71] transition-colors focus:border-amber-500 focus:outline-none"
-              />
-            </div>
-
-            <div className="flex items-center justify-between text-xs pt-1">
-              <button
-                type="button"
-                onClick={() => setMode('password')}
-                className="text-[#8D9FA4] hover:text-white"
-              >
-                &larr; Use password instead
-              </button>
-            </div>
-
-            <div className="pt-2">
-              <Button type="submit" variant="primary" disabled={loading} className="w-full font-bold">
-                {loading ? 'Dispatching Link...' : 'Send Magic Sign-In Link'}
-              </Button>
-            </div>
-          </form>
+          <div className="space-y-3 text-center">
+            <p className="text-xs text-[#8D9FA4] leading-relaxed">
+              Sign in or join in one click using your Google account.
+            </p>
+            <p className="text-[11px] text-[#556B71]">
+              By continuing, you agree to our{' '}
+              <Link to="/terms" className="text-amber-400 hover:underline">Terms of Service</Link>,{' '}
+              <Link to="/privacy" className="text-amber-400 hover:underline">Privacy Policy</Link>, and{' '}
+              <Link to="/refund-policy" className="text-amber-400 hover:underline">Refund Policy</Link>.
+            </p>
+            <p className="text-xs text-[#8D9FA4] pt-1">
+              New student?{' '}
+              <Link to={signupLink} className="font-semibold text-amber-400 hover:text-amber-300 hover:underline">
+                Create account with Google &rarr;
+              </Link>
+            </p>
+          </div>
         )}
-
-        <p className="text-center text-xs text-[#8D9FA4]">
-          Don't have an account yet?{' '}
-          <Link to={signupLink} className="font-semibold text-amber-400 hover:text-amber-300 hover:underline">
-            Join Now &rarr;
-          </Link>
-        </p>
       </div>
     </AuthSplitLayout>
   );

@@ -94,10 +94,6 @@ export const RequireRole: React.FC<RequireRoleProps> = ({
     );
   }
 
-  if (!user) {
-    return null;
-  }
-
   if (denied) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-[#040C0E] p-6 text-center text-[#E1E8EA]">
@@ -141,6 +137,10 @@ export const RequireRole: React.FC<RequireRoleProps> = ({
         </div>
       </div>
     );
+  }
+
+  if (!user) {
+    return null;
   }
 
   if (!user || !profile || !allowedRoles.includes(profile.role)) {

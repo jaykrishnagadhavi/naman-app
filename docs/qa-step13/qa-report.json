@@ -1,0 +1,84 @@
+{
+  "timestamp": "2026-11-30T05:34:45.349Z",
+  "urls": {
+    "LANDING_URL": "http://127.0.0.1:5175",
+    "WEB_URL": "http://127.0.0.1:5176",
+    "ADMIN_URL": "http://127.0.0.1:5174"
+  },
+  "checks": [
+    {
+      "name": "landing-mobile-390-dark",
+      "pass": true,
+      "scrollWidth": 390,
+      "clientWidth": 390,
+      "brokenImgs": [],
+      "imgCount": 4,
+      "storySvgs": 6,
+      "h1Text": "Master Your Mind, Emotions, Studies & Habits — Together.",
+      "errors": []
+    },
+    {
+      "name": "legal-and-support-390",
+      "pass": true,
+      "hasTeleManas": true,
+      "legalRoutesOk": [
+        {
+          "route": "/privacy",
+          "hasContent": true
+        },
+        {
+          "route": "/terms",
+          "hasContent": true
+        },
+        {
+          "route": "/refund-policy",
+          "hasContent": true
+        }
+      ],
+      "errors": []
+    },
+    {
+      "name": "landing-desktop-1440-themes",
+      "pass": true,
+      "darkMetrics": {
+        "scrollWidth": 1440,
+        "clientWidth": 1440,
+        "hasDarkClass": true
+      },
+      "lightMetrics": {
+        "hasLightClass": true,
+        "scrollWidth": 1440,
+        "clientWidth": 1440
+      },
+      "errors": []
+    },
+    {
+      "name": "web-google-only-switch",
+      "pass": true,
+      "googleBtnVisible": true,
+      "emailInputCount": 0,
+      "signupGoogleVisible": true,
+      "signupEmailCount": 0,
+      "redirects": [
+        {
+          "from": "/verify-email",
+          "landedUrl": "http://127.0.0.1:5176/login?notice=email_disabled&program=21-day-mindset-reset"
+        },
+        {
+          "from": "/forgot-password",
+          "landedUrl": "http://127.0.0.1:5176/login?notice=email_disabled&program=21-day-mindset-reset"
+        },
+        {
+          "from": "/reset-password",
+          "landedUrl": "http://127.0.0.1:5176/login?notice=email_disabled&program=21-day-mindset-reset"
+        }
+      ],
+      "errors": []
+    },
+    {
+      "name": "admin-landing-editor",
+      "pass": true,
+      "errors": []
+    }
+  ]
+}

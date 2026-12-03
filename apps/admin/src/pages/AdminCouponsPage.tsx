@@ -163,16 +163,17 @@ export const AdminCouponsPage: React.FC = () => {
 
         if (updErr) throw updErr;
 
-        // Audit Log
-        await supabase.from('audit_log').insert({
-          actor_id: profile?.id,
-          actor_role: 'admin',
-          action: 'coupon.update',
-          entity: 'coupons',
-          entity_id: editingCoupon.id,
-          entity_name: validated.code,
-          diff: validated,
+        // Audit Log via SECURITY DEFINER wrapper RPC
+        const { error: auditErr } = await supabase.rpc('log_admin_audit', {
+          p_action: 'coupon.update',
+          p_entity: 'coupons',
+          p_entity_id: editingCoupon.id,
+          p_entity_name: validated.code,
+          p_diff: validated,
         });
+        if (auditErr) {
+          console.error('Failed to record coupon.update audit log:', auditErr);
+        }
       } else {
         // Create new coupon
         const { data: newCoupon, error: insErr } = await supabase
@@ -193,16 +194,17 @@ export const AdminCouponsPage: React.FC = () => {
 
         if (insErr) throw insErr;
 
-        // Audit Log
-        await supabase.from('audit_log').insert({
-          actor_id: profile?.id,
-          actor_role: 'admin',
-          action: 'coupon.create',
-          entity: 'coupons',
-          entity_id: newCoupon.id,
-          entity_name: validated.code,
-          diff: validated,
+        // Audit Log via SECURITY DEFINER wrapper RPC
+        const { error: auditErr } = await supabase.rpc('log_admin_audit', {
+          p_action: 'coupon.create',
+          p_entity: 'coupons',
+          p_entity_id: newCoupon.id,
+          p_entity_name: validated.code,
+          p_diff: validated,
         });
+        if (auditErr) {
+          console.error('Failed to record coupon.create audit log:', auditErr);
+        }
       }
     },
     onSuccess: () => {
@@ -227,15 +229,16 @@ export const AdminCouponsPage: React.FC = () => {
 
       const couponObj = coupons.find((c) => c.id === id);
 
-      await supabase.from('audit_log').insert({
-        actor_id: profile?.id,
-        actor_role: 'admin',
-        action: 'coupon.toggle_active',
-        entity: 'coupons',
-        entity_id: id,
-        entity_name: couponObj?.code || id,
-        diff: { is_active: newStatus },
+      const { error: auditErr } = await supabase.rpc('log_admin_audit', {
+        p_action: 'coupon.toggle_active',
+        p_entity: 'coupons',
+        p_entity_id: id,
+        p_entity_name: couponObj?.code || id,
+        p_diff: { is_active: newStatus },
       });
+      if (auditErr) {
+        console.error('Failed to record coupon.toggle_active audit log:', auditErr);
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-coupons-list'] });

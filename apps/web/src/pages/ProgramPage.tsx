@@ -51,7 +51,6 @@ import {
   Award,
   FileText,
   AlertCircle,
-  MessageSquare,
   Check,
   Lock,
 } from 'lucide-react';
@@ -654,7 +653,7 @@ export const ProgramPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Your Journey Four-Step Daily Checklist (SPEC Section 9) */}
+        {/* Your Journey Three-Step Daily Checklist (SPEC Section 9) */}
         <div className="rounded-2xl border border-[#1A373E] bg-[#081619] p-6 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="font-serif text-lg font-bold text-white flex items-center gap-2">
@@ -664,7 +663,7 @@ export const ProgramPage: React.FC = () => {
             <span className="text-[11px] text-[#8D9FA4]">Daily rhythm for maximum transformation</span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
             {/* Step 1: Core Lesson / Video */}
             <div className="rounded-xl border border-[#1A373E] bg-[#0A1719] p-3.5 space-y-2">
               <div className="flex items-center justify-between text-[#8D9FA4]">
@@ -705,23 +704,7 @@ export const ProgramPage: React.FC = () => {
               </span>
             </div>
 
-            {/* Step 4: Community Reflection */}
-            <div className="rounded-xl border border-[#1A373E] bg-[#0A1719] p-3.5 space-y-2">
-              <div className="flex items-center justify-between text-[#8D9FA4]">
-                <span className="font-bold text-white text-[11px]">4. Community Circle</span>
-                <MessageSquare className="h-3.5 w-3.5 text-amber-400" />
-              </div>
-              <p className="text-[11px] text-[#A0B1B5]">
-                Share your takeaway or ask a question in the student cohort feed.
-              </p>
-              <button
-                type="button"
-                onClick={() => navigate('/community')}
-                className="text-[10px] text-amber-400 font-bold hover:underline block"
-              >
-                Open Community &rarr;
-              </button>
-            </div>
+            {/* Step 3: Live Session */}
           </div>
         </div>
 

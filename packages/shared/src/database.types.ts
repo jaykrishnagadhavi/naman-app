@@ -351,6 +351,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"landing_preview_tokens": {
+                  Row: {
+                    "created_at": string,"created_by": string,"expires_at": string,"id": string,"token_hash": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by": string,"expires_at": string,"id"?: string,"token_hash": string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string,"expires_at"?: string,"id"?: string,"token_hash"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"lesson_media": {
                   Row: {
                     "attachments": NonNullable<Json>,"content_url": string | null,"created_at": string,"id": string,"lesson_id": string,"subtitles": NonNullable<Json>,"updated_at": string,"video_id": string | null
@@ -855,14 +869,14 @@ isOneToOne: true
                   ]
                 },"site_content": {
                   Row: {
-                    "created_at": string,"id": string,"key": string,"updated_at": string,"updated_by": string | null,"value": NonNullable<Json>
+                    "created_at": string,"draft": NonNullable<Json>,"id": string,"key": string,"published": NonNullable<Json>,"updated_at": string,"updated_by": string | null,"value": NonNullable<Json>
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"key": string,"updated_at"?: string,"updated_by"?: string | null,"value"?: NonNullable<Json>
+                    "created_at"?: string,"draft"?: NonNullable<Json>,"id"?: string,"key": string,"published"?: NonNullable<Json>,"updated_at"?: string,"updated_by"?: string | null,"value"?: NonNullable<Json>
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"key"?: string,"updated_at"?: string,"updated_by"?: string | null,"value"?: NonNullable<Json>
+                    "created_at"?: string,"draft"?: NonNullable<Json>,"id"?: string,"key"?: string,"published"?: NonNullable<Json>,"updated_at"?: string,"updated_by"?: string | null,"value"?: NonNullable<Json>
                   }
                   Relationships: [
                     {
@@ -915,14 +929,14 @@ isOneToOne: false
                   ]
                 },"testimonials": {
                   Row: {
-                    "author_avatar_url": string | null,"author_name": string,"author_role": string | null,"content": string,"created_at": string,"id": string,"is_featured": boolean,"program_id": string | null,"rating": number | null,"sort_order": number,"updated_at": string,"video_url": string | null
+                    "author_avatar_url": string | null,"author_name": string,"author_role": string | null,"content": string,"created_at": string,"id": string,"image_path": string | null,"is_featured": boolean,"is_published": boolean,"is_sample": boolean,"name": string,"program_id": string | null,"quote": string,"rating": number | null,"role_or_city": string | null,"sort_order": number,"updated_at": string,"video_url": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "author_avatar_url"?: string | null,"author_name": string,"author_role"?: string | null,"content": string,"created_at"?: string,"id"?: string,"is_featured"?: boolean,"program_id"?: string | null,"rating"?: number | null,"sort_order"?: number,"updated_at"?: string,"video_url"?: string | null
+                    "author_avatar_url"?: string | null,"author_name": string,"author_role"?: string | null,"content": string,"created_at"?: string,"id"?: string,"image_path"?: string | null,"is_featured"?: boolean,"is_published"?: boolean,"is_sample"?: boolean,"name"?: string,"program_id"?: string | null,"quote"?: string,"rating"?: number | null,"role_or_city"?: string | null,"sort_order"?: number,"updated_at"?: string,"video_url"?: string | null
                   }
                   Update: {
-                    "author_avatar_url"?: string | null,"author_name"?: string,"author_role"?: string | null,"content"?: string,"created_at"?: string,"id"?: string,"is_featured"?: boolean,"program_id"?: string | null,"rating"?: number | null,"sort_order"?: number,"updated_at"?: string,"video_url"?: string | null
+                    "author_avatar_url"?: string | null,"author_name"?: string,"author_role"?: string | null,"content"?: string,"created_at"?: string,"id"?: string,"image_path"?: string | null,"is_featured"?: boolean,"is_published"?: boolean,"is_sample"?: boolean,"name"?: string,"program_id"?: string | null,"quote"?: string,"rating"?: number | null,"role_or_city"?: string | null,"sort_order"?: number,"updated_at"?: string,"video_url"?: string | null
                   }
                   Relationships: [
                     {
@@ -1112,11 +1126,20 @@ isOneToOne: false
             "admin_attendance_report":
 { Args: { "p_program_id": string,"p_session_id"?: string }; Returns: Json
                            },
+"admin_create_landing_preview_token":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "admin_dashboard_stats":
 { Args: { "p_range"?: string }; Returns: Json
                            },
+"admin_delete_faq":
+{ Args: { "p_id": string }; Returns: Json
+                           },
 "admin_delete_review":
 { Args: { "p_review_id": string }; Returns: Json
+                           },
+"admin_delete_testimonial":
+{ Args: { "p_id": string }; Returns: Json
                            },
 "admin_end_stream":
 { Args: { "p_session_id": string }; Returns: Json
@@ -1129,6 +1152,9 @@ isOneToOne: false
                            },
 "admin_get_course_content":
 { Args: { "p_program_id": string }; Returns: Json
+                           },
+"admin_get_landing_editor_data":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "admin_get_student":
 { Args: { "p_user_id": string }; Returns: Json
@@ -1157,8 +1183,14 @@ isOneToOne: false
 "admin_moderate_review":
 { Args: { "p_review_id": string,"p_status": string }; Returns: Json
                            },
+"admin_publish_landing":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "admin_remove_device":
 { Args: { "p_device_id": string }; Returns: Json
+                           },
+"admin_reorder_faqs":
+{ Args: { "p_ids": (string)[] }; Returns: Json
                            },
 "admin_reorder_lessons":
 { Args: { "p_lesson_ids": (string)[],"p_section_id": string }; Returns: Json
@@ -1166,11 +1198,17 @@ isOneToOne: false
 "admin_reorder_sections":
 { Args: { "p_program_id": string,"p_section_ids": (string)[] }; Returns: Json
                            },
+"admin_reorder_testimonials":
+{ Args: { "p_ids": (string)[] }; Returns: Json
+                           },
 "admin_restore_enrollment":
 { Args: { "p_enrollment_id": string }; Returns: Json
                            },
 "admin_revenue_stats":
 { Args: { "p_range"?: string }; Returns: Json
+                           },
+"admin_revert_landing":
+{ Args: { "p_key"?: string }; Returns: Json
                            },
 "admin_revoke_enrollment":
 { Args: { "p_enrollment_id": string,"p_reason"?: string }; Returns: Json
@@ -1179,6 +1217,9 @@ isOneToOne: false
 { Args: { "p_bundle": Json }; Returns: Json
                            } |
 { Args: { "p_description"?: string,"p_id"?: string,"p_is_published"?: boolean,"p_price_paise"?: number,"p_program_ids"?: (string)[],"p_slug"?: string,"p_title"?: string }; Returns: Json
+                           },
+"admin_save_landing_draft":
+{ Args: { "p_key": string,"p_value": Json }; Returns: Json
                            },
 "admin_save_lesson":
 { Args: { "p_content_markdown"?: string,"p_id"?: string,"p_is_preview"?: boolean,"p_is_published"?: boolean,"p_notes"?: string,"p_section_id"?: string,"p_sort_order"?: number,"p_title"?: string,"p_type"?: string,"p_video_id"?: string }; Returns: Json
@@ -1190,6 +1231,12 @@ isOneToOne: false
                            },
 "admin_update_site_settings":
 { Args: { "p_settings": Json }; Returns: Json
+                           },
+"admin_upsert_faq":
+{ Args: { "p_answer"?: string,"p_category"?: string,"p_id"?: string,"p_is_published"?: boolean,"p_question"?: string,"p_sort_order"?: number }; Returns: Json
+                           },
+"admin_upsert_testimonial":
+{ Args: { "p_id"?: string,"p_image_path"?: string,"p_is_published"?: boolean,"p_is_sample"?: boolean,"p_name"?: string,"p_quote"?: string,"p_role_or_city"?: string,"p_sort_order"?: number }; Returns: Json
                            },
 "assert_user_not_blocked":
 { Args: { "p_user_id"?: string }; Returns: undefined
@@ -1214,14 +1261,18 @@ isOneToOne: false
                            },
 "generate_challenge_schedule":
 { Args: { "p_daily_time_ist"?: string,"p_overwrite"?: boolean,"p_program_id": string,"p_start_date": string,"p_total_days"?: number }; Returns: Json
-                           } |
-{ Args: { "p_daily_time_ist"?: string,"p_program_id": string,"p_start_date"?: string,"p_total_days"?: number }; Returns: Json
                            },
 "get_catalog":
 { Args: { "p_category"?: string,"p_limit"?: number,"p_offset"?: number,"p_price_filter"?: string,"p_search"?: string,"p_sort"?: string,"p_status"?: string,"p_type"?: string }; Returns: Json
                            },
 "get_inbox":
 { Args: { "p_limit"?: number,"p_offset"?: number }; Returns: Json
+                           },
+"get_landing_content":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"get_landing_preview_content":
+{ Args: { "p_preview_token"?: string }; Returns: Json
                            },
 "get_lesson_playback_access":
 { Args: { "p_lesson_id": string }; Returns: Json
@@ -1291,6 +1342,9 @@ isOneToOne: false
 "list_my_devices":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"log_admin_audit":
+{ Args: { "p_action": string,"p_actor_id"?: string,"p_diff"?: Json,"p_entity": string,"p_entity_id": string,"p_entity_name"?: string }; Returns: string
+                           },
 "mark_all_read":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -1301,8 +1355,6 @@ isOneToOne: false
 { Args: { "p_notification_id": string }; Returns: Json
                            },
 "publish_session_link":
-{ Args: { "p_live_url": string,"p_notify_enrollees"?: boolean,"p_session_id": string }; Returns: Json
-                           } |
 { Args: { "p_force_renotify"?: boolean,"p_live_url": string,"p_notify_enrollees"?: boolean,"p_session_id": string }; Returns: Json
                            },
 "record_video_heartbeat":
@@ -1312,7 +1364,7 @@ isOneToOne: false
 { Args: { "p_device_hash": string,"p_label": string,"p_user_agent_summary"?: string }; Returns: Json
                            },
 "register_payment_interest":
-{ Args: { "p_email": string,"p_program_id": string }; Returns: Json
+{ Args: { "p_email": string,"p_phone"?: string,"p_program_id": string }; Returns: Json
                            },
 "remove_my_device":
 { Args: { "p_device_id": string }; Returns: Json
@@ -1321,9 +1373,7 @@ isOneToOne: false
 { Args: { "p_evidence"?: Json,"p_session_id"?: string,"p_severity"?: string,"p_type": string,"p_video_id"?: string }; Returns: Json
                            },
 "save_session_with_links":
-{ Args: { "p_day_number": number,"p_description"?: string,"p_is_link_published"?: boolean,"p_live_platform"?: Database["public"]['Enums']["live_platform"],"p_live_url"?: string,"p_notify_enrollees"?: boolean,"p_program_id": string,"p_recording_url"?: string,"p_recording_visible"?: boolean,"p_resources"?: Json,"p_scheduled_at": string,"p_session_id"?: string,"p_status"?: Database["public"]['Enums']["session_status"],"p_task_body"?: string,"p_task_title"?: string,"p_title": string }; Returns: Json
-                           } |
-{ Args: { "p_day_number"?: number,"p_is_link_published"?: boolean,"p_live_platform"?: string,"p_live_url"?: string,"p_notify_enrollees"?: boolean,"p_pin_until"?: string,"p_program_id"?: string,"p_recording_url"?: string,"p_recording_visible"?: boolean,"p_resources"?: Json,"p_scheduled_at"?: string,"p_session_id"?: string,"p_status"?: string,"p_task_body"?: string,"p_task_title"?: string,"p_title"?: string }; Returns: Json
+{ Args: { "p_day_number"?: number,"p_description"?: string,"p_is_link_published"?: boolean,"p_live_platform"?: string,"p_live_url"?: string,"p_notify_enrollees"?: boolean,"p_pin_until"?: string,"p_program_id"?: string,"p_recording_url"?: string,"p_recording_visible"?: boolean,"p_resources"?: Json,"p_scheduled_at"?: string,"p_session_id"?: string,"p_status"?: string,"p_task_body"?: string,"p_task_title"?: string,"p_title"?: string }; Returns: Json
                            },
 "shift_challenge_schedule":
 { Args: { "p_program_id": string,"p_shift_days": number }; Returns: Json
@@ -1354,7 +1404,27 @@ isOneToOne: false
           }
         },"storage": {
           Tables: {
-            "buckets": {
+            "bucket_lifecycle_states": {
+                  Row: {
+                    "bucket_id": string,"claim_id": string | null,"claim_until": string | null,"continuation": Json | null,"failure_count": number,"generation": string | null,"last_completed_at": string | null,"last_error": Json | null,"last_result": Json | null,"last_started_at": string | null,"last_success_at": string | null,"next_run_at": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "bucket_id": string,"claim_id"?: string | null,"claim_until"?: string | null,"continuation"?: Json | null,"failure_count"?: number,"generation"?: string | null,"last_completed_at"?: string | null,"last_error"?: Json | null,"last_result"?: Json | null,"last_started_at"?: string | null,"last_success_at"?: string | null,"next_run_at"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "bucket_id"?: string,"claim_id"?: string | null,"claim_until"?: string | null,"continuation"?: Json | null,"failure_count"?: number,"generation"?: string | null,"last_completed_at"?: string | null,"last_error"?: Json | null,"last_result"?: Json | null,"last_started_at"?: string | null,"last_success_at"?: string | null,"next_run_at"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "bucket_lifecycle_states_bucket_id_fkey"
+      columns: ["bucket_id"]
+isOneToOne: true
+      referencedRelation: "buckets"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"buckets": {
                   Row: {
                     "allowed_mime_types": (string)[] | null,"avif_autodetection": boolean | null,"created_at": string | null,"file_size_limit": number | null,"id": string,"lifecycle_configuration": Json | null,"lifecycle_configuration_generation": string | null,"name": string,"owner": string | null,"owner_id": string | null,"public": boolean | null,"type": Database["storage"]['Enums']["buckettype"],"updated_at": string | null,"versioning_status": string
                   }
@@ -1441,6 +1511,20 @@ isOneToOne: false
       referencedRelation: "iceberg_namespaces"
       referencedColumns: ["id"]
     }
+                  ]
+                },"lifecycle_abandoned_artifacts": {
+                  Row: {
+                    "attempted_at": string,"bucket_id": string,"key": string,"name": string,"version": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempted_at"?: string,"bucket_id": string,"key": string,"name": string,"version"?: string | null
+                  }
+                  Update: {
+                    "attempted_at"?: string,"bucket_id"?: string,"key"?: string,"name"?: string,"version"?: string | null
+                  }
+                  Relationships: [
+                    
                   ]
                 },"migrations": {
                   Row: {
@@ -1557,6 +1641,11 @@ isOneToOne: false
 "can_insert_object":
 { Args: { "bucketid": string,"metadata": Json,"name": string,"owner": string }; Returns: undefined
                            },
+"delete_lifecycle_objects":
+{ Args: { "object_ids": (string)[] }; Returns: {
+              "id": string,"is_delete_marker": boolean,"metadata": Json
+            }[]
+                           },
 "extension":
 { Args: { "name": string }; Returns: string
                            },
@@ -1586,6 +1675,9 @@ isOneToOne: false
                            },
 "operation":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"reconcile_lifecycle_state":
+{ Args: { "policy_changed": boolean,"target_bucket_id": string }; Returns: undefined
                            },
 "search":
 { Args: { "bucketname": string,"delete_markers"?: string,"levels"?: number,"limits"?: number,"noncurrent_versions"?: string,"offsets"?: number,"prefix": string,"search"?: string,"sortcolumn"?: string,"sortorder"?: string }; Returns: {

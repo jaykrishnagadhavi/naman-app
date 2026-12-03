@@ -676,13 +676,31 @@ export async function registerPaymentInterest(
   supabase: SupabaseClient,
   payload: PaymentInterestPayload
 ): Promise<{ ok: boolean; error?: string }> {
-  const { data: { user } } = await supabase.auth.getUser();
+  const cleanEmail = payload.email.trim().toLowerCase();
+  const cleanPhone = payload.phone?.trim() || null;
 
   try {
+    // Prefer SECURITY DEFINER RPC so ON CONFLICT upserts succeed cleanly for both anon and logged-in leads
+    const { error: rpcErr } = await supabase.rpc('register_payment_interest', {
+      p_program_id: payload.program_id,
+      p_email: cleanEmail,
+      p_phone: cleanPhone,
+    });
+
+    if (!rpcErr) {
+      return { ok: true };
+    }
+
+    // Fallback to direct insert if RPC is not yet deployed in a stale schema
+    if (rpcErr.code !== 'PGRST202') {
+      return { ok: false, error: rpcErr.message };
+    }
+
+    const { data: { user } } = await supabase.auth.getUser();
     const { error } = await supabase.from('payment_interest').insert({
       program_id: payload.program_id,
-      email: payload.email.trim().toLowerCase(),
-      phone: payload.phone?.trim() || null,
+      email: cleanEmail,
+      phone: cleanPhone,
       user_id: user?.id || null,
     });
 
@@ -701,7 +719,7 @@ export async function registerPaymentInterest(
       return { ok: false, error: error.message };
     }
     return { ok: true };
-  } catch (err: any) {
+  } catch {
     // Graceful fallback for pre-push environments
     if (typeof window !== 'undefined') {
       localStorage.setItem(`interest_${payload.program_id}`, payload.email);

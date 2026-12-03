@@ -18,7 +18,6 @@ export * from './components/HeroBanner';
 export * from './components/CategoryChips';
 export * from './components/SearchBar';
 export * from './components/StatsStrip';
-export * from './components/BadgeTile';
 export * from './components/StoryAndSection';
 export * from './components/EmpathyAndSteps';
 export * from './components/ModuleAndCreator';
