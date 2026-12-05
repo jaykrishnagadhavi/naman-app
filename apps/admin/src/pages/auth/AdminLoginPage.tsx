@@ -12,6 +12,7 @@ import {
   MagicLinkSchema,
   mapAuthError,
   sanitizeRedirectPath,
+  evaluatePrivilegedAccess,
   getAdminUrl,
   getAppUrl
 } from '@abrainoconscious/shared';
@@ -25,7 +26,7 @@ const COOLDOWN_SECONDS = 60;
 export const AdminLoginPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { signInWithPassword, signInWithGoogle, sendMagicLink, supabase, signOut } = useAuth();
+  const { signInWithPassword, signInWithGoogle, sendMagicLink, supabase, signOut, refreshProfileResult } = useAuth();
   const emailAuthEnabled = isAdminEmailAuthEnabled();
 
   const nextParam = sanitizeRedirectPath(searchParams.get('next'), '/');
@@ -63,6 +64,8 @@ export const AdminLoginPage: React.FC = () => {
         if (!active || error || !data) return;
         if (data.nextLevel === 'aal2' && data.currentLevel === 'aal1') {
           setShowTotpChallenge(true);
+        } else if (data.currentLevel === 'aal2' || data.nextLevel === 'aal1') {
+          navigate(nextParam, { replace: true });
         }
       } catch (err) {
         console.warn('Failed to evaluate MFA assurance level:', err);
@@ -71,7 +74,7 @@ export const AdminLoginPage: React.FC = () => {
     return () => {
       active = false;
     };
-  }, [mfaRequired, supabase]);
+  }, [mfaRequired, supabase, nextParam, navigate]);
 
   useEffect(() => {
     try {
@@ -173,16 +176,35 @@ export const AdminLoginPage: React.FC = () => {
         return;
       }
 
-      // Check role directly per Spec Section 4 / Requirement 13
+      // Verify role directly via shared retry-capable profile hydration before proceeding
       const { data: { user: currentUser } } = await supabase.auth.getUser();
       if (currentUser) {
-        const { data: profileData } = await supabase
-          .from('profiles')
-          .select('role')
-          .eq('id', currentUser.id)
-          .single();
+        const profileOutcome = await refreshProfileResult(currentUser.id);
+        const verdict = evaluatePrivilegedAccess({
+          sessionLoading: false,
+          hasUser: true,
+          profileLoading: false,
+          profileError: profileOutcome.error,
+          profile: profileOutcome.profile,
+          allowedRoles: ['admin', 'staff'],
+        });
 
-        if (!profileData || !['admin', 'staff'].includes(profileData.role)) {
+        if (verdict === 'profile_error') {
+          setErrorMessage(
+            profileOutcome.error || 'Could not verify your studio profile right now. Please try again.'
+          );
+          setLoading(false);
+          return;
+        }
+
+        if (verdict === 'blocked') {
+          await signOut();
+          setErrorMessage('This administrative account is currently suspended.');
+          setLoading(false);
+          return;
+        }
+
+        if (verdict === 'denied') {
           await signOut();
           setAccessDenied(true);
           setLoading(false);

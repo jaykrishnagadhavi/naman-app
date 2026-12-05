@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useEffect, useState, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import type { Session, User, AuthError } from '@supabase/supabase-js';
 import {
   getBrowserClient,
@@ -9,12 +9,23 @@ import {
 } from '@abrainoconscious/shared';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 
+export type ProfileStatus = 'idle' | 'loading' | 'loaded' | 'error';
+
+export interface FetchProfileOutcome {
+  profile: Profile | null;
+  error: string | null;
+  status: 'loaded' | 'missing' | 'error';
+}
+
 export interface AuthContextValue {
   session: Session | null;
   user: User | null;
   profile: Profile | null;
   role: UserRole | null;
   loading: boolean;
+  profileLoading: boolean;
+  profileError: string | null;
+  profileStatus: ProfileStatus;
   supabase: TypedSupabaseClient;
   signInWithPassword: (email: string, password: string) => Promise<{ error: AuthError | null }>;
   signUp: (
@@ -34,7 +45,13 @@ export interface AuthContextValue {
   signOut: () => Promise<{ error: AuthError | null }>;
   signOutEverywhere: () => Promise<{ error: AuthError | null }>;
   refreshProfile: () => Promise<Profile | null>;
+  refreshProfileResult: (userIdOverride?: string) => Promise<FetchProfileOutcome>;
 }
+
+const PROFILE_FETCH_TIMEOUT_MS = 10000;
+const PROFILE_MAX_ATTEMPTS = 3;
+const PROFILE_RETRY_DELAYS_MS = [350, 900];
+const PROFILE_MISSING_RETRY_DELAY_MS = 400;
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
 
@@ -55,60 +72,218 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [profileStatus, setProfileStatus] = useState<ProfileStatus>('idle');
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [initError, setInitError] = useState<string | null>(null);
 
   // Active user ID tracked separately to decouple profile fetches from onAuthStateChange
   const [activeUserId, setActiveUserId] = useState<string | null>(null);
 
-  // Helper to fetch profile from profiles table with 3s timeout safety
-  const fetchProfile = useCallback(
-    async (userId: string): Promise<Profile | null> => {
-      try {
-        const fetchPromise = supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', userId)
-          .maybeSingle();
+  const isMountedRef = useRef(true);
+  const latestUserIdRef = useRef<string | null>(null);
+  const loadedProfileUserIdRef = useRef<string | null>(null);
+  const hasAuthEventFiredRef = useRef(false);
+  const inFlightProfileFetchesRef = useRef<Map<string, Promise<FetchProfileOutcome>>>(new Map());
 
-        const timeoutPromise = new Promise<{ data: null; error: Error }>((resolve) =>
-          setTimeout(() => resolve({ data: null, error: new Error('Profile fetch timeout after 3s') }), 3000)
-        );
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
 
-        const { data, error } = await Promise.race([fetchPromise, timeoutPromise]);
-
-        if (error) {
-          console.warn('Could not fetch user profile:', error.message);
-          return null;
-        }
-        return data as Profile | null;
-      } catch (err) {
-        console.warn('Error fetching user profile:', err);
-        return null;
+  // Helper to fetch profile from profiles table with deduplication, 10s per-attempt timeout, and transient retries.
+  // Distinguishes transient errors/timeouts from verified DB responses so callers never treat errors as unauthorized.
+  const fetchProfileOutcome = useCallback(
+    (userId: string): Promise<FetchProfileOutcome> => {
+      const existing = inFlightProfileFetchesRef.current.get(userId);
+      if (existing) {
+        return existing;
       }
+
+      const fetchPromise = (async (): Promise<FetchProfileOutcome> => {
+        let lastErrorMessage = 'Could not load user profile.';
+        let missingRetried = false;
+
+        for (let attempt = 0; attempt < PROFILE_MAX_ATTEMPTS; attempt++) {
+          if (!isMountedRef.current || (latestUserIdRef.current && latestUserIdRef.current !== userId)) {
+            return { profile: null, error: null, status: 'missing' };
+          }
+
+          let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+          try {
+            const queryPromise = supabase
+              .from('profiles')
+              .select('*')
+              .eq('id', userId)
+              .maybeSingle();
+
+            const timeoutPromise = new Promise<{
+              data: null;
+              error: { message: string; code?: string };
+            }>((resolve) => {
+              timeoutHandle = setTimeout(
+                () =>
+                  resolve({
+                    data: null,
+                    error: {
+                      message: `Profile verification timed out after ${Math.round(PROFILE_FETCH_TIMEOUT_MS / 1000)} seconds.`,
+                      code: 'TIMEOUT',
+                    },
+                  }),
+                PROFILE_FETCH_TIMEOUT_MS
+              );
+            });
+
+            const { data, error } = await Promise.race([queryPromise, timeoutPromise]).finally(() => {
+              if (timeoutHandle !== undefined) {
+                clearTimeout(timeoutHandle);
+              }
+            });
+
+            if (error) {
+              const errCode = 'code' in error && error.code ? String(error.code) : '';
+              const formatted = errCode && errCode !== 'TIMEOUT' ? `[${errCode}] ${error.message}` : error.message;
+              lastErrorMessage = formatted || 'Failed to load profile record.';
+              console.warn(`Profile fetch attempt ${attempt + 1}/${PROFILE_MAX_ATTEMPTS} failed:`, lastErrorMessage);
+
+              if (attempt < PROFILE_MAX_ATTEMPTS - 1) {
+                const retryDelay = PROFILE_RETRY_DELAYS_MS[attempt] ?? 900;
+                await new Promise((r) => setTimeout(r, retryDelay));
+                continue;
+              }
+              return { profile: null, error: lastErrorMessage, status: 'error' };
+            }
+
+            if (data) {
+              return { profile: data as Profile, error: null, status: 'loaded' };
+            }
+
+            // If no error and no row yet (e.g., OAuth trigger propagation delay), retry once briefly
+            if (!missingRetried && attempt < PROFILE_MAX_ATTEMPTS - 1) {
+              missingRetried = true;
+              await new Promise((r) => setTimeout(r, PROFILE_MISSING_RETRY_DELAY_MS));
+              continue;
+            }
+
+            return { profile: null, error: null, status: 'missing' };
+          } catch (err) {
+            if (timeoutHandle !== undefined) {
+              clearTimeout(timeoutHandle);
+            }
+            lastErrorMessage = err instanceof Error ? err.message : 'Unexpected profile verification error.';
+            console.warn(`Profile fetch attempt ${attempt + 1}/${PROFILE_MAX_ATTEMPTS} threw:`, lastErrorMessage);
+
+            if (attempt < PROFILE_MAX_ATTEMPTS - 1) {
+              const retryDelay = PROFILE_RETRY_DELAYS_MS[attempt] ?? 900;
+              await new Promise((r) => setTimeout(r, retryDelay));
+              continue;
+            }
+            return { profile: null, error: lastErrorMessage, status: 'error' };
+          }
+        }
+
+        return { profile: null, error: lastErrorMessage, status: 'error' };
+      })().finally(() => {
+        inFlightProfileFetchesRef.current.delete(userId);
+      });
+
+      inFlightProfileFetchesRef.current.set(userId, fetchPromise);
+      return fetchPromise;
     },
     [supabase]
   );
 
+  const refreshProfileResult = useCallback(
+    async (userIdOverride?: string): Promise<FetchProfileOutcome> => {
+      let targetId: string | null = userIdOverride || latestUserIdRef.current;
+      if (!targetId) {
+        const {
+          data: { session: curSession },
+        } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+        targetId = curSession?.user?.id ?? null;
+      }
+
+      if (!targetId) {
+        loadedProfileUserIdRef.current = null;
+        if (isMountedRef.current) {
+          setProfile(null);
+          setProfileError(null);
+          setProfileStatus('idle');
+        }
+        return { profile: null, error: null, status: 'missing' };
+      }
+
+      if (isMountedRef.current) {
+        setProfileError(null);
+        setProfileStatus('loading');
+      }
+
+      const outcome = await fetchProfileOutcome(targetId);
+
+      if (!isMountedRef.current) {
+        return outcome;
+      }
+
+      // Discard stale fetch if active user changed while awaiting network
+      if (latestUserIdRef.current && latestUserIdRef.current !== targetId) {
+        return outcome;
+      }
+
+      if (outcome.status === 'error') {
+        loadedProfileUserIdRef.current = null;
+        setProfile(null);
+        setProfileError(outcome.error || 'Could not load user profile.');
+        setProfileStatus('error');
+      } else if (outcome.status === 'loaded' && outcome.profile) {
+        loadedProfileUserIdRef.current = targetId;
+        setProfile(outcome.profile);
+        setProfileError(null);
+        setProfileStatus('loaded');
+      } else {
+        loadedProfileUserIdRef.current = targetId;
+        setProfile(null);
+        setProfileError(null);
+        setProfileStatus('loaded');
+      }
+
+      return outcome;
+    },
+    [supabase, fetchProfileOutcome]
+  );
+
   const refreshProfile = useCallback(async (): Promise<Profile | null> => {
-    let targetId = user?.id;
-    if (!targetId) {
-      const { data: { session: curSession } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
-      targetId = curSession?.user?.id;
-    }
-    if (!targetId) {
-      setProfile(null);
-      return null;
-    }
-    const fresh = await fetchProfile(targetId);
-    setProfile(fresh);
-    return fresh;
-  }, [user, supabase, fetchProfile]);
+    const outcome = await refreshProfileResult();
+    return outcome.profile;
+  }, [refreshProfileResult]);
 
   // 1. Initial session load with 5s safety timeout and synchronous onAuthStateChange listener
   useEffect(() => {
     let isMounted = true;
     let sessionResolved = false;
+
+    const applySessionSync = (nextSession: Session | null) => {
+      const nextUserId = nextSession?.user?.id ?? null;
+      const prevUserId = latestUserIdRef.current;
+
+      setSession(nextSession);
+      setUser(nextSession?.user ?? null);
+      setActiveUserId(nextUserId);
+      setLoading(false);
+
+      if (nextUserId !== prevUserId) {
+        latestUserIdRef.current = nextUserId;
+        loadedProfileUserIdRef.current = null;
+        setProfile(null);
+        setProfileError(null);
+        setProfileStatus(nextUserId ? 'loading' : 'idle');
+      } else if (!nextUserId) {
+        setProfile(null);
+        setProfileError(null);
+        setProfileStatus('idle');
+      }
+    };
 
     // Safety timeout: Ensure loading state is never indefinitely stuck
     const safetyTimeout = setTimeout(() => {
@@ -118,7 +293,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
       }
     }, 5000);
 
-    // Fetch initial session
+    // Fetch initial session (never clobber a newer session delivered via onAuthStateChange)
     supabase.auth
       .getSession()
       .then(({ data: { session: initialSession }, error }) => {
@@ -128,10 +303,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
         if (error) {
           console.warn('Initial session fetch notice:', error.message);
         }
-        setSession(initialSession);
-        setUser(initialSession?.user ?? null);
-        setActiveUserId(initialSession?.user?.id ?? null);
-        setLoading(false);
+        if (hasAuthEventFiredRef.current) {
+          setLoading(false);
+          return;
+        }
+        applySessionSync(initialSession);
       })
       .catch((err) => {
         sessionResolved = true;
@@ -147,10 +323,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, currentSession) => {
       if (!isMounted) return;
-      setSession(currentSession);
-      setUser(currentSession?.user ?? null);
-      setActiveUserId(currentSession?.user?.id ?? null);
-      setLoading(false);
+      hasAuthEventFiredRef.current = true;
+      applySessionSync(currentSession);
     });
 
     return () => {
@@ -165,28 +339,26 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
     let isCancelled = false;
 
     if (!activeUserId) {
+      loadedProfileUserIdRef.current = null;
       setProfile(null);
+      setProfileError(null);
+      setProfileStatus('idle');
       return;
     }
 
-    // Defer profile fetch to next tick so GoTrue has completely settled its auth state
-    const timer = setTimeout(async () => {
-      try {
-        const { data, error } = await supabase
-          .from('profiles')
-          .select('*')
-          .eq('id', activeUserId)
-          .maybeSingle();
+    if (loadedProfileUserIdRef.current === activeUserId) {
+      setProfileError(null);
+      setProfileStatus('loaded');
+      return;
+    }
 
-        if (isCancelled) return;
-        if (error) {
-          console.warn('Could not fetch user profile:', error.message);
-          return;
-        }
-        setProfile((data as Profile) || null);
-      } catch (err) {
-        if (isCancelled) return;
-        console.warn('Error fetching user profile:', err);
+    setProfileError(null);
+    setProfileStatus('loading');
+
+    // Defer profile fetch to next tick so GoTrue has completely settled its auth state
+    const timer = setTimeout(() => {
+      if (!isCancelled) {
+        void refreshProfileResult(activeUserId);
       }
     }, 0);
 
@@ -194,7 +366,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
       isCancelled = true;
       clearTimeout(timer);
     };
-  }, [activeUserId, supabase]);
+  }, [activeUserId, refreshProfileResult]);
 
   const signInWithPassword = useCallback(
     async (email: string, password: string) => {
@@ -203,15 +375,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
         password,
       });
       if (!error && data.user) {
+        latestUserIdRef.current = data.user.id;
+        loadedProfileUserIdRef.current = null;
         setUser(data.user);
         setSession(data.session);
         setActiveUserId(data.user.id);
-        const p = await fetchProfile(data.user.id);
-        setProfile(p);
+        await refreshProfileResult(data.user.id);
       }
       return { error };
     },
-    [supabase, fetchProfile]
+    [supabase, refreshProfileResult]
   );
 
   const signUp = useCallback(
@@ -236,15 +409,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
         },
       });
       if (!error && data.user) {
+        latestUserIdRef.current = data.user.id;
+        loadedProfileUserIdRef.current = null;
         setUser(data.user);
         setSession(data.session);
         setActiveUserId(data.user.id);
-        const p = await fetchProfile(data.user.id);
-        setProfile(p);
+        await refreshProfileResult(data.user.id);
       }
       return { error, user: data.user };
     },
-    [supabase, fetchProfile]
+    [supabase, refreshProfileResult]
   );
 
   const signInWithGoogle = useCallback(
@@ -311,23 +485,29 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
     [supabase]
   );
 
-  const signOut = useCallback(async () => {
-    const { error } = await supabase.auth.signOut();
+  const resetLocalAuthState = useCallback(() => {
+    latestUserIdRef.current = null;
+    loadedProfileUserIdRef.current = null;
+    inFlightProfileFetchesRef.current.clear();
     setSession(null);
     setUser(null);
     setActiveUserId(null);
     setProfile(null);
+    setProfileError(null);
+    setProfileStatus('idle');
+  }, []);
+
+  const signOut = useCallback(async () => {
+    const { error } = await supabase.auth.signOut();
+    resetLocalAuthState();
     return { error };
-  }, [supabase]);
+  }, [supabase, resetLocalAuthState]);
 
   const signOutEverywhere = useCallback(async () => {
     const { error } = await supabase.auth.signOut({ scope: 'global' });
-    setSession(null);
-    setUser(null);
-    setActiveUserId(null);
-    setProfile(null);
+    resetLocalAuthState();
     return { error };
-  }, [supabase]);
+  }, [supabase, resetLocalAuthState]);
 
   const handleRetrySession = () => {
     setInitError(null);
@@ -335,9 +515,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
     supabase.auth
       .getSession()
       .then(({ data: { session: retrySession } }) => {
+        const nextUserId = retrySession?.user?.id ?? null;
+        latestUserIdRef.current = nextUserId;
+        loadedProfileUserIdRef.current = null;
         setSession(retrySession);
         setUser(retrySession?.user ?? null);
-        setActiveUserId(retrySession?.user?.id ?? null);
+        setActiveUserId(nextUserId);
+        setProfileError(null);
+        setProfileStatus(nextUserId ? 'loading' : 'idle');
         setLoading(false);
       })
       .catch((err) => {
@@ -346,6 +531,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
       });
   };
 
+  const profileLoading = Boolean(user) && (profileStatus === 'idle' || profileStatus === 'loading');
+
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
@@ -353,6 +540,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
       profile,
       role: profile?.role ?? null,
       loading,
+      profileLoading,
+      profileError,
+      profileStatus,
       supabase,
       signInWithPassword,
       signUp,
@@ -364,12 +554,16 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
       signOut,
       signOutEverywhere,
       refreshProfile,
+      refreshProfileResult,
     }),
     [
       session,
       user,
       profile,
       loading,
+      profileLoading,
+      profileError,
+      profileStatus,
       supabase,
       signInWithPassword,
       signUp,
@@ -381,6 +575,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
       signOut,
       signOutEverywhere,
       refreshProfile,
+      refreshProfileResult,
     ]
   );
 

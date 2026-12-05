@@ -37,20 +37,34 @@ export function useAdminIdleTimeout({
 
   const lastActivityRef = useRef<number>(Date.now());
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const showWarningRef = useRef(showWarning);
+  const locationPathRef = useRef(`${location.pathname}${location.search}`);
+  const signOutRef = useRef(signOut);
+  const navigateRef = useRef(navigate);
+
+  showWarningRef.current = showWarning;
+  locationPathRef.current = `${location.pathname}${location.search}`;
+  signOutRef.current = signOut;
+  navigateRef.current = navigate;
 
   const recordActivity = useCallback(() => {
     lastActivityRef.current = Date.now();
-    if (showWarning) {
+    if (showWarningRef.current) {
       setShowWarning(false);
     }
-  }, [showWarning]);
+  }, []);
 
   useEffect(() => {
-    if (!enabled || !user) {
+    const userId = user?.id;
+    if (!enabled || !userId) {
       if (timerRef.current) clearInterval(timerRef.current);
       setShowWarning(false);
       return;
     }
+
+    // Reset inactivity timer freshly whenever session monitoring activates
+    lastActivityRef.current = Date.now();
+    setShowWarning(false);
 
     const events = ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll'];
     const handleEvent = () => recordActivity();
@@ -64,11 +78,12 @@ export function useAdminIdleTimeout({
       if (elapsed >= totalTimeoutMs) {
         // Timed out: sign out and preserve destination path
         if (timerRef.current) clearInterval(timerRef.current);
-        const intendedPath = `${location.pathname}${location.search}`;
-        signOut()
+        const intendedPath = locationPathRef.current;
+        signOutRef
+          .current()
           .catch(console.warn)
           .finally(() => {
-            navigate(`/login?next=${encodeURIComponent(intendedPath)}&reason=idle_timeout`, {
+            navigateRef.current(`/login?next=${encodeURIComponent(intendedPath)}&reason=idle_timeout`, {
               replace: true,
             });
           });
@@ -77,7 +92,7 @@ export function useAdminIdleTimeout({
         setShowWarning(true);
         const remaining = Math.max(0, Math.floor((totalTimeoutMs - elapsed) / 1000));
         setSecondsRemaining(remaining);
-      } else {
+      } else if (showWarningRef.current) {
         setShowWarning(false);
       }
     }, 1000);
@@ -90,7 +105,7 @@ export function useAdminIdleTimeout({
         clearInterval(timerRef.current);
       }
     };
-  }, [enabled, user, totalTimeoutMs, warningThresholdMs, location, signOut, navigate, recordActivity]);
+  }, [enabled, user?.id, totalTimeoutMs, warningThresholdMs, recordActivity]);
 
   return {
     showWarning,

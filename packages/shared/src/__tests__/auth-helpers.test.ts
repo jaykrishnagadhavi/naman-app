@@ -19,6 +19,7 @@ import {
   processOAuthCallback,
   resetOAuthCallbackStateForTesting,
   stripAuthParamsFromUrl,
+  evaluatePrivilegedAccess,
   WEB_AUTH_STORAGE_KEY,
   ADMIN_AUTH_STORAGE_KEY,
   type TypedSupabaseClient,
@@ -790,6 +791,101 @@ describe('Strict Mode Double Mount Callback Lifecycle Simulation', () => {
     } finally {
       globalThis.window = originalWindow;
     }
+  });
+});
+
+describe('Admin Authorization Lifecycle Evaluator (evaluatePrivilegedAccess)', () => {
+  it('stays in loading state while sessionLoading or profileLoading is true (never prematurely denies)', () => {
+    expect(
+      evaluatePrivilegedAccess({
+        sessionLoading: true,
+        hasUser: false,
+        profileLoading: false,
+        profileError: null,
+        profile: null,
+      })
+    ).toBe('loading');
+
+    expect(
+      evaluatePrivilegedAccess({
+        sessionLoading: false,
+        hasUser: true,
+        profileLoading: true,
+        profileError: null,
+        profile: null,
+      })
+    ).toBe('loading');
+  });
+
+  it('returns profile_error on fetch error, timeout, or null profile so transient failures do not trigger signOut', () => {
+    expect(
+      evaluatePrivilegedAccess({
+        sessionLoading: false,
+        hasUser: true,
+        profileLoading: false,
+        profileError: 'Profile verification timed out after 10 seconds.',
+        profile: null,
+      })
+    ).toBe('profile_error');
+
+    expect(
+      evaluatePrivilegedAccess({
+        sessionLoading: false,
+        hasUser: true,
+        profileLoading: false,
+        profileError: null,
+        profile: null,
+      })
+    ).toBe('profile_error');
+  });
+
+  it('returns blocked for suspended admin/staff accounts without misclassifying as authorized', () => {
+    expect(
+      evaluatePrivilegedAccess({
+        sessionLoading: false,
+        hasUser: true,
+        profileLoading: false,
+        profileError: null,
+        profile: { role: 'admin', is_blocked: true },
+      })
+    ).toBe('blocked');
+  });
+
+  it('returns denied strictly when verified role is not in allowedRoles (e.g. student)', () => {
+    expect(
+      evaluatePrivilegedAccess({
+        sessionLoading: false,
+        hasUser: true,
+        profileLoading: false,
+        profileError: null,
+        profile: { role: 'student', is_blocked: false },
+        allowedRoles: ['admin', 'staff'],
+      })
+    ).toBe('denied');
+  });
+
+  it('returns authorized for non-blocked admin and staff accounts', () => {
+    expect(
+      evaluatePrivilegedAccess({
+        sessionLoading: false,
+        hasUser: true,
+        profileLoading: false,
+        profileError: null,
+        profile: { role: 'admin', is_blocked: false },
+        allowedRoles: ['admin', 'staff'],
+      })
+    ).toBe('authorized');
+
+    expect(
+      evaluatePrivilegedAccess({
+        sessionLoading: false,
+        hasUser: true,
+        profileLoading: false,
+        profileError: null,
+        profile: { role: 'staff', is_blocked: false },
+        allowedRoles: ['admin', 'staff'],
+      })
+    ).toBe('authorized');
   });
 });
 

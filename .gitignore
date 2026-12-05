@@ -2,28 +2,59 @@
 node_modules
 .pnpm-store
 
-# Build outputs
+# Build outputs & release archives
 dist
 build
 .vite
 .turbo
 release/
+*.zip
+*.tar.gz
+*.tgz
 
-# Temporary / testing
+# Temporary / logs / testing artifacts
 .temp-chrome
+tmp/
+.tmp/
 *.log
-test-results
-playwright-report
+npm-debug.log*
+pnpm-debug.log*
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+coverage/
+.nyc_output/
+
+# Local database & service state
+.supabase/
 supabase/.temp
 supabase/.branches
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+services/video/data/
+services/video/uploads/
 
-
-# Environment files
+# Environment files (preserve placeholder templates and local mock test configs only)
 .env
-.env*.local
+.env.*
+*.env.bak
 !.env.example
+!.env.test
+
+# Private keys, certificates & credential dumps
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.der
+*service-account*.json
+*credentials*.json
 
 # OS files
 .DS_Store
 Thumbs.db
-

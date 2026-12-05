@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth, Button } from '@abrainoconscious/ui';
 import {
@@ -7,28 +7,108 @@ import {
   parseAuthCallbackParams,
   processOAuthCallback,
   stripAuthParamsFromUrl,
+  evaluatePrivilegedAccess,
   getAppUrl,
   isDev
 } from '@abrainoconscious/shared';
-import { Sparkles, AlertCircle, ShieldAlert, ArrowRight, LogOut, Clock, ChevronDown, RefreshCw } from 'lucide-react';
+import { Sparkles, AlertCircle, ShieldAlert, ArrowRight, LogOut, Clock, ChevronDown, RefreshCw, AlertTriangle } from 'lucide-react';
 
 export const AdminAuthCallbackPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { supabase, signOut } = useAuth();
+  const { supabase, signOut, refreshProfileResult } = useAuth();
 
   const [searchParams] = useState(() => new URLSearchParams(location.search));
   const nextParam = sanitizeRedirectPath(searchParams.get('next'), '/');
 
   // Outcome status: strictly 'loading' until the final outcome is decided.
-  // Never renders an error while in flight or if a valid session exists.
-  const [outcome, setOutcome] = useState<'loading' | 'error' | 'denied'>('loading');
+  // Distinguishes session errors and transient profile-verification failures from verified non-admin denials.
+  const [outcome, setOutcome] = useState<'loading' | 'error' | 'profile_error' | 'denied' | 'blocked'>('loading');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isTimedOut, setIsTimedOut] = useState<boolean>(false);
+  const [retryingProfile, setRetryingProfile] = useState<boolean>(false);
   const [stages, setStages] = useState<string[]>([]);
 
   // Persistent reference ensuring navigation is executed exactly once across Strict Mode mounts
   const hasNavigatedRef = useRef(false);
+
+  const verifyProfileAndProceed = useCallback(
+    async (
+      userId: string,
+      options: {
+        isCancelledCheck: () => boolean;
+        logStage: (stage: string) => void;
+        performNavigation: (target: string) => void;
+      }
+    ) => {
+      const { isCancelledCheck, logStage, performNavigation } = options;
+
+      logStage('Stage 5: Retrieving authenticated user profile and waiting for completion');
+      const profileOutcome = await refreshProfileResult(userId);
+
+      if (isCancelledCheck()) return;
+
+      logStage(
+        `Stage 5 outcome: status=${profileOutcome.status}, role=${profileOutcome.profile?.role || 'none'}, err=${profileOutcome.error || 'none'}`
+      );
+
+      const verdict = evaluatePrivilegedAccess({
+        sessionLoading: false,
+        hasUser: true,
+        profileLoading: false,
+        profileError: profileOutcome.error,
+        profile: profileOutcome.profile,
+        allowedRoles: ['admin', 'staff'],
+      });
+
+      // Transient profile error, network failure, or missing profile must NOT trigger automatic signOut() or Access Denied
+      if (verdict === 'profile_error' || !profileOutcome.profile) {
+        logStage('Stage 5 Notice: Profile could not be verified (preserving authenticated session for retry)');
+        setErrorMessage(
+          profileOutcome.error || 'Could not retrieve your administrator profile record. Please retry verification.'
+        );
+        setOutcome('profile_error');
+        return;
+      }
+
+      if (verdict === 'blocked') {
+        logStage('Stage 5 Blocked: Administrator/staff account is suspended; revoking session');
+        await signOut();
+        if (!isCancelledCheck()) {
+          setOutcome('blocked');
+        }
+        return;
+      }
+
+      // Only revoke session when profile IS verified and role is explicitly not admin/staff
+      if (verdict === 'denied') {
+        logStage(`Stage 5 Access Denied: Verified role "${profileOutcome.profile.role}" is not admin or staff; revoking session`);
+        await signOut();
+        if (!isCancelledCheck()) {
+          setOutcome('denied');
+        }
+        return;
+      }
+
+      // Stage 6: Check MFA authenticator assurance level
+      logStage('Stage 6: Checking MFA AAL status');
+      try {
+        const { data: mfaData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (mfaData && mfaData.nextLevel === 'aal2' && mfaData.currentLevel === 'aal1') {
+          const mfaTarget = `/login?next=${encodeURIComponent(nextParam)}&mfa=required`;
+          logStage(`Redirecting to MFA prompt -> ${mfaTarget}`);
+          performNavigation(mfaTarget);
+          return;
+        }
+      } catch (mfaErr) {
+        logStage(`MFA check notice: ${mfaErr instanceof Error ? mfaErr.message : String(mfaErr)}`);
+      }
+
+      logStage(`Stage 7: Authorized ${profileOutcome.profile.role}; redirecting to -> ${nextParam}`);
+      performNavigation(nextParam);
+    },
+    [refreshProfileResult, signOut, supabase, nextParam]
+  );
 
   useEffect(() => {
     let isCancelled = false;
@@ -69,14 +149,14 @@ export const AdminAuthCallbackPage: React.FC = () => {
           }
         }
 
-        // Deterministically process OAuth code with 10s maximum window
+        // Deterministically process OAuth code with 12s maximum window
         logStage('Stage 2: Initiating processOAuthCallback with single-exchange guard');
         const result = await processOAuthCallback({
           supabase,
           code: parsed.code,
           accessToken: parsed.accessToken,
           refreshToken: parsed.refreshToken,
-          timeoutMs: 10000,
+          timeoutMs: 12000,
           onStage: (s) => logStage(s),
         });
 
@@ -107,7 +187,7 @@ export const AdminAuthCallbackPage: React.FC = () => {
             if (!isCancelled) {
               setIsTimedOut(true);
               setErrorMessage(
-                result.error ? mapAuthError(result.error) : 'Could not confirm admin authorization within 10 seconds.'
+                result.error ? mapAuthError(result.error) : 'Could not confirm admin authorization within 12 seconds.'
               );
               setOutcome('error');
             }
@@ -117,67 +197,24 @@ export const AdminAuthCallbackPage: React.FC = () => {
 
         logStage(`Stage 4: Session confirmed for admin user ID: ${currentSession.user.id}`);
 
-        // Verify that the user possesses admin or staff role (with 3s timeout guard)
-        logStage('Stage 5: Verifying admin or staff role from profiles table');
-        const rolePromise = supabase
-          .from('profiles')
-          .select('role')
-          .eq('id', currentSession.user.id)
-          .single();
-
-        const roleTimeoutPromise = new Promise<{ data: null; error: Error }>((resolve) =>
-          setTimeout(() => resolve({ data: null, error: new Error('Role check timeout after 3s') }), 3000)
-        );
-
-        const { data: profileData, error: profileError } = await Promise.race([rolePromise, roleTimeoutPromise]);
-
-        if (isCancelled) return;
-
-        logStage(`Stage 5 outcome: profileData role=${profileData?.role || 'none'}, err=${profileError?.message || 'none'}`);
-
-        if (profileError || !profileData || !['admin', 'staff'].includes(profileData.role)) {
-          logStage('Stage 5 Access Denied: User role is not admin or staff; revoking session');
-          await signOut();
-          if (!isCancelled) {
-            setOutcome('denied');
-          }
-          return;
-        }
-
-        // Check MFA authenticator assurance level
-        logStage('Stage 6: Checking MFA AAL status');
-        try {
-          const { data: mfaData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-          if (mfaData && mfaData.nextLevel === 'aal2' && mfaData.currentLevel === 'aal1') {
-            const mfaTarget = `/login?next=${encodeURIComponent(nextParam)}&mfa=required`;
-            logStage(`Redirecting to MFA prompt -> ${mfaTarget}`);
-            performNavigation(mfaTarget);
-            return;
-          }
-        } catch (mfaErr) {
-          logStage(`MFA check notice: ${mfaErr instanceof Error ? mfaErr.message : String(mfaErr)}`);
-        }
-
-        logStage(`Stage 6: Redirecting to admin destination -> ${nextParam}`);
-        performNavigation(nextParam);
+        await verifyProfileAndProceed(currentSession.user.id, {
+          isCancelledCheck: () => isCancelled,
+          logStage,
+          performNavigation,
+        });
       } catch (err) {
         logStage(`Exception caught: ${err instanceof Error ? err.message : String(err)}`);
 
-        // Resilient recovery check: if session exists despite error, verify role and navigate
+        // Resilient recovery check: if session exists despite error, run unified profile & MFA verification
         try {
           const { data: { session: recoverySession } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
-          if (recoverySession?.user) {
-            const { data: profileData } = await supabase
-              .from('profiles')
-              .select('role')
-              .eq('id', recoverySession.user.id)
-              .single();
-
-            if (profileData && ['admin', 'staff'].includes(profileData.role)) {
-              logStage(`Recovery redirect to -> ${nextParam}`);
-              performNavigation(nextParam);
-              return;
-            }
+          if (recoverySession?.user && !isCancelled) {
+            await verifyProfileAndProceed(recoverySession.user.id, {
+              isCancelledCheck: () => isCancelled,
+              logStage,
+              performNavigation,
+            });
+            return;
           }
         } catch {}
 
@@ -193,7 +230,40 @@ export const AdminAuthCallbackPage: React.FC = () => {
     return () => {
       isCancelled = true;
     };
-  }, [supabase, location.search, location.hash, nextParam, navigate, signOut]);
+  }, [supabase, location.search, location.hash, nextParam, navigate, verifyProfileAndProceed]);
+
+  const handleRetryProfileVerification = async () => {
+    setRetryingProfile(true);
+    setOutcome('loading');
+    setErrorMessage(null);
+    try {
+      const { data: { session: activeSession } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+      if (!activeSession?.user) {
+        setIsTimedOut(false);
+        setErrorMessage('Your sign-in session expired before verification completed. Please sign in again.');
+        setOutcome('error');
+        return;
+      }
+
+      await verifyProfileAndProceed(activeSession.user.id, {
+        isCancelledCheck: () => false,
+        logStage: (stage) => setStages((prev) => [...prev, `[${new Date().toISOString().slice(11, 19)}] ${stage}`]),
+        performNavigation: (target) => {
+          if (hasNavigatedRef.current) return;
+          hasNavigatedRef.current = true;
+          stripAuthParamsFromUrl();
+          navigate(target, { replace: true });
+        },
+      });
+    } finally {
+      setRetryingProfile(false);
+    }
+  };
+
+  const handleManualSignOut = async () => {
+    await signOut();
+    navigate('/login', { replace: true });
+  };
 
   // Render ONLY a calm loading state until the outcome is final.
   // Never renders an error while an exchange is in flight, and never renders an error if getSession() is valid.
@@ -209,6 +279,97 @@ export const AdminAuthCallbackPage: React.FC = () => {
             <h2 className="font-serif text-xl font-bold text-white">Verifying Studio Credentials</h2>
             <p className="text-xs text-[#8D9FA4]">Connecting to Naman Studio console...</p>
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Render recoverable profile verification error WITHOUT automatically signing out
+  if (outcome === 'profile_error') {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#040C0E] p-6 text-center text-[#E1E8EA]">
+        <div className="max-w-md w-full space-y-5 rounded-2xl border border-amber-500/30 bg-[#081619] p-8 shadow-2xl">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400">
+            <AlertTriangle className="h-7 w-7" />
+          </div>
+
+          <div className="space-y-2">
+            <h2 className="font-serif text-xl font-bold tracking-tight text-white">Unable to Verify Admin Profile</h2>
+            <p className="text-xs text-[#8D9FA4] leading-relaxed">
+              Your Google sign-in succeeded, but we could not finish checking your studio permissions right now.
+              Your session is still active — please retry verification.
+            </p>
+          </div>
+
+          {errorMessage && (
+            <details className="text-left border border-[#1A373E] bg-[#040C0E] rounded-xl p-3 text-[11px] text-[#8D9FA4]">
+              <summary className="cursor-pointer font-semibold text-amber-400 select-none">
+                Technical error details
+              </summary>
+              <p className="mt-2 font-mono text-[10px] text-rose-300 break-words">{errorMessage}</p>
+            </details>
+          )}
+
+          <div className="pt-1 space-y-2.5">
+            <Button
+              variant="primary"
+              className="w-full flex items-center justify-center gap-2"
+              disabled={retryingProfile}
+              onClick={handleRetryProfileVerification}
+            >
+              <RefreshCw className={`h-4 w-4 ${retryingProfile ? 'animate-spin' : ''}`} />
+              <span>{retryingProfile ? 'Retrying Verification...' : 'Retry Verification'}</span>
+            </Button>
+
+            <Button
+              variant="outline"
+              className="w-full flex items-center justify-center gap-2 text-xs"
+              onClick={handleManualSignOut}
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Sign Out</span>
+            </Button>
+          </div>
+
+          {isDev() && stages.length > 0 && (
+            <details className="mt-4 text-left border border-[#1A373E] bg-[#040C0E] rounded-xl p-3 text-[11px] text-[#8D9FA4] group">
+              <summary className="cursor-pointer font-mono font-semibold text-amber-400 flex items-center justify-between select-none">
+                <span>Dev Diagnostic Trace ({stages.length} events)</span>
+                <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="mt-2.5 max-h-48 overflow-y-auto space-y-1 font-mono text-[10px] text-[#A2B4B8] border-t border-[#1A373E] pt-2">
+                {stages.map((st, i) => (
+                  <div key={i} className="leading-tight">{st}</div>
+                ))}
+              </div>
+            </details>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (outcome === 'blocked') {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#040C0E] p-6 text-center text-[#E1E8EA]">
+        <div className="max-w-md space-y-5 rounded-2xl border border-red-500/30 bg-[#081619] p-8 shadow-2xl">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-red-500/10 border border-red-500/30 text-red-400">
+            <ShieldAlert className="h-7 w-7" />
+          </div>
+          <div className="space-y-2">
+            <h2 className="font-serif text-2xl font-bold tracking-tight text-white">Account Suspended</h2>
+            <p className="text-xs text-[#8D9FA4] leading-relaxed">
+              This administrative account is currently suspended. Please contact the primary platform owner.
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            className="w-full flex items-center justify-center gap-2 text-xs"
+            onClick={() => navigate('/login', { replace: true })}
+          >
+            <LogOut className="h-4 w-4" />
+            <span>Return to Admin Sign In</span>
+          </Button>
         </div>
       </div>
     );
@@ -271,7 +432,7 @@ export const AdminAuthCallbackPage: React.FC = () => {
           </h2>
           <p className="text-xs text-[#8D9FA4] leading-relaxed">
             {isTimedOut
-              ? "We couldn't confirm your administrator authorization within 10 seconds. Please try signing in again."
+              ? "We couldn't confirm your administrator authorization within 12 seconds. Please try signing in again."
               : errorMessage}
           </p>
         </div>

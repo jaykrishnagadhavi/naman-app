@@ -1,5 +1,6 @@
 import { createClient, SupabaseClient, Session, AuthError } from '@supabase/supabase-js';
 import type { Database } from './database.types';
+import type { UserRole } from './types';
 
 export type TypedSupabaseClient = SupabaseClient<Database>;
 
@@ -381,4 +382,50 @@ export function stripAuthParamsFromUrl(): void {
  */
 export function resetOAuthCallbackStateForTesting(): void {
   exchangePromises.clear();
+}
+
+export type PrivilegedAccessVerdict =
+  | 'loading'
+  | 'authorized'
+  | 'profile_error'
+  | 'blocked'
+  | 'denied';
+
+export interface EvaluatePrivilegedAccessInput {
+  sessionLoading: boolean;
+  hasUser: boolean;
+  profileLoading: boolean;
+  profileError: string | null;
+  profile: { role: UserRole; is_blocked?: boolean | null } | null;
+  allowedRoles?: UserRole[];
+}
+
+/**
+ * Shared fail-closed authorization evaluator used by Admin callback, login, and RequireRole guards.
+ * Strictly separates loading states and transient profile fetch errors from verified non-privileged roles.
+ */
+export function evaluatePrivilegedAccess({
+  sessionLoading,
+  hasUser,
+  profileLoading,
+  profileError,
+  profile,
+  allowedRoles = ['admin', 'staff'],
+}: EvaluatePrivilegedAccessInput): PrivilegedAccessVerdict {
+  if (sessionLoading || (hasUser && profileLoading)) {
+    return 'loading';
+  }
+  if (!hasUser) {
+    return 'denied';
+  }
+  if (profileError || !profile) {
+    return 'profile_error';
+  }
+  if (profile.is_blocked) {
+    return 'blocked';
+  }
+  if (!allowedRoles.includes(profile.role)) {
+    return 'denied';
+  }
+  return 'authorized';
 }

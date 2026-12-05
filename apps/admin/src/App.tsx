@@ -241,7 +241,7 @@ const AdminAppContent: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [isDark, setIsDark] = useState(true);
-  const { user, profile, signOut, supabase } = useAuth();
+  const { user, profile, profileLoading, signOut, supabase } = useAuth();
 
   useEffect(() => {
     if (isDark) {
@@ -262,20 +262,27 @@ const AdminAppContent: React.FC = () => {
     day_number?: number;
   } | null>(null);
 
-  // Admin Session Idle Timeout: 30 minutes total, warning at 28 minutes
+  // Admin Session Idle Timeout: initialize ONLY after role authorization succeeds
   const isAuthRoute = ['/login', '/forgot-password', '/reset-password', '/auth/callback'].some((p) =>
     location.pathname.startsWith(p)
   );
+  const isAuthorizedAdmin = Boolean(
+    user &&
+      profile &&
+      !profileLoading &&
+      ['admin', 'staff'].includes(profile.role) &&
+      !profile.is_blocked
+  );
 
   const { showWarning, secondsRemaining, staySignedIn } = useAdminIdleTimeout({
-    enabled: !isAuthRoute && !!user,
+    enabled: !isAuthRoute && isAuthorizedAdmin,
     totalTimeoutMs: 30 * 60 * 1000,
     warningThresholdMs: 28 * 60 * 1000,
   });
 
   useEffect(() => {
     async function checkMissingLinks() {
-      if (!user || isAuthRoute) return;
+      if (!isAuthorizedAdmin || isAuthRoute) return;
       try {
         const now = new Date();
         const twoHoursLater = new Date(now.getTime() + 2 * 60 * 60 * 1000);
@@ -331,12 +338,12 @@ const AdminAppContent: React.FC = () => {
       }
     }
 
-    if (!isAuthRoute && user) {
+    if (!isAuthRoute && isAuthorizedAdmin) {
       checkMissingLinks();
       const interval = setInterval(checkMissingLinks, 60000);
       return () => clearInterval(interval);
     }
-  }, [user, isAuthRoute, supabase]);
+  }, [isAuthorizedAdmin, isAuthRoute, supabase]);
 
   if (location.pathname === '/design-system') {
     return <DesignSystemPage />;
@@ -388,7 +395,7 @@ const AdminAppContent: React.FC = () => {
 
   return (
     <>
-      <RequireRole allowedRoles={['admin', 'staff']} fallbackPath="/login">
+      <RequireRole allowedRoles={['admin', 'staff']} enforceMfa fallbackPath="/login">
         <AdminLayout
           activePath={location.pathname}
           onNavigate={(path) => navigate(path)}

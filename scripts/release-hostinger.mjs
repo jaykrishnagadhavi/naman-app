@@ -14,8 +14,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
-const ROOT_DIR = path.resolve(new URL('..', import.meta.url).pathname.replace(/^\/([A-Z]:)/, '$1'));
+const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const RELEASE_DIR = path.join(ROOT_DIR, 'release', 'hostinger');
 const EXPECTED_REF = 'qwzmonsevvpbxvclnlhw';
 const EXPECTED_ROOT_DOMAIN = 'abrainoconscious.com';
