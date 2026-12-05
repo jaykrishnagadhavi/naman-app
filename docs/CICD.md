@@ -62,7 +62,14 @@ flowchart LR
      - `build-and-verify` *(no SSH secrets)*: Enforces `refs/heads/main`, validates required `vars.VITE_*` in a scoped validation step, runs stateless checks (`bash -n`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, Deno `pnpm fn:test`, Playwright `e2e/auth-lifecycle.spec.ts` with local `.env.test` config), then initializes one shared local Supabase + Caddy/TUS Compose stack via [local-infra.sh](file:///d:/codebase/naman-app/scripts/ci/local-infra.sh), runs `pnpm db:test`, `node scripts/verify-security.cjs --local`, and `pnpm video:test`, captures `diagnose` on failure, always tears down local infra (`if: always()`), and only injects `vars.VITE_*` on the subsequent `pnpm release:hostinger -- --skip-tests` build step. Isolates **only** the selected target's verified `dist/` (incl. `.htaccess` and `version.json`) plus its ZIP, checksum, and manifest, and uploads with `include-hidden-files: true` (`retention-days: 14`).
      - `deploy` *(SSH secrets injected strictly here)*: Downloads the verified artifact and drives [scripts/ci/hostinger-deploy.sh](file:///d:/codebase/naman-app/scripts/ci/hostinger-deploy.sh).
 
-All third-party GitHub Actions in both workflows are pinned to verified commit SHAs.
+All third-party GitHub Actions in both workflows are pinned to verified commit SHAs, and runtime toolchains are pinned to tested versions (avoiding unauthenticated `releases/latest` GitHub API rate limits and floating Docker `:latest` pulls):
+
+- **Supabase CLI:** `2.122.0` (`supabase/setup-cli` `version: '2.122.0'`, matching local dev and `pnpm-lock.yaml`; bypasses `api.github.com/repos/supabase/cli/releases/latest` and downloads the direct `v2.122.0` release archive onto `$GITHUB_PATH`)
+- **pnpm:** `12.16.1` (matching `services/video/Dockerfile` and local dev, cached via `actions/setup-node` `cache: 'pnpm'`)
+- **Node.js:** `22` (GitHub Actions runner pre-cached Node 22 LTS)
+- **Deno:** `2.9.8` (with `cache: true` keyed on `supabase/functions/deno.lock`)
+- **Playwright Chromium:** `@playwright/test` `^1.64.1` (locked in `pnpm-lock.yaml`, browser cache `~/.cache/ms-playwright` cached via `actions/cache@v4.3.0`)
+- **Docker Compose images ([docker-compose.yml](file:///d:/codebase/naman-app/services/video/docker-compose.yml)):** `caddy:2.11-alpine`, `tusproject/tusd:v2.10.1`, `redis:7.4.12-alpine`
 
 ---
 

@@ -1,6 +1,6 @@
 services:
   caddy:
-    image: caddy:2-alpine
+    image: caddy:2.11-alpine
     container_name: naman-video-caddy
     restart: unless-stopped
     ports:
@@ -14,7 +14,7 @@ services:
       - video-net
 
   tusd:
-    image: tusproject/tusd:latest
+    image: tusproject/tusd:v2.10.1
     container_name: naman-video-tusd
     restart: unless-stopped
     command:
@@ -80,7 +80,7 @@ services:
       - "host.docker.internal:host-gateway"
 
   redis:
-    image: redis:7-alpine
+    image: redis:7.4.12-alpine
     container_name: naman-video-redis
     restart: unless-stopped
     volumes:
