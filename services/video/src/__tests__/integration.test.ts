@@ -21,8 +21,8 @@ describe('Video Service Integration Endpoints', () => {
     process.env.PORT = '8099';
     process.env.BASE_URL = 'http://localhost:8099';
     process.env.REDIS_URL = 'redis://127.0.0.1:6379';
-    process.env.SUPABASE_URL = 'https://qwzmonsevvpbxvclnlhw.supabase.co';
-    process.env.SUPABASE_SERVICE_ROLE_KEY = 'mock-service-key-abcdef1234567890';
+    process.env.SUPABASE_URL = 'http://127.0.0.1:54321';
+    process.env.SUPABASE_SERVICE_ROLE_KEY = 'test-local-service-role-key-abcdef1234567890';
 
     // Ensure test directories exist
     fs.mkdirSync(path.join(testStorageDir, 'hls'), { recursive: true });

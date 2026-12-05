@@ -22,12 +22,42 @@ function getEnvConfig(): Record<string, string> {
       }
     }
   }
-  // The live resume test writes a fixture. Resolve its database from the local CLI only.
-  const status = JSON.parse(execFileSync('supabase', ['status', '-o', 'json'], {
-    encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
-  }));
-  if (!['localhost', '127.0.0.1'].includes(new URL(status.API_URL).hostname)) throw new Error('Expected local Supabase');
-  return { ...env, SUPABASE_URL: status.API_URL, SUPABASE_SERVICE_ROLE_KEY: status.SERVICE_ROLE_KEY };
+  // The live resume test writes a fixture. Resolve its database strictly from local Supabase CLI.
+  let rawStatus = '';
+  try {
+    rawStatus = execFileSync('supabase', ['status', '-o', 'json'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (err: any) {
+    const stderrMsg = typeof err?.stderr === 'string' ? err.stderr.trim() : '';
+    throw new Error(
+      `Local Supabase is unavailable ('supabase status -o json' failed). Ensure Docker is running, Supabase CLI is on PATH, and 'supabase start' succeeded before running video integration tests.${stderrMsg ? ` CLI detail: ${stderrMsg}` : ''}`
+    );
+  }
+
+  let status: { API_URL?: string; SERVICE_ROLE_KEY?: string };
+  try {
+    status = JSON.parse(rawStatus);
+  } catch {
+    throw new Error("Unable to parse JSON output from 'supabase status -o json'. Ensure local Supabase finished starting cleanly.");
+  }
+
+  if (!status.API_URL || !status.SERVICE_ROLE_KEY) {
+    throw new Error("Local 'supabase status -o json' output is missing API_URL or SERVICE_ROLE_KEY.");
+  }
+
+  const parsedUrl = new URL(status.API_URL);
+  if (!['localhost', '127.0.0.1'].includes(parsedUrl.hostname)) {
+    throw new Error(`Refusing non-local Supabase endpoint in integration tests: ${parsedUrl.origin}`);
+  }
+
+  return {
+    ...env,
+    SUPABASE_URL: status.API_URL,
+    SUPABASE_SERVICE_ROLE_KEY: status.SERVICE_ROLE_KEY,
+    SERVICE_ROLE_TOKEN: env.SERVICE_ROLE_TOKEN || 'internal-dev-service-token',
+  };
 }
 
 export function normalizeUploadUrl(rawUrl: string, expectedBase: string): string {
@@ -49,6 +79,8 @@ describe('Caddy & Tusd Proxy Integration', () => {
   let supabase: SupabaseClient<Database> | null = null;
   let isCaddyRunning = false;
   let isSupabaseAccessible = false;
+
+  const requireCaddyIntegration = process.env.REQUIRE_CADDY_INTEGRATION === 'true';
 
   beforeAll(async () => {
     // 1. Check if Caddy reverse-proxy is reachable
@@ -106,6 +138,9 @@ describe('Caddy & Tusd Proxy Integration', () => {
   describe('CORS and Tus headers exposure through Caddy', () => {
     it('OPTIONS /files/ exposes required Tus headers and allows authorization headers', async () => {
       if (!isCaddyRunning) {
+        if (requireCaddyIntegration) {
+          throw new Error(`Caddy reverse proxy is not reachable at ${caddyBase}/health while REQUIRE_CADDY_INTEGRATION=true`);
+        }
         console.warn('Skipping live Caddy OPTIONS test: Caddy not running on port 8090');
         return;
       }
@@ -149,6 +184,11 @@ describe('Caddy & Tusd Proxy Integration', () => {
 
     it('creates upload through Caddy, validates Location header, uploads in chunks, interrupts and resumes with HEAD', async () => {
       if (!isCaddyRunning || !isSupabaseAccessible || !supabase) {
+        if (requireCaddyIntegration) {
+          throw new Error(
+            `Live Caddy/TUS/Supabase integration prerequisites missing while REQUIRE_CADDY_INTEGRATION=true (isCaddyRunning=${isCaddyRunning}, isSupabaseAccessible=${isSupabaseAccessible})`
+          );
+        }
         console.warn('Skipping live Caddy upload test: Caddy (:8090) or Supabase is not reachable');
         return;
       }

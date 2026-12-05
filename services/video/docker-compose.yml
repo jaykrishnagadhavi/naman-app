@@ -40,7 +40,8 @@ services:
     container_name: naman-video-api
     restart: unless-stopped
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       - PORT=3000
       - DATA_DIR=/data
@@ -63,7 +64,8 @@ services:
     restart: unless-stopped
     command: ["node", "dist/worker-runner.js"]
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       - DATA_DIR=/data
       - REDIS_URL=redis://redis:6379

@@ -15,14 +15,14 @@ flowchart LR
   Dispatch["Manual Dispatch on main (target + dry_run)"] --> DeployWF["Workflow: Deploy to Hostinger (.github/workflows/deploy-hostinger.yml)"]
 
   subgraph CI["Continuous Integration"]
-    Q["quality-and-tests (lint, typecheck, Vitest, FFmpeg+video, Deno fn, auth E2E)"]
-    DB["supabase-local-db (isolated supabase start, pgTAP, verify-security)"]
+    Q["static-and-unit-checks (lint, typecheck, Vitest, Deno fn, auth E2E)"]
+    DB["supabase-and-video-integration (1 local Supabase -> pgTAP, verify-security, Caddy/TUS Compose -> video:test)"]
     PB["production-build (pnpm release:hostinger --skip-tests -> release ZIP artifacts)"]
     Q & DB --> PB
   end
 
   subgraph DeployWF["Verified Hostinger Deployment"]
-    B["build-and-verify (builds & scans target artifact incl. .htaccess + version.json)"]
+    B["build-and-verify (checks + shared local Supabase/Caddy video tests -> scoped VITE_* release build)"]
     D["deploy (SSH preflight -> dry-run OR off-webroot backup + 2-phase atomic deploy -> smoke:prod -> rollback on error)"]
     B --> D
   end
@@ -48,9 +48,9 @@ flowchart LR
    - **Triggers:** `push` (`main`), `pull_request` (`main`), `workflow_dispatch`.
    - **Permissions:** `contents: read` (minimal least-privilege token).
    - **Jobs:**
-     - `quality-and-tests`: Runs `bash -n scripts/ci/hostinger-deploy.sh`, `pnpm lint` (`eslint .`, `check:domain`, `check:schema-drift`), `pnpm db:drift`, `pnpm typecheck`, `pnpm test` (`vitest run`), installs `ffmpeg` + runs `pnpm video:test`, sets up Deno + runs `pnpm fn:test`, installs Playwright Chromium + runs mocked/isolated auth regression tests (`e2e/auth-lifecycle.spec.ts`).
-     - `supabase-local-db`: Starts an isolated local Docker Supabase instance (`supabase start`), runs `pnpm db:test` (pgTAP) + `node scripts/verify-security.cjs --local`, and tears down cleanly (`supabase stop`).
-     - `production-build`: Runs after both test jobs succeed. Validates required `vars.VITE_*` config, runs `pnpm release:hostinger -- --skip-tests` (respecting workspace build order via `vite build --mode production`), and uploads `release/hostinger/` ZIP archives + manifest/checksums for 7 days. **Zero SSH secrets exist in `ci.yml`.**
+     - `static-and-unit-checks`: Fast stateless runner (no Docker boot): `bash -n` on [hostinger-deploy.sh](file:///d:/codebase/naman-app/scripts/ci/hostinger-deploy.sh) and [local-infra.sh](file:///d:/codebase/naman-app/scripts/ci/local-infra.sh), `pnpm lint` (`eslint .`, `check:domain`, `check:schema-drift`), `pnpm db:drift`, `pnpm typecheck`, `pnpm test` (`vitest run`), Deno + `pnpm fn:test`, and Playwright Chromium auth lifecycle regression (`e2e/auth-lifecycle.spec.ts` using isolated `127.0.0.1:54321` mocks).
+     - `supabase-and-video-integration`: Single shared Docker/Supabase runner avoiding duplicate `supabase start` cost. Installs `supabase/setup-cli`, runs `bash scripts/ci/local-infra.sh start-supabase` (Docker/CLI check, `supabase start`, loopback-only `supabase status -o json` + `/auth/v1/health` + `/rest/v1/videos` readiness), executes `pnpm db:test` (pgTAP) and `node scripts/verify-security.cjs --local`, installs `ffmpeg`, starts the Compose stack (`caddy`, `tusd`, `video-api`, `worker`, `redis`) wired strictly to local Supabase via [docker-compose.ci.yml](file:///d:/codebase/naman-app/services/video/docker-compose.ci.yml) (`http://host.docker.internal:54321` + masked local demo `SERVICE_ROLE_KEY`), runs all `pnpm video:test` suites with `REQUIRE_CADDY_INTEGRATION=true`, captures safe non-secret diagnostics (`diagnose`) on failure, and always cleans up (`stop`) via `if: always()`.
+     - `production-build`: Runs after both `static-and-unit-checks` and `supabase-and-video-integration` pass. Validates required `vars.VITE_*` config, runs `pnpm release:hostinger -- --skip-tests` (respecting workspace build order via `vite build --mode production`), and uploads `release/hostinger/` ZIP archives + manifest/checksums for 7 days. **Zero SSH secrets exist in `ci.yml`, and production `VITE_*` variables never leak into test jobs.**
 
 2. **`Deploy to Hostinger`** ([.github/workflows/deploy-hostinger.yml](file:///d:/codebase/naman-app/.github/workflows/deploy-hostinger.yml))
    - **Triggers:** `workflow_dispatch` only (`main` branch strictly enforced):
@@ -59,7 +59,7 @@ flowchart LR
    - **Concurrency:** `group: hostinger-deploy-lock`, `cancel-in-progress: false` (prevents simultaneous deploys from mutating the same Hostinger account and never aborts an active cutover mid-rename).
    - **Permissions:** `contents: read`.
    - **Jobs:**
-     - `build-and-verify` *(no SSH secrets)*: Enforces `refs/heads/main`, validates required `VITE_*` variables, runs `bash -n`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, FFmpeg + `pnpm video:test`, Deno + `pnpm fn:test`, Playwright `e2e/auth-lifecycle.spec.ts`, and `pnpm release:hostinger -- --skip-tests`. Isolates **only** the selected target's verified `dist/` (asserting `.htaccess`, `index.html`, `version.json`, `robots.txt`, `site.webmanifest`, `favicon.ico`, `sitemap.xml` for landing, `assets/` JS/CSS, `img/`) plus its ZIP, checksum, and manifest, and uploads with `include-hidden-files: true` (`retention-days: 14`).
+     - `build-and-verify` *(no SSH secrets)*: Enforces `refs/heads/main`, validates required `vars.VITE_*` in a scoped validation step, runs stateless checks (`bash -n`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, Deno `pnpm fn:test`, Playwright `e2e/auth-lifecycle.spec.ts` with local `.env.test` config), then initializes one shared local Supabase + Caddy/TUS Compose stack via [local-infra.sh](file:///d:/codebase/naman-app/scripts/ci/local-infra.sh), runs `pnpm db:test`, `node scripts/verify-security.cjs --local`, and `pnpm video:test`, captures `diagnose` on failure, always tears down local infra (`if: always()`), and only injects `vars.VITE_*` on the subsequent `pnpm release:hostinger -- --skip-tests` build step. Isolates **only** the selected target's verified `dist/` (incl. `.htaccess` and `version.json`) plus its ZIP, checksum, and manifest, and uploads with `include-hidden-files: true` (`retention-days: 14`).
      - `deploy` *(SSH secrets injected strictly here)*: Downloads the verified artifact and drives [scripts/ci/hostinger-deploy.sh](file:///d:/codebase/naman-app/scripts/ci/hostinger-deploy.sh).
 
 All third-party GitHub Actions in both workflows are pinned to verified commit SHAs.

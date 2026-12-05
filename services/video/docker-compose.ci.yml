@@ -1,0 +1,23 @@
+# services/video/docker-compose.ci.yml
+# Compose override for CI and isolated local integration testing.
+# Strictly pins container credentials to local Supabase (host.docker.internal)
+# and ephemeral test secrets via CI_VIDEO_* variables so local .env files
+# pointing to production can never leak into test containers.
+services:
+  video-api:
+    environment:
+      - SUPABASE_URL=${CI_VIDEO_SUPABASE_URL:?CI_VIDEO_SUPABASE_URL must be set}
+      - SUPABASE_SERVICE_ROLE_KEY=${CI_VIDEO_SUPABASE_SERVICE_ROLE_KEY:?CI_VIDEO_SUPABASE_SERVICE_ROLE_KEY must be set}
+      - VIDEO_TOKEN_SECRET=${CI_VIDEO_TOKEN_SECRET:?CI_VIDEO_TOKEN_SECRET must be set}
+      - VIDEO_MASTER_KEY=${CI_VIDEO_MASTER_KEY:?CI_VIDEO_MASTER_KEY must be set}
+      - SERVICE_ROLE_TOKEN=${CI_VIDEO_SERVICE_ROLE_TOKEN:?CI_VIDEO_SERVICE_ROLE_TOKEN must be set}
+      - ALLOWED_ORIGINS=http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,http://127.0.0.1:5174
+
+  worker:
+    environment:
+      - SUPABASE_URL=${CI_VIDEO_SUPABASE_URL:?CI_VIDEO_SUPABASE_URL must be set}
+      - SUPABASE_SERVICE_ROLE_KEY=${CI_VIDEO_SUPABASE_SERVICE_ROLE_KEY:?CI_VIDEO_SUPABASE_SERVICE_ROLE_KEY must be set}
+      - VIDEO_TOKEN_SECRET=${CI_VIDEO_TOKEN_SECRET:?CI_VIDEO_TOKEN_SECRET must be set}
+      - VIDEO_MASTER_KEY=${CI_VIDEO_MASTER_KEY:?CI_VIDEO_MASTER_KEY must be set}
+      - SERVICE_ROLE_TOKEN=${CI_VIDEO_SERVICE_ROLE_TOKEN:?CI_VIDEO_SERVICE_ROLE_TOKEN must be set}
+      - ALLOWED_ORIGINS=http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,http://127.0.0.1:5174
