@@ -276,5 +276,16 @@ Every homepage section saves as a **draft** first so visitors never see half-fin
 - **Important Pre-Launch Check**: Review every legal draft and verify all crisis support phone numbers (**Tele-MANAS `14416 / 1800-891-4416`**, **KIRAN `1800-599-0019`**, **Vandrevala Foundation**) and your official business entity, grievance officer, and support contact details before launch.
 
 ---
+
+## 12. Production Launch Feature Switches (Step 14)
+
+For the **free live challenge launch** hosted as static sites on Hostinger, non-ready modules are safely paused via build-time feature flags (`false`):
+- **Google-Only Auth (`VITE_EMAIL_AUTH_ENABLED=false`)**: Student signup/login runs through Google OAuth until Resend custom SMTP is connected. Admin Studio still offers a discreet break-glass password toggle alongside Google OAuth and TOTP 2FA.
+- **Online Checkout Paused (`VITE_PAYMENTS_ENABLED=false`)**: Paid cohort pages display the **"Notify Me"** priority waitlist (leads appear in Admin **Overview -> Payment Interest Demand**), while `Orders & Receipts`, `Payments`, and `Coupons` routes show calm paused states. Free challenges (`₹0`) enrol immediately via `enroll_free`.
+- **Recorded Video Courses Paused (`VITE_VIDEO_COURSES_ENABLED=false`)**: `Courses`, `Bundles`, `Registered Video Devices`, and `Video Server & Storage` / `Playback Protection` tabs stay hidden until the separate Linux VPS video service (`services/video`) goes live. Live Zoom/Google Meet cohorts operate completely without the video server.
+
+Refer to `docs/HOSTINGER-DEPLOYMENT.md` and `docs/LAUNCH-CHECKLIST.md` when packaging and uploading updates (`pnpm release:hostinger`).
+
+---
 *End of Administrator & Staff Operations Manual.*
 

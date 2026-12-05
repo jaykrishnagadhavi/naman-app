@@ -11,6 +11,7 @@ import {
   SignupSchema,
   mapAuthError,
   sanitizeProgramSlug,
+  sanitizeRedirectPath,
   getAppUrl
 } from '@abrainoconscious/shared';
 import { isWebEmailAuthEnabled } from '../../lib/env';
@@ -23,6 +24,8 @@ export const SignupPage: React.FC = () => {
   const emailAuthEnabled = isWebEmailAuthEnabled();
 
   const programParam = sanitizeProgramSlug(searchParams.get('program'));
+  const rawNext = searchParams.get('next');
+  const nextParam = rawNext ? sanitizeRedirectPath(rawNext, '/') : null;
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -34,12 +37,19 @@ export const SignupPage: React.FC = () => {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const buildAuthQuery = () => {
+    const qp = new URLSearchParams();
+    if (programParam) qp.set('program', programParam);
+    if (nextParam && nextParam !== '/') qp.set('next', nextParam);
+    const s = qp.toString();
+    return s ? `?${s}` : '';
+  };
+
   const handleGoogleSignup = async () => {
     setGoogleLoading(true);
     setErrorMessage(null);
     try {
-      const redirectQuery = programParam ? `?program=${encodeURIComponent(programParam)}` : '';
-      const callbackUrl = `${getAppUrl('/auth/callback')}${redirectQuery}`;
+      const callbackUrl = `${getAppUrl('/auth/callback')}${buildAuthQuery()}`;
       const { error } = await signInWithGoogle({ redirectTo: callbackUrl });
       if (error) {
         setErrorMessage(mapAuthError(error));
@@ -69,8 +79,7 @@ export const SignupPage: React.FC = () => {
 
     setLoading(true);
     try {
-      const redirectQuery = programParam ? `?program=${encodeURIComponent(programParam)}` : '';
-      const emailRedirectTo = `${getAppUrl('/auth/callback')}${redirectQuery}`;
+      const emailRedirectTo = `${getAppUrl('/auth/callback')}${buildAuthQuery()}`;
 
       const { error } = await signUp(email, password, {
         fullName: fullName.trim(),
@@ -84,14 +93,17 @@ export const SignupPage: React.FC = () => {
       }
 
       // If user is returned and identities are empty, or confirmation email is required
-      navigate(`/verify-email?email=${encodeURIComponent(email)}${programParam ? `&program=${encodeURIComponent(programParam)}` : ''}`);
+      const verifyQp = new URLSearchParams({ email });
+      if (programParam) verifyQp.set('program', programParam);
+      if (nextParam && nextParam !== '/') verifyQp.set('next', nextParam);
+      navigate(`/verify-email?${verifyQp.toString()}`);
     } catch (err) {
       setErrorMessage(mapAuthError(err as Error));
       setLoading(false);
     }
   };
 
-  const loginLink = `/login${programParam ? `?program=${encodeURIComponent(programParam)}` : ''}`;
+  const loginLink = `/login${buildAuthQuery()}`;
 
   return (
     <AuthSplitLayout

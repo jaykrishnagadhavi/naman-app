@@ -32,7 +32,11 @@ test.describe('Step 8 Enrolled Student Experience & Admin Students QA', () => {
   // Reset student enrollment before starting tests so checkout and enrollment tests start fresh
   test.beforeAll(async () => {
     try {
-      const supabase = createClient('https://qwzmonsevvpbxvclnlhw.supabase.co', 'sb_publishable_W0r8fbbljVmx5LvtDveHzw_4qznSR1f');
+      const url = process.env.VITE_SUPABASE_URL || 'http://127.0.0.1:54321';
+      const key =
+        process.env.VITE_SUPABASE_ANON_KEY ||
+        'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZS1kZW1vIiwicm9sZSI6ImFub24iLCJleHAiOjE5ODM4MTI5OTZ9.CRXP1A7WOeoJeXxjNni43kdQwgnWNReilDMblYTn_I0';
+      const supabase = createClient(url, key);
       await supabase.auth.signInWithPassword({ email: 'admin@abrainoconscious.com', password: 'Password123!' });
       await supabase.from('enrollments').delete().eq('user_id', 'ff7f70d4-9744-417b-8154-261b2349b6ad');
     } catch (e) {

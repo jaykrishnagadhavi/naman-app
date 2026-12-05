@@ -1,4 +1,10 @@
-import { loadClientEnv, isEmailAuthEnabled, type ClientEnv } from '@abrainoconscious/shared';
+import {
+  loadClientEnv,
+  isEmailAuthEnabled,
+  isPaymentsEnabled,
+  isVideoCoursesEnabled,
+  type ClientEnv,
+} from '@abrainoconscious/shared';
 
 export function getWebEnv(rawEnv?: Record<string, unknown>): ClientEnv {
   return loadClientEnv(
@@ -14,4 +20,18 @@ export function isWebEmailAuthEnabled(rawEnv?: Record<string, unknown>): boolean
     return isEmailAuthEnabled(rawEnv);
   }
   return getWebEnv().VITE_EMAIL_AUTH_ENABLED;
+}
+
+export function isWebPaymentsEnabled(rawEnv?: Record<string, unknown>): boolean {
+  if (rawEnv) {
+    return isPaymentsEnabled(rawEnv);
+  }
+  return getWebEnv().VITE_PAYMENTS_ENABLED;
+}
+
+export function isWebVideoCoursesEnabled(rawEnv?: Record<string, unknown>): boolean {
+  if (rawEnv) {
+    return isVideoCoursesEnabled(rawEnv);
+  }
+  return getWebEnv().VITE_VIDEO_COURSES_ENABLED;
 }

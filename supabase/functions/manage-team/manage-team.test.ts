@@ -2,6 +2,7 @@
 // Deno unit tests for manage-team edge function business logic and safety guards
 
 import { assertEquals } from "@std/assert";
+import { buildTeamCorsHeaders, isAllowedTeamOrigin } from "../_shared/team-cors.ts";
 
 // Test suite for role validation logic and safety rules
 Deno.test("Safety Rule 1: Caller cannot change own role", () => {
@@ -46,5 +47,15 @@ Deno.test("Action Schema Validation: Validates required fields", () => {
   };
   assertEquals(validAdd.action, "add_member");
   assertEquals(validAdd.role, "staff");
+});
+
+Deno.test("CORS Security: Blocks suffix spoofing and rejects wildcard fallback", () => {
+  assertEquals(isAllowedTeamOrigin("https://admin.abrainoconscious.com", "abrainoconscious.com"), true);
+  assertEquals(isAllowedTeamOrigin("https://abrainoconscious.com", "abrainoconscious.com"), true);
+  assertEquals(isAllowedTeamOrigin("http://localhost:5174", "abrainoconscious.com"), true);
+  assertEquals(isAllowedTeamOrigin("https://evilabrainoconscious.com", "abrainoconscious.com"), false);
+  assertEquals(isAllowedTeamOrigin("https://evil.com", "abrainoconscious.com"), false);
+  const blockedHeaders = buildTeamCorsHeaders("https://evilabrainoconscious.com", "abrainoconscious.com");
+  assertEquals(blockedHeaders["Access-Control-Allow-Origin"], undefined);
 });
 

@@ -44,17 +44,31 @@ export function getBrowserClient(
     return existing;
   }
 
+  const metaEnv =
+    typeof import.meta !== 'undefined'
+      ? (import.meta as unknown as { env?: Record<string, unknown> }).env
+      : undefined;
+
+  const isProdBrowser =
+    process.env.NODE_ENV === 'production' || metaEnv?.MODE === 'production';
+
   const url =
     options?.supabaseUrl ||
     (typeof process !== 'undefined' && process.env?.VITE_SUPABASE_URL) ||
-    (typeof import.meta !== 'undefined' && (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_SUPABASE_URL) ||
-    'http://127.0.0.1:54321';
+    (typeof metaEnv?.VITE_SUPABASE_URL === 'string' ? metaEnv.VITE_SUPABASE_URL : '') ||
+    (isProdBrowser ? '' : 'http://127.0.0.1:54321');
 
   const key =
     options?.supabaseAnonKey ||
     (typeof process !== 'undefined' && process.env?.VITE_SUPABASE_ANON_KEY) ||
-    (typeof import.meta !== 'undefined' && (import.meta as unknown as { env?: Record<string, string> }).env?.VITE_SUPABASE_ANON_KEY) ||
-    'sb_anon_mock_key_for_testing';
+    (typeof metaEnv?.VITE_SUPABASE_ANON_KEY === 'string' ? metaEnv.VITE_SUPABASE_ANON_KEY : '') ||
+    (isProdBrowser ? '' : 'sb_anon_mock_key_for_testing');
+
+  if (!url || !key) {
+    throw new Error(
+      'Missing VITE_SUPABASE_URL or VITE_SUPABASE_ANON_KEY in production build. Aborting unsafe fallback.'
+    );
+  }
 
   const client = createClient<Database>(url, key, {
     auth: {

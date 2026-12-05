@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { sanitizeRichText, sanitizeHref } from '../lib/sanitizeRichText';
 import {
   Calendar,
   Clock,
@@ -259,7 +260,7 @@ export const StudentSessionCard: React.FC<StudentSessionCardProps> = ({
             {taskExpanded && taskBody && (
               <div
                 className="prose prose-invert prose-sm mt-3 border-t border-[#1A373E]/60 pt-3 text-[#A0B1B5] leading-relaxed"
-                dangerouslySetInnerHTML={{ __html: taskBody }}
+                dangerouslySetInnerHTML={{ __html: sanitizeRichText(taskBody) }}
               />
             )}
           </div>
@@ -272,7 +273,7 @@ export const StudentSessionCard: React.FC<StudentSessionCardProps> = ({
             {resources.map((res, idx) => (
               <a
                 key={idx}
-                href={isPreview ? '#' : res.url}
+                href={isPreview ? '#' : sanitizeHref(res.url)}
                 target={isPreview ? undefined : '_blank'}
                 rel="noreferrer"
                 onClick={(e) => isPreview && e.preventDefault()}

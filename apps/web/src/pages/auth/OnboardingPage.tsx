@@ -4,9 +4,11 @@ import { useAuth, Button } from '@abrainoconscious/ui';
 import {
   OnboardingSchema,
   sanitizeProgramSlug,
+  sanitizeRedirectPath,
   type GrowthPillar,
   PILLARS
 } from '@abrainoconscious/shared';
+import { isWebPaymentsEnabled } from '../../lib/env';
 import {
   Sparkles,
   HeartHandshake,
@@ -22,6 +24,9 @@ export const OnboardingPage: React.FC = () => {
   const { user, profile, supabase, refreshProfile } = useAuth();
 
   const programParam = sanitizeProgramSlug(searchParams.get('program'));
+  const rawNext = searchParams.get('next');
+  const nextParam = rawNext ? sanitizeRedirectPath(rawNext, '/my-programs') : '/my-programs';
+  const paymentsEnabled = isWebPaymentsEnabled();
 
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('+91 ');
@@ -114,7 +119,7 @@ export const OnboardingPage: React.FC = () => {
         return;
       }
 
-      navigate('/my-programs', { replace: true });
+      navigate(nextParam && nextParam !== '/' ? nextParam : '/my-programs', { replace: true });
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Failed to save onboarding details.');
       setLoading(false);
@@ -175,7 +180,11 @@ export const OnboardingPage: React.FC = () => {
                 onChange={(e) => setPhone(e.target.value)}
                 className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#556B71] focus:border-amber-500 focus:outline-none"
               />
-              <p className="text-[10px] text-[#556B71]">Required for Razorpay payment receipt & session reminders</p>
+              <p className="text-[10px] text-[#556B71]">
+                {paymentsEnabled
+                  ? 'Required for payment receipt & session reminders'
+                  : 'Used for WhatsApp / SMS live session reminders'}
+              </p>
             </div>
           </div>
 

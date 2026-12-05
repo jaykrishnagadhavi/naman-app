@@ -27,6 +27,7 @@ import {
   downloadCsv,
   GrowthPillarEnum,
 } from '@abrainoconscious/shared';
+import { isAdminVideoCoursesEnabled } from '../lib/env';
 import {
   Users,
   Search,
@@ -1340,8 +1341,8 @@ export const AdminStudentsPage: React.FC = () => {
                   )}
                 </div>
 
-                {/* Registered Playback Devices Panel (Super Admin only) */}
-                {isAdmin && (
+                {/* Registered Playback Devices Panel (Super Admin & Video Courses enabled) */}
+                {isAdmin && isAdminVideoCoursesEnabled() && (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <h4 className="text-xs font-semibold text-[#8D9FA4] uppercase tracking-wider flex items-center gap-1.5">

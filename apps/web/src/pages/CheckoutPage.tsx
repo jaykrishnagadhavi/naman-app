@@ -26,12 +26,15 @@ import {
   Loader2,
   Mail,
   Phone,
+  CircleCheck as _Unused,
 } from 'lucide-react';
+import { isWebPaymentsEnabled } from '../lib/env';
 
 export const CheckoutPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
   const { supabase, user } = useAuth();
+  const paymentsEnabled = isWebPaymentsEnabled();
 
   const [couponCode, setCouponCode] = useState('');
   const [couponMessage, setCouponMessage] = useState<string | null>(null);
@@ -90,8 +93,8 @@ export const CheckoutPage: React.FC = () => {
 
   const handleApplyCoupon = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!couponCode.trim()) return;
-    setCouponMessage('Coupon code applied. In Step 7, dynamic discounts are calculated on Razorpay checkout.');
+    if (!paymentsEnabled || !couponCode.trim()) return;
+    setCouponMessage('Coupon discounts will apply automatically once online checkout launches.');
   };
 
   if (isLoading) {
@@ -306,26 +309,27 @@ export const CheckoutPage: React.FC = () => {
                 </Button>
               </div>
             ) : (
-              /* If Program is PAID (Payments ON HOLD in Step 8) */
+              /* If Program is PAID (online checkout paused when VITE_PAYMENTS_ENABLED=false) */
               <div className="space-y-4 pt-2">
-                {/* Coupon field */}
-                <form onSubmit={handleApplyCoupon} className="space-y-2">
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      placeholder="Coupon code"
-                      value={couponCode}
-                      onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                      className="w-full rounded-lg border border-[#1A373E] bg-[#040C0E] px-3 py-1.5 text-xs text-white uppercase focus:border-amber-500 focus:outline-none"
-                    />
-                    <Button type="submit" size="sm" variant="secondary" className="text-xs px-3">
-                      Apply
-                    </Button>
-                  </div>
-                  {couponMessage && (
-                    <p className="text-[11px] text-amber-400 leading-tight">{couponMessage}</p>
-                  )}
-                </form>
+                {paymentsEnabled && (
+                  <form onSubmit={handleApplyCoupon} className="space-y-2">
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        placeholder="Coupon code"
+                        value={couponCode}
+                        onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
+                        className="w-full rounded-lg border border-[#1A373E] bg-[#040C0E] px-3 py-1.5 text-xs text-white uppercase focus:border-amber-500 focus:outline-none"
+                      />
+                      <Button type="submit" size="sm" variant="secondary" className="text-xs px-3">
+                        Apply
+                      </Button>
+                    </div>
+                    {couponMessage && (
+                      <p className="text-[11px] text-amber-400 leading-tight">{couponMessage}</p>
+                    )}
+                  </form>
+                )}
 
                 {/* Friendly On-Hold Notice Box */}
                 <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-xs text-amber-300 space-y-1.5">
@@ -334,8 +338,7 @@ export const CheckoutPage: React.FC = () => {
                     <span>Admissions Opening Very Soon</span>
                   </div>
                   <p className="text-amber-200/90 leading-relaxed text-[11px]">
-                    Direct Razorpay checkout will open shortly. Register your interest below to receive an instant
-                    invite and priority access the moment admissions open.
+                    Paid cohort admissions open shortly. Join the priority waitlist below to receive early access as soon as enrollment opens.
                   </p>
                 </div>
 

@@ -1,5 +1,5 @@
 import React, { Component, ErrorInfo, ReactNode, useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, useNavigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   AdminLayout,
@@ -13,6 +13,7 @@ import {
   MissingLinkBanner,
 } from '@abrainoconscious/ui';
 import { ADMIN_AUTH_STORAGE_KEY } from '@abrainoconscious/shared';
+import { isAdminPaymentsEnabled, isAdminVideoCoursesEnabled } from './lib/env';
 import { AdminOverviewPage } from './pages/AdminOverviewPage';
 import { AdminProgramsPage } from './pages/AdminProgramsPage';
 import { AdminProgramEditorPage } from './pages/AdminProgramEditorPage';
@@ -38,6 +39,24 @@ import { AdminAuthCallbackPage } from './pages/auth/AdminAuthCallbackPage';
 import { AlertTriangle, Copy, Check, RefreshCw, LogIn } from 'lucide-react';
 
 const queryClient = new QueryClient();
+
+const AdminFeaturePausedPanel: React.FC<{ title: string; description: string }> = ({
+  title,
+  description,
+}) => (
+  <div className="mx-auto max-w-xl my-12 rounded-2xl border border-[#1A373E] bg-[#081619] p-6 text-center space-y-3">
+    <h2 className="font-serif text-xl font-bold text-white">{title}</h2>
+    <p className="text-xs text-[#8D9FA4] leading-relaxed">{description}</p>
+    <div className="pt-2">
+      <Link
+        to="/programs"
+        className="inline-flex items-center justify-center rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-black hover:bg-amber-400 transition-colors"
+      >
+        Manage Live Programs
+      </Link>
+    </div>
+  </div>
+);
 
 // Top-Level Error Boundary with Detailed Developer Error View & Copy Details
 interface ErrorBoundaryProps {
@@ -364,6 +383,8 @@ const AdminAppContent: React.FC = () => {
       ? 'staging'
       : 'local';
   const isTestMode = environmentName !== 'production';
+  const paymentsEnabled = isAdminPaymentsEnabled();
+  const videoCoursesEnabled = isAdminVideoCoursesEnabled();
 
   return (
     <>
@@ -377,6 +398,8 @@ const AdminAppContent: React.FC = () => {
           userRole={currentUserRole}
           environmentName={environmentName}
           isTestMode={isTestMode}
+          paymentsEnabled={paymentsEnabled}
+          videoCoursesEnabled={videoCoursesEnabled}
           onSignOut={handleSignOut}
         >
           {/* Global Missing Live Link Warning Banner (Step 5 per SPEC Part B item 7) */}
@@ -453,29 +476,50 @@ const AdminAppContent: React.FC = () => {
               }
             />
 
-            {/* Step 10 Course Builder & Video Streaming */}
+            {/* Step 10 Course Builder & Video Streaming (gated via VITE_VIDEO_COURSES_ENABLED) */}
             <Route
               path="/courses"
               element={
-                <PageErrorBoundary pageName="Courses Manager">
-                  <AdminCoursesPage />
-                </PageErrorBoundary>
+                videoCoursesEnabled ? (
+                  <PageErrorBoundary pageName="Courses Manager">
+                    <AdminCoursesPage />
+                  </PageErrorBoundary>
+                ) : (
+                  <AdminFeaturePausedPanel
+                    title="Recorded Video Courses Paused"
+                    description="Self-hosted recorded video courses are disabled for the free live challenge launch (VITE_VIDEO_COURSES_ENABLED=false)."
+                  />
+                )
               }
             />
             <Route
               path="/courses/:id/content"
               element={
-                <PageErrorBoundary pageName="Course Curriculum Builder">
-                  <AdminCourseBuilderPage />
-                </PageErrorBoundary>
+                videoCoursesEnabled ? (
+                  <PageErrorBoundary pageName="Course Curriculum Builder">
+                    <AdminCourseBuilderPage />
+                  </PageErrorBoundary>
+                ) : (
+                  <AdminFeaturePausedPanel
+                    title="Course Curriculum Builder Paused"
+                    description="Recorded video modules remain safely stored and disabled until VITE_VIDEO_COURSES_ENABLED=true."
+                  />
+                )
               }
             />
             <Route
               path="/bundles"
               element={
-                <PageErrorBoundary pageName="Bundles Manager">
-                  <AdminBundlesPage />
-                </PageErrorBoundary>
+                videoCoursesEnabled ? (
+                  <PageErrorBoundary pageName="Bundles Manager">
+                    <AdminBundlesPage />
+                  </PageErrorBoundary>
+                ) : (
+                  <AdminFeaturePausedPanel
+                    title="Course Bundles Paused"
+                    description="Course bundles are hidden during the free challenge launch window (VITE_VIDEO_COURSES_ENABLED=false)."
+                  />
+                )
               }
             />
             <Route
@@ -497,17 +541,31 @@ const AdminAppContent: React.FC = () => {
             <Route
               path="/payments"
               element={
-                <PageErrorBoundary pageName="Orders & Payments">
-                  <AdminPaymentsPage />
-                </PageErrorBoundary>
+                paymentsEnabled ? (
+                  <PageErrorBoundary pageName="Orders & Payments">
+                    <AdminPaymentsPage />
+                  </PageErrorBoundary>
+                ) : (
+                  <AdminFeaturePausedPanel
+                    title="Orders & Payments Paused"
+                    description="Online payment collection is paused until checkout is enabled (VITE_PAYMENTS_ENABLED=false). Student payment-interest leads remain visible on Overview."
+                  />
+                )
               }
             />
             <Route
               path="/coupons"
               element={
-                <PageErrorBoundary pageName="Discount Coupons">
-                  <AdminCouponsPage />
-                </PageErrorBoundary>
+                paymentsEnabled ? (
+                  <PageErrorBoundary pageName="Discount Coupons">
+                    <AdminCouponsPage />
+                  </PageErrorBoundary>
+                ) : (
+                  <AdminFeaturePausedPanel
+                    title="Discount Coupons Paused"
+                    description="Coupon management is paused while online payments are off (VITE_PAYMENTS_ENABLED=false)."
+                  />
+                )
               }
             />
             <Route

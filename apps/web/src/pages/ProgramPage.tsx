@@ -18,7 +18,9 @@ import {
   DialogDescription,
   DialogBody,
   DialogFooter,
+  sanitizeRichText,
 } from '@abrainoconscious/ui';
+import { isWebPaymentsEnabled, isWebVideoCoursesEnabled } from '../lib/env';
 import {
   fetchProgramPublicDetail,
   fetchProgramEnrolled,
@@ -251,6 +253,9 @@ export const ProgramPage: React.FC = () => {
       }
     }
   };
+
+  const paymentsEnabled = isWebPaymentsEnabled();
+  const videoCoursesEnabled = isWebVideoCoursesEnabled();
 
   // Join button click action (Preview Mode)
   const handleJoinClick = () => {
@@ -1012,9 +1017,10 @@ export const ProgramPage: React.FC = () => {
           {/* Detailed Description */}
           <div className="space-y-4">
             <h2 className="font-serif text-xl font-bold text-white">About This Cohort</h2>
-            <div className="prose prose-invert prose-sm text-[#A0B1B5] leading-relaxed max-w-none">
-              <p className="whitespace-pre-line">{program.description}</p>
-            </div>
+            <div
+              className="prose prose-invert prose-sm text-[#A0B1B5] leading-relaxed max-w-none"
+              dangerouslySetInnerHTML={{ __html: sanitizeRichText(program.description || '') }}
+            />
           </div>
 
           {/* Challenge Sessions Preview (Day by Day) */}
@@ -1059,7 +1065,7 @@ export const ProgramPage: React.FC = () => {
           )}
 
           {/* Video Course Curriculum Preview (Modules & Lessons) */}
-          {program.type === 'course' && program.modules && program.modules.length > 0 && (
+          {videoCoursesEnabled && program.type === 'course' && program.modules && program.modules.length > 0 && (
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="font-serif text-xl font-bold text-white">
@@ -1196,11 +1202,13 @@ export const ProgramPage: React.FC = () => {
               {isSoldOut ? (
                 'COHORT SOLD OUT'
               ) : program.price_paise === 0 ? (
-                'JOIN FOR FREE &rarr;'
+                'JOIN FOR FREE →'
+              ) : !paymentsEnabled ? (
+                'NOTIFY ME WHEN PAYMENTS OPEN →'
               ) : user ? (
-                'PROCEED TO ENROLLMENT &rarr;'
+                'PROCEED TO ENROLLMENT →'
               ) : (
-                'JOIN THIS PROGRAM &rarr;'
+                'JOIN THIS PROGRAM →'
               )}
             </Button>
 

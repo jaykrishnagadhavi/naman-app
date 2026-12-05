@@ -1,13 +1,17 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
 import { z } from "https://esm.sh/zod@3.22.4";
+import { buildTeamCorsHeaders, isAllowedTeamOrigin } from "../_shared/team-cors.ts";
 
 // Environment Configuration
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-const ROOT_DOMAIN = Deno.env.get("VITE_ROOT_DOMAIN") || "abrainoconscious.com";
+const ROOT_DOMAIN =
+  Deno.env.get("ROOT_DOMAIN") ||
+  Deno.env.get("VITE_ROOT_DOMAIN") ||
+  "abrainoconscious.com";
 
-// In-Memory Rate Limiting: 60 requests per minute per IP / caller
+// In-Memory Rate Limiting: 60 requests per minute per caller
 interface RateLimitEntry {
   count: number;
   resetAt: number;
@@ -16,6 +20,11 @@ const rateLimits = new Map<string, RateLimitEntry>();
 
 function isRateLimited(identifier: string, limit = 60, windowMs = 60000): boolean {
   const now = Date.now();
+  if (rateLimits.size > 5000) {
+    for (const [k, v] of rateLimits.entries()) {
+      if (v.resetAt <= now) rateLimits.delete(k);
+    }
+  }
   const entry = rateLimits.get(identifier);
 
   if (!entry || entry.resetAt <= now) {
@@ -31,20 +40,19 @@ function isRateLimited(identifier: string, limit = 60, windowMs = 60000): boolea
   return false;
 }
 
-// CORS Origin Validation
-function getCorsHeaders(origin: string | null): HeadersInit {
-  const isAllowed =
-    !origin ||
-    origin.includes("localhost") ||
-    origin.includes("127.0.0.1") ||
-    (ROOT_DOMAIN && origin.endsWith(ROOT_DOMAIN));
-
-  return {
-    "Access-Control-Allow-Origin": isAllowed && origin ? origin : "*",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Content-Type": "application/json",
-  };
+async function listAllAuthUsers(
+  supabase: ReturnType<typeof createClient>
+): Promise<Array<{ id: string; email?: string; user_metadata?: Record<string, unknown>; last_sign_in_at?: string }>> {
+  const users: Array<{ id: string; email?: string; user_metadata?: Record<string, unknown>; last_sign_in_at?: string }> = [];
+  const perPage = 1000;
+  for (let page = 1; page <= 25; page++) {
+    const { data, error } = await supabase.auth.admin.listUsers({ page, perPage });
+    if (error) throw error;
+    const batch = data?.users || [];
+    users.push(...batch);
+    if (batch.length < perPage) break;
+  }
+  return users;
 }
 
 // Input Validation Schemas
@@ -70,7 +78,14 @@ const ActionSchema = z.discriminatedUnion("action", [
 
 serve(async (req: Request) => {
   const origin = req.headers.get("Origin");
-  const corsHeaders = getCorsHeaders(origin);
+  const corsHeaders = buildTeamCorsHeaders(origin, ROOT_DOMAIN);
+
+  if (!isAllowedTeamOrigin(origin, ROOT_DOMAIN)) {
+    return new Response(
+      JSON.stringify({ ok: false, error: "ORIGIN_FORBIDDEN", message: "Origin not allowed" }),
+      { status: 403, headers: corsHeaders }
+    );
+  }
 
   // 1. Handle CORS Preflight
   if (req.method === "OPTIONS") {
@@ -201,15 +216,9 @@ serve(async (req: Request) => {
 
         if (teamErr) throw teamErr;
 
-        // Fetch user emails from auth
-        const { data: authList, error: authListErr } = await supabase.auth.admin.listUsers({
-          page: 1,
-          perPage: 1000,
-        });
-
-        if (authListErr) throw authListErr;
-
-        const authMap = new Map((authList?.users || []).map((u) => [u.id, u]));
+        // Fetch paginated user emails from auth
+        const authUsers = await listAllAuthUsers(supabase);
+        const authMap = new Map(authUsers.map((u) => [u.id, u]));
 
         const team = (teamProfiles || []).map((p) => {
           const authUser = authMap.get(p.id);
@@ -236,15 +245,10 @@ serve(async (req: Request) => {
         const cleanEmail = payload.email.trim().toLowerCase();
         const role = payload.role;
 
-        // Find existing auth user or create
-        const { data: userSearch, error: searchErr } = await supabase.auth.admin.listUsers({
-          page: 1,
-          perPage: 1000,
-        });
+        // Find existing auth user across pages or create
+        const allUsers = await listAllAuthUsers(supabase);
 
-        if (searchErr) throw searchErr;
-
-        let targetUser = (userSearch?.users || []).find(
+        let targetUser = allUsers.find(
           (u) => u.email && u.email.trim().toLowerCase() === cleanEmail
         );
         let wasNewlyCreated = false;
@@ -268,25 +272,29 @@ serve(async (req: Request) => {
         }
 
         // Upsert profile
-        const { data: existingProfile } = await supabase
+        const { data: existingProfile, error: existingErr } = await supabase
           .from("profiles")
           .select("id, role")
           .eq("id", targetUser.id)
           .maybeSingle();
 
+        if (existingErr) throw existingErr;
+
         const previousRole = existingProfile?.role || "none";
 
         if (!existingProfile) {
-          await supabase.from("profiles").insert({
+          const { error: insErr } = await supabase.from("profiles").insert({
             id: targetUser.id,
             role,
             is_blocked: false,
           });
+          if (insErr) throw insErr;
         } else {
-          await supabase
+          const { error: updErr } = await supabase
             .from("profiles")
             .update({ role, is_blocked: false, updated_at: new Date().toISOString() })
             .eq("id", targetUser.id);
+          if (updErr) throw updErr;
         }
 
         // Audit Log Entry via SECURITY DEFINER wrapper RPC
@@ -489,13 +497,13 @@ serve(async (req: Request) => {
         );
       }
     }
-  } catch (err: any) {
-    console.error("[manage-team] Unexpected error:", err?.message || err);
+  } catch (err: unknown) {
+    console.error("[manage-team] Unexpected error:", err instanceof Error ? err.message : err);
     return new Response(
       JSON.stringify({
         ok: false,
         error: "INTERNAL_ERROR",
-        message: err?.message || "An unexpected error occurred while processing team management request",
+        message: "An unexpected error occurred while processing the team management request.",
       }),
       { status: 500, headers: corsHeaders }
     );

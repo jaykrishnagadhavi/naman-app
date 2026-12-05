@@ -2,7 +2,12 @@ import { SupabaseClient } from '@supabase/supabase-js';
 import * as tus from 'tus-js-client';
 
 export function getVideoServiceUrl(): string {
-  const domain = import.meta.env.VITE_VIDEO_DOMAIN || 'localhost:8090';
+  const domain =
+    import.meta.env.VITE_VIDEO_DOMAIN ||
+    (process.env.NODE_ENV === 'production' ? '' : 'localhost:8090');
+  if (!domain) {
+    return '';
+  }
   if (domain.startsWith('http://') || domain.startsWith('https://')) {
     return domain.replace(/\/$/, '');
   }

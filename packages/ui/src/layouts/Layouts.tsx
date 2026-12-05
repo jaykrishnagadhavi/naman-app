@@ -26,6 +26,8 @@ export interface StudentLayoutProps {
   userEmail?: string;
   isLoggedIn?: boolean;
   unreadCount?: number;
+  paymentsEnabled?: boolean;
+  videoCoursesEnabled?: boolean;
   onNavigate?: (path: string) => void;
   onPrefetch?: (path: string) => void;
   onToggleTheme?: () => void;
@@ -40,6 +42,8 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
   userEmail,
   isLoggedIn = false,
   unreadCount = 0,
+  paymentsEnabled = false,
+  videoCoursesEnabled: _videoCoursesEnabled = false,
   onNavigate,
   onPrefetch,
   onToggleTheme,
@@ -237,10 +241,12 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
                     <User className="h-3.5 w-3.5 text-amber-500" />
                     <span>Profile & WhatsApp</span>
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => onNavigate?.('/orders')} className="gap-2 text-xs">
-                    <FileText className="h-3.5 w-3.5 text-amber-500" />
-                    <span>Orders & Receipts</span>
-                  </DropdownMenuItem>
+                  {paymentsEnabled && (
+                    <DropdownMenuItem onClick={() => onNavigate?.('/orders')} className="gap-2 text-xs">
+                      <FileText className="h-3.5 w-3.5 text-amber-500" />
+                      <span>Orders & Receipts</span>
+                    </DropdownMenuItem>
+                  )}
                   <DropdownMenuItem onClick={() => onNavigate?.('/support')} className="gap-2 text-xs">
                     <HelpCircle className="h-3.5 w-3.5 text-red-400" />
                     <span>Crisis Helplines</span>
@@ -353,6 +359,8 @@ export interface AdminLayoutProps {
   userRole?: string | null;
   environmentName?: 'local' | 'staging' | 'production';
   isTestMode?: boolean;
+  paymentsEnabled?: boolean;
+  videoCoursesEnabled?: boolean;
   onSignOut?: () => void;
 }
 
@@ -363,6 +371,7 @@ interface AdminNavGroup {
     path: string;
     icon: React.ComponentType<{ className?: string }>;
     restrictedToAdmin?: boolean;
+    hidden?: boolean;
     badge?: string;
   }[];
 }
@@ -377,6 +386,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   userRole = 'admin',
   environmentName = 'local',
   isTestMode = true,
+  paymentsEnabled = false,
+  videoCoursesEnabled = false,
   onSignOut,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
@@ -396,13 +407,13 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       groupName: 'Management',
       items: [
         { label: 'Live Sessions', path: '/sessions', icon: Calendar },
-        { label: 'Courses', path: '/courses', icon: Video },
-        { label: 'Bundles', path: '/bundles', icon: Layers },
+        { label: 'Courses', path: '/courses', icon: Video, hidden: !videoCoursesEnabled },
+        { label: 'Bundles', path: '/bundles', icon: Layers, hidden: !videoCoursesEnabled },
         { label: 'Announcements', path: '/announcements', icon: MessageSquare },
         { label: 'Students', path: '/students', icon: Users },
         { label: 'Attendance', path: '/attendance', icon: FileText },
-        { label: 'Payments', path: '/payments', icon: CreditCard, restrictedToAdmin: true },
-        { label: 'Coupons', path: '/coupons', icon: Tag, restrictedToAdmin: true },
+        { label: 'Payments', path: '/payments', icon: CreditCard, restrictedToAdmin: true, hidden: !paymentsEnabled },
+        { label: 'Coupons', path: '/coupons', icon: Tag, restrictedToAdmin: true, hidden: !paymentsEnabled },
       ],
     },
     {
@@ -422,12 +433,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     },
   ];
 
-  // Filter groups according to role
+  // Filter groups according to role & launch switches
   const visibleGroups = navGroups.map((group) => ({
     ...group,
-    items: isStaff
-      ? group.items.filter((item) => !item.restrictedToAdmin)
-      : group.items,
+    items: group.items.filter((item) => !item.hidden && (!isStaff || !item.restrictedToAdmin)),
   })).filter((group) => group.items.length > 0);
 
   const handleNavClick = (path: string) => {

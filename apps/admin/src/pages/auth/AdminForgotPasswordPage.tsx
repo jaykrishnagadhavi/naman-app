@@ -1,11 +1,15 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { AuthSplitLayout, useAuth, Button } from '@abrainoconscious/ui';
 import { ForgotPasswordSchema, mapAuthError, getAdminUrl } from '@abrainoconscious/shared';
 import { AlertCircle, CheckCircle2, ArrowLeft } from 'lucide-react';
+import { isAdminEmailAuthEnabled } from '../../lib/env';
 
 export const AdminForgotPasswordPage: React.FC = () => {
   const { sendPasswordReset } = useAuth();
+  if (!isAdminEmailAuthEnabled()) {
+    return <Navigate to="/login?notice=email_disabled" replace />;
+  }
 
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);

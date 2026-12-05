@@ -1,5 +1,5 @@
 import React, { Component, ErrorInfo, ReactNode, useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, useNavigate, useLocation } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HelmetProvider } from 'react-helmet-async';
 import {
@@ -11,6 +11,7 @@ import {
   PublicOnly
 } from '@abrainoconscious/ui';
 import { WEB_AUTH_STORAGE_KEY, fetchUnreadCounts } from '@abrainoconscious/shared';
+import { isWebPaymentsEnabled, isWebVideoCoursesEnabled } from './lib/env';
 import { useQuery } from '@tanstack/react-query';
 import {
   HomePage,
@@ -40,6 +41,32 @@ import { OnboardingPage } from './pages/auth/OnboardingPage';
 import { ProfilePage } from './pages/auth/ProfilePage';
 
 const queryClient = new QueryClient();
+
+const FeaturePausedNotice: React.FC<{ title: string; description: string }> = ({
+  title,
+  description,
+}) => (
+  <div className="mx-auto max-w-xl py-16 px-4 text-center space-y-4">
+    <div className="rounded-2xl border border-[#1A373E] bg-[#081619] p-6 sm:p-8 space-y-3">
+      <h1 className="font-serif text-xl sm:text-2xl font-bold text-white">{title}</h1>
+      <p className="text-xs sm:text-sm text-[#8D9FA4] leading-relaxed">{description}</p>
+      <div className="pt-2 flex flex-wrap items-center justify-center gap-3">
+        <Link
+          to="/my-programs"
+          className="inline-flex items-center justify-center rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-black hover:bg-amber-400 transition-colors"
+        >
+          Go to My Programs
+        </Link>
+        <Link
+          to="/explore"
+          className="inline-flex items-center justify-center rounded-xl border border-[#1A373E] bg-[#040C0E] px-4 py-2 text-xs font-semibold text-white hover:border-amber-500/50 transition-colors"
+        >
+          Explore Free Challenge
+        </Link>
+      </div>
+    </div>
+  </div>
+);
 
 // Error Boundary
 interface ErrorBoundaryProps {
@@ -251,6 +278,8 @@ const AppContent: React.FC = () => {
   }
 
   const currentUserName = profile?.full_name || user?.user_metadata?.full_name || 'Student';
+  const paymentsEnabled = isWebPaymentsEnabled();
+  const videoCoursesEnabled = isWebVideoCoursesEnabled();
 
   // Standard student portal routes inside StudentLayout
   return (
@@ -263,6 +292,8 @@ const AppContent: React.FC = () => {
       userEmail={user?.email}
       isLoggedIn={!!user}
       unreadCount={unreadData?.total_unread || 0}
+      paymentsEnabled={paymentsEnabled}
+      videoCoursesEnabled={videoCoursesEnabled}
       onSignOut={() => signOut()}
     >
       <Routes>
@@ -302,7 +333,16 @@ const AppContent: React.FC = () => {
         />
         <Route
           path="/courses/:slug/watch/:lessonId"
-          element={<CourseWatchPage />}
+          element={
+            videoCoursesEnabled ? (
+              <CourseWatchPage />
+            ) : (
+              <FeaturePausedNotice
+                title="Recorded Courses Opening Soon"
+                description="Self-paced recorded video courses are opening after our live cohort launch. Join the free live challenge today inside My Programs."
+              />
+            )
+          }
         />
         <Route
           path="/inbox"
@@ -315,9 +355,16 @@ const AppContent: React.FC = () => {
         <Route
           path="/orders"
           element={
-            <RequireAuth>
-              <OrdersPage />
-            </RequireAuth>
+            paymentsEnabled ? (
+              <RequireAuth>
+                <OrdersPage />
+              </RequireAuth>
+            ) : (
+              <FeaturePausedNotice
+                title="Orders & Payments Opening Soon"
+                description="Online paid programs and receipts are paused for our initial free live challenge launch. Join the free challenge or register your waitlist interest on any upcoming cohort."
+              />
+            )
           }
         />
         <Route

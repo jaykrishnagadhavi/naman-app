@@ -1,0 +1,111 @@
+# Hostinger Apache / LiteSpeed configuration for https://abrainoconscious.com (apps/landing)
+Options -Indexes -MultiViews
+
+<IfModule mod_mime.c>
+  AddType application/javascript .js .mjs
+  AddType text/css .css
+  AddType image/webp .webp
+  AddType image/avif .avif
+  AddType image/svg+xml .svg
+  AddType font/woff2 .woff2
+  AddType application/manifest+json .webmanifest
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Preserve ACME / SSL validation paths
+  RewriteRule ^\.well-known/ - [L]
+
+  # Block hidden dotfiles (excluding .well-known) before SPA fallback
+  RewriteRule (^|/)\.(?!well-known/) - [F,L]
+
+  # Redirect HTTP -> HTTPS and strip www -> canonical root domain in one hop when public host
+  RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:[0-9]+)?$ [NC]
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !^https$ [NC]
+  RewriteCond %{HTTP_HOST} ^(?:www\.)?(.+)$ [NC]
+  RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L]
+
+  RewriteCond %{HTTP_HOST} ^www\.(.+)$ [NC]
+  RewriteRule ^ https://%1%{REQUEST_URI} [R=301,L]
+
+  # Note: If subdomains share folders inside public_html/ instead of separate document roots,
+  # uncomment the exclusion below:
+  # RewriteRule ^(app|admin)(/|$) - [L]
+
+  # Return real files and directories directly
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+
+  # Never serve index.html for missing static assets (prevents JS/CSS MIME mismatch crashes)
+  RewriteRule ^(assets|img)/ - [R=404,L]
+  RewriteRule \.(js|mjs|css|map|png|jpe?g|webp|avif|gif|svg|ico|woff2?|ttf|json|txt|xml|webmanifest)$ - [R=404,L]
+
+  # Mark internal preview/design-system routes while falling back to SPA index.html
+  RewriteRule ^(preview|design-system)(/|$) /index.html [L,E=NOINDEX_ROUTE:1]
+
+  # SPA history fallback
+  RewriteRule ^ /index.html [L]
+</IfModule>
+
+# Block sensitive dotfiles, source maps, manifests, logs, backups, and SQL files directly
+<FilesMatch "(^\.env|\.env\.|\.map$|package\.json$|pnpm-lock\.yaml$|\.(log|sql|bak|example)$)">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+<IfModule mod_expires.c>
+  ExpiresActive On
+  ExpiresDefault "access plus 1 hour"
+  ExpiresByType text/html "access plus 0 seconds"
+  ExpiresByType application/xml "access plus 1 hour"
+  ExpiresByType application/manifest+json "access plus 1 day"
+  ExpiresByType text/css "access plus 1 year"
+  ExpiresByType application/javascript "access plus 1 year"
+  ExpiresByType image/webp "access plus 1 year"
+  ExpiresByType image/avif "access plus 1 year"
+  ExpiresByType image/png "access plus 1 year"
+  ExpiresByType image/jpeg "access plus 1 year"
+  ExpiresByType image/svg+xml "access plus 1 year"
+  ExpiresByType image/x-icon "access plus 1 year"
+  ExpiresByType font/woff2 "access plus 1 year"
+</IfModule>
+
+<IfModule mod_headers.c>
+  # Detect TLS whether terminated at Apache or Hostinger reverse proxy
+  SetEnvIf X-Forwarded-Proto "https" IS_HTTPS=1
+  SetEnvIf HTTPS "on" IS_HTTPS=1
+  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=IS_HTTPS
+
+  # Mark internal preview & design system routes noindex (handles both direct and internal rewrite env)
+  SetEnvIf Request_URI "^/(preview|design-system)(/|$)" NOINDEX_ROUTE=1
+  Header always set X-Robots-Tag "noindex, nofollow" env=NOINDEX_ROUTE
+  Header always set X-Robots-Tag "noindex, nofollow" env=REDIRECT_NOINDEX_ROUTE
+
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "DENY"
+  Header always set X-XSS-Protection "1; mode=block"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+  Header always set Cross-Origin-Opener-Policy "same-origin-allow-popups"
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co https://i.ytimg.com; frame-src https://www.youtube-nocookie.com https://www.youtube.com; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests;"
+
+  # Long-lived immutable caching for hashed bundles and static media
+  <FilesMatch "\.(js|mjs|css|woff2?|png|jpe?g|webp|avif|svg|ico)$">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+
+  # Always revalidate HTML, manifests, robots.txt, and sitemaps immediately on deploys
+  <FilesMatch "^(index\.html|site\.webmanifest|manifest\.webmanifest|robots\.txt|sitemap\.xml)$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+    Header set Pragma "no-cache"
+    Header set Expires "0"
+  </FilesMatch>
+</IfModule>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Info, CheckCircle2, AlertTriangle, AlertOctagon, ExternalLink, Pin, Clock } from 'lucide-react';
 import { formatIST } from '@abrainoconscious/shared';
+import { sanitizeRichText, sanitizeHref } from '../lib/sanitizeRichText';
 
 export interface AnnouncementInboxCardProps {
   title: string;
@@ -100,13 +101,13 @@ export const AnnouncementInboxCard: React.FC<AnnouncementInboxCardProps> = ({
 
           <div
             className="prose prose-invert prose-xs text-[#8D9FA4] leading-relaxed line-clamp-3 group-hover:line-clamp-none transition-all"
-            dangerouslySetInnerHTML={{ __html: body }}
+            dangerouslySetInnerHTML={{ __html: sanitizeRichText(body) }}
           />
 
           {ctaLabel && (
             <div className="pt-1.5">
               <a
-                href={isPreview ? '#' : ctaUrl || '#'}
+                href={isPreview ? '#' : sanitizeHref(ctaUrl)}
                 onClick={(e) => isPreview && e.preventDefault()}
                 target={isPreview ? undefined : '_blank'}
                 rel="noreferrer"

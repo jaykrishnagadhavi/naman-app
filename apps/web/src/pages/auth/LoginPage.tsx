@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate, useSearchParams, Link } from 'react-router-dom';
+import { useNavigate, useSearchParams, useLocation, Link } from 'react-router-dom';
 import {
   AuthSplitLayout,
   GoogleButton,
@@ -19,8 +19,9 @@ import { Eye, EyeOff, AlertCircle, Mail, CheckCircle2, Info } from 'lucide-react
 
 export const LoginPage: React.FC = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
-  const { signInWithPassword, signInWithGoogle, sendMagicLink } = useAuth();
+  const { signInWithPassword, signInWithGoogle, sendMagicLink, refreshProfile } = useAuth();
   const emailAuthEnabled = isWebEmailAuthEnabled();
 
   const nextParam = sanitizeRedirectPath(searchParams.get('next'), '/');
@@ -75,6 +76,12 @@ export const LoginPage: React.FC = () => {
       if (error) {
         setErrorMessage(mapAuthError(error));
         setLoading(false);
+        return;
+      }
+
+      const loadedProfile = await refreshProfile();
+      if (loadedProfile && !loadedProfile.onboarding_completed_at) {
+        navigate(`/onboarding${location.search}`, { replace: true });
         return;
       }
 

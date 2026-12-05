@@ -35,6 +35,7 @@ export * from './pages/DesignSystemPage';
 export * from './layouts/Layouts';
 export * from './generated-images';
 export * from './auth';
+export { sanitizeRichText, sanitizeHref } from './lib/sanitizeRichText';
 export { CATEGORY_LABELS, type PillarCategory } from '@abrainoconscious/shared';
 export { abrainoPreset } from './tailwind-preset';
 

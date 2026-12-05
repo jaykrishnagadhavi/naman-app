@@ -1429,7 +1429,7 @@ export const AdminProgramEditorPage: React.FC = () => {
                       id={id || 'preview-id'}
                       title={formData.title || 'Untitled Program'}
                       category={CATEGORY_LABELS[formData.category]}
-                      coverImage={formData.poster_image_url || formData.thumbnail_url || 'https://images.unsplash.com/photo-1544717305-2782549b5136'}
+                      coverImage={formData.poster_image_url || formData.thumbnail_url || undefined}
                       coverSrcset={formData.poster_srcset as Record<string, string> | undefined}
                       pricePaise={formData.is_free ? 0 : rupeesToPaise(formData.price_rupees)}
                       compareAtPricePaise={
@@ -1451,12 +1451,14 @@ export const AdminProgramEditorPage: React.FC = () => {
                       1
                     </span>
                     <div className="w-56 overflow-hidden rounded-xl border border-[#1A373E] bg-[#081619] shadow-2xl">
-                      <div className="aspect-[2/3] w-full bg-black">
-                        <img
-                          src={formData.poster_image_url || 'https://images.unsplash.com/photo-1544717305-2782549b5136'}
-                          alt={formData.title}
-                          className="h-full w-full object-cover"
-                        />
+                      <div className="aspect-[2/3] w-full bg-gradient-to-br from-[#0A1D21] to-[#163840]">
+                        {formData.poster_image_url && (
+                          <img
+                            src={formData.poster_image_url}
+                            alt={formData.title}
+                            className="h-full w-full object-cover"
+                          />
+                        )}
                       </div>
                       <div className="p-3">
                         <h4 className="font-serif text-xs font-bold text-white line-clamp-1">
@@ -1516,12 +1518,14 @@ export const AdminProgramEditorPage: React.FC = () => {
               {previewSubTab === 'hero' && (
                 <div className="flex justify-center p-8 bg-[#040C0E] rounded-xl border border-[#1A373E]">
                   <div className="w-72 overflow-hidden rounded-3xl border-4 border-[#1A373E] bg-[#040C0E] shadow-2xl">
-                    <div className="relative aspect-video w-full bg-black">
-                      <img
-                        src={formData.cover_image_url || formData.thumbnail_url || 'https://images.unsplash.com/photo-1544717305-2782549b5136'}
-                        alt={formData.title}
-                        className="h-full w-full object-cover"
-                      />
+                    <div className="relative aspect-video w-full bg-gradient-to-br from-[#0A1D21] to-[#163840]">
+                      {(formData.cover_image_url || formData.thumbnail_url) && (
+                        <img
+                          src={formData.cover_image_url || formData.thumbnail_url || ''}
+                          alt={formData.title}
+                          className="h-full w-full object-cover"
+                        />
+                      )}
                       <div className="absolute inset-0 bg-gradient-to-t from-[#040C0E] via-transparent to-transparent" />
                     </div>
                     <div className="p-4 space-y-2">

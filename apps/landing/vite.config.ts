@@ -2,6 +2,24 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'node:path';
 import fs from 'node:fs';
+import { assertProductionClientEnv } from '../../packages/shared/src/env';
+
+function productionEnvGuardPlugin(mode: string, appDir: string): Plugin {
+  return {
+    name: 'abraino-prod-env-guard-landing',
+    configResolved(config) {
+      if (config.command === 'build' && mode === 'production') {
+        const merged = { ...loadEnv(mode, appDir, ''), ...process.env };
+        assertProductionClientEnv(merged, {
+          appName: 'landing',
+          requireEmailAuthDisabled: true,
+          requirePaymentsDisabled: true,
+          requireVideoDisabled: true,
+        });
+      }
+    },
+  };
+}
 
 function generateSeoFilesPlugin(rootDomain: string): Plugin {
   const cleanDomain = (rootDomain || 'abrainoconscious.com')
@@ -54,12 +72,13 @@ export default defineConfig(({ mode }) => {
   const rootDomain = env.VITE_ROOT_DOMAIN || process.env.VITE_ROOT_DOMAIN || 'abrainoconscious.com';
 
   return {
-    plugins: [react(), generateSeoFilesPlugin(rootDomain)],
+    plugins: [react(), generateSeoFilesPlugin(rootDomain), productionEnvGuardPlugin(mode, __dirname)],
     server: {
       port: 5175,
       host: true,
     },
     build: {
+      sourcemap: false,
       rollupOptions: {
         output: {
           manualChunks: {

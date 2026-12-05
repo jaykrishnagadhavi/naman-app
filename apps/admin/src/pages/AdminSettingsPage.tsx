@@ -47,12 +47,15 @@ import {
   VideoDiskUsage,
   VideoQueueStatus,
 } from '../lib/video-api';
+import { isAdminPaymentsEnabled, isAdminVideoCoursesEnabled } from '../lib/env';
 
 type TabKey = 'brand' | 'business' | 'legal' | 'support' | 'sessions' | 'site' | 'security' | 'video' | 'protection';
 
 export const AdminSettingsPage: React.FC = () => {
   const { supabase, profile, signOut } = useAuth();
   const isAdmin = profile?.role === 'admin';
+  const videoCoursesEnabled = isAdminVideoCoursesEnabled();
+  const paymentsEnabled = isAdminPaymentsEnabled();
 
   const [activeTab, setActiveTab] = useState<TabKey>('brand');
   const [loading, setLoading] = useState(true);
@@ -421,8 +424,12 @@ export const AdminSettingsPage: React.FC = () => {
     { key: 'sessions', label: 'Live Sessions', icon: Video },
     { key: 'site', label: 'Site & Maintenance', icon: Globe },
     { key: 'security', label: 'Security & Auth', icon: Shield },
-    { key: 'video', label: 'Video Server & Storage', icon: Server },
-    { key: 'protection', label: 'Playback Protection', icon: ShieldAlert },
+    ...(videoCoursesEnabled
+      ? [
+          { key: 'video' as TabKey, label: 'Video Server & Storage', icon: Server },
+          { key: 'protection' as TabKey, label: 'Playback Protection', icon: ShieldAlert },
+        ]
+      : []),
   ];
 
   return (
@@ -1150,14 +1157,16 @@ export const AdminSettingsPage: React.FC = () => {
               {/* Payments Gateway Status */}
               <div className="rounded-2xl border border-[#1A373E] bg-[#081619] p-5 space-y-3">
                 <h3 className="font-serif text-sm font-bold text-white flex items-center gap-2">
-                  <Shield className="h-4 w-4 text-[#8D9FA4]" /> Payment Gateway Gateway Mode
+                  <Shield className="h-4 w-4 text-[#8D9FA4]" /> Payment Gateway Mode
                 </h3>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <span className="rounded-lg bg-amber-500/10 border border-amber-500/20 px-3 py-1.5 text-xs font-mono text-amber-300">
-                    Not configured (Payments coming soon)
+                    {paymentsEnabled ? 'Checkout flag active' : 'Paused (Payments coming soon)'}
                   </span>
                   <span className="text-xs text-[#8D9FA4]">
-                    Razorpay integration is on hold per Step 9 scope. Real-time billing endpoints remain disabled.
+                    {paymentsEnabled
+                      ? 'Online payments flag is enabled via VITE_PAYMENTS_ENABLED.'
+                      : 'Paid checkout is paused for the free challenge launch. Billing endpoints remain disabled.'}
                   </span>
                 </div>
               </div>

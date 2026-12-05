@@ -421,3 +421,19 @@ Migration 20261127000001 serializes stream starts per account and device removal
 ### 4. Legal Drafts, Crisis Helplines & Role Separation
 - **Decision**: Seeded `/privacy`, `/terms`, `/refund-policy`, and `/support` (`Tele-MANAS 14416 / 1800-891-4416`, `KIRAN 1800-599-0019`, `Vandrevala`) with explicit pre-launch verification notices, and restricted Legal & Helplines edits to `Super Admin` (`admin`) while letting `Staff` prepare landing copy drafts and testimonials/FAQs.
 - **Rationale**: Allows editorial delegation without letting non-admin staff alter compliance disclosures or emergency helpline numbers unreviewed before launch.
+
+---
+
+## Step 14: Hostinger Static Hosting & Free Challenge Launch Readiness (4 December 2026)
+
+### 1. Hostinger Static Hosting vs Vercel
+- **Decision**: Replaced Vercel as the active production target with three static Vite/React SPAs built with `--mode production` and packaged cleanly for Hostinger (`abrainoconscious.com`, `app.abrainoconscious.com`, `admin.abrainoconscious.com`) via `scripts/release-hostinger.mjs`, retaining `vercel.json` purely for portability.
+- **Rationale**: Launches directly on Naman's existing Hostinger hosting plan using standard `.htaccess` rules (HTTP->HTTPS + `www`->root canonical 301 redirect, strict CSP without `unsafe-eval`/`localhost`, `X-Robots-Tag: noindex, nofollow` on app/admin and `/preview`, dotfile/env/source-map denial, missing-asset 404s before SPA fallback, and immutable asset / no-cache HTML headers).
+
+### 2. Feature Switches for Safe Partial Launch (`VITE_PAYMENTS_ENABLED`, `VITE_VIDEO_COURSES_ENABLED`, `VITE_EMAIL_AUTH_ENABLED`)
+- **Decision**: Preserved all existing Razorpay, Order, Coupon, and Self-Hosted Video/Player implementations while gating them cleanly behind `VITE_PAYMENTS_ENABLED=false`, `VITE_VIDEO_COURSES_ENABLED=false`, and `VITE_EMAIL_AUTH_ENABLED=false` (verified by strict `assertProductionClientEnv` inside every app's `vite.config.ts`).
+- **Rationale**: Lets the platform launch its first free live challenge reliably by 6 December 2026 using Google OAuth, `enroll_free`, live session links, and daily tasks without exposing half-configured billing, rate-limited built-in emails, or unprovisioned video server endpoints (`services/video` Windows host lacks FFmpeg; Linux VPS deferred post-launch).
+
+### 3. Security & Concurrency Hardening (`20261204000001_step14_security_and_free_challenge_hardening.sql`)
+- **Decision**: Added forward migration closing privilege-escalation and data-exposure gaps discovered during Step 14 security audit: blocking suspended users (`is_blocked = false` in `has_active_enrollment` + `protect_profile_fields` `blocked_*` guards + non-empty JWT email fallback), atomic seat locking (`SELECT ... FOR UPDATE`) and re-enrolment/price/status/deadline guards in `enroll_free`, removing `orders_insert_own`, gating `grant_enrollment` to `service_role`/admin, dropping legacy draft-leaking `announcements_select_published`, blocking student review self-approval via `protect_review_moderation`, gating `get_program_enrolled` to active enrolled callers, restricting public `certificates` table reads in favour of minimal `verify_certificate(p_certificate_number)`, requiring active enrollment in `complete_task`/`task_completions`, hardening `manage-team` CORS against suffix spoofing/wildcard fallback, and sanitizing every HTML/href render path via `sanitizeRichText`/`sanitizeHref`.
+- **Rationale**: Guarantees server-enforced integrity under concurrent launch traffic (verified with 8 parallel `enroll_free` calls on `max_seats = 2`) without altering any already-applied remote migrations.

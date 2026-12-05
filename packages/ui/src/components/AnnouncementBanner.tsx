@@ -1,5 +1,6 @@
 import React from 'react';
 import { Info, CheckCircle2, AlertTriangle, AlertOctagon, X, ExternalLink, Pin } from 'lucide-react';
+import { sanitizeRichText, sanitizeHref } from '../lib/sanitizeRichText';
 
 export interface AnnouncementBannerProps {
   title: string;
@@ -84,13 +85,13 @@ export const AnnouncementBanner: React.FC<AnnouncementBannerProps> = ({
 
           <div
             className="prose prose-invert prose-xs text-[#A0B1B5] leading-relaxed max-w-none"
-            dangerouslySetInnerHTML={{ __html: body }}
+            dangerouslySetInnerHTML={{ __html: sanitizeRichText(body) }}
           />
 
           {ctaLabel && (
             <div className="pt-2">
               <a
-                href={isPreview ? '#' : ctaUrl || '#'}
+                href={isPreview ? '#' : sanitizeHref(ctaUrl)}
                 onClick={(e) => {
                   if (isPreview) e.preventDefault();
                   if (onCtaClick) onCtaClick();

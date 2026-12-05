@@ -21,11 +21,13 @@ import {
   type PublicStats,
   type MyProgramItem,
 } from '@abrainoconscious/shared';
+import { isWebVideoCoursesEnabled } from '../lib/env';
 
 export const HomePage: React.FC = () => {
   const navigate = useNavigate();
   const { supabase, user } = useAuth();
   const rootDomain = getRootDomain();
+  const videoCoursesEnabled = isWebVideoCoursesEnabled();
 
   // 0. Fetch Enrolled Programs (for authenticated students)
   const { data: myPrograms = [] } = useQuery<MyProgramItem[]>({
@@ -134,7 +136,7 @@ export const HomePage: React.FC = () => {
             );
           }
 
-          if (courseEnrolled && courseEnrolled.course_progress?.continue_lesson) {
+          if (videoCoursesEnabled && courseEnrolled && courseEnrolled.course_progress?.continue_lesson) {
             const cl = courseEnrolled.course_progress.continue_lesson;
             const resumeMin = Math.floor((cl.position_seconds || 0) / 60);
             return (
@@ -189,7 +191,7 @@ export const HomePage: React.FC = () => {
       )}
 
       {/* Continue Watching Strip for Enrolled Courses */}
-      {(() => {
+      {videoCoursesEnabled && (() => {
         const continueCourses = myPrograms.filter(
           (p) =>
             p.type === 'course' &&

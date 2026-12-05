@@ -1390,6 +1390,9 @@ isOneToOne: false
 "validate_coupon":
 { Args: { "p_code": string,"p_program_id": string,"p_user_id"?: string }; Returns: Json
                            },
+"verify_certificate":
+{ Args: { "p_code": string }; Returns: Json
+                           },
 "write_audit":
 { Args: { "action": string,"actor": string,"diff": Json,"entity": string,"entity_id": string }; Returns: string
                            } |

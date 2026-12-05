@@ -28,7 +28,9 @@
     "video:build": "docker compose -f services/video/docker-compose.yml build",
     "video:down": "docker compose -f services/video/docker-compose.yml down",
     "video:logs": "docker compose -f services/video/docker-compose.yml logs -f",
-    "video:test": "pnpm --filter @abrainoconscious/video test"
+    "video:test": "pnpm --filter @abrainoconscious/video test",
+    "release:hostinger": "node scripts/release-hostinger.mjs",
+    "smoke:prod": "node scripts/smoke-test-prod.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.64.1",

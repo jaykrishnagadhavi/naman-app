@@ -66,11 +66,17 @@ export const RequireRole: React.FC<RequireRoleProps> = ({
 }) => {
   const { user, profile, loading, signOut } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [denied, setDenied] = useState(false);
 
   useEffect(() => {
     if (!loading && !user && !denied) {
-      navigate(fallbackPath, { replace: true });
+      const currentPath = `${location.pathname}${location.search}`;
+      const target =
+        currentPath && currentPath !== '/' && currentPath !== fallbackPath
+          ? `${fallbackPath}?next=${encodeURIComponent(currentPath)}`
+          : fallbackPath;
+      navigate(target, { replace: true });
       return;
     }
 
@@ -83,7 +89,7 @@ export const RequireRole: React.FC<RequireRoleProps> = ({
         });
       }
     }
-  }, [user, profile, loading, allowedRoles, fallbackPath, navigate, signOut, denied]);
+  }, [user, profile, loading, allowedRoles, fallbackPath, location.pathname, location.search, navigate, signOut, denied]);
 
   if (loading || (user && !profile && !denied)) {
     return (
@@ -169,8 +175,26 @@ export const PublicOnly: React.FC<PublicOnlyProps> = ({
   const location = useLocation();
   const navigate = useNavigate();
 
+  const params = new URLSearchParams(location.search);
+  const mfaRequired = params.get('mfa') === 'required';
+  const [profileWaitExpired, setProfileWaitExpired] = useState(false);
+
   useEffect(() => {
-    if (!loading && user) {
+    if (!checkOnboarding || !user || profile || mfaRequired) {
+      setProfileWaitExpired(false);
+      return;
+    }
+    const timer = setTimeout(() => setProfileWaitExpired(true), 3000);
+    return () => clearTimeout(timer);
+  }, [checkOnboarding, user, profile, mfaRequired]);
+
+  useEffect(() => {
+    if (!loading && user && !mfaRequired) {
+      // Wait for profile to load before deciding onboarding vs destination redirect
+      if (checkOnboarding && !profile && !profileWaitExpired) {
+        return;
+      }
+
       // If checkOnboarding is enabled and user has not finished onboarding yet
       if (checkOnboarding && profile && !profile.onboarding_completed_at) {
         if (location.pathname !== '/onboarding') {
@@ -180,7 +204,6 @@ export const PublicOnly: React.FC<PublicOnlyProps> = ({
         }
       }
 
-      const params = new URLSearchParams(location.search);
       const nextParam = params.get('next');
       const programParam = params.get('program');
 
@@ -192,9 +215,9 @@ export const PublicOnly: React.FC<PublicOnlyProps> = ({
       const safePath = sanitizeRedirectPath(nextParam, defaultRedirect);
       navigate(safePath, { replace: true });
     }
-  }, [user, profile, loading, location, defaultRedirect, checkOnboarding, navigate]);
+  }, [user, profile, loading, location, defaultRedirect, checkOnboarding, navigate, mfaRequired, profileWaitExpired]);
 
-  if (loading) {
+  if (loading || (checkOnboarding && user && !profile && !profileWaitExpired && !mfaRequired)) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center p-6 text-center text-[#E1E8EA]">
         <div className="h-8 w-8 animate-spin rounded-full border-2 border-amber-500 border-t-transparent" />
@@ -202,7 +225,7 @@ export const PublicOnly: React.FC<PublicOnlyProps> = ({
     );
   }
 
-  if (user) {
+  if (user && !mfaRequired) {
     return null;
   }
 

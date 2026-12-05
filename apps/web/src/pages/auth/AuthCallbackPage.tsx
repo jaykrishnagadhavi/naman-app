@@ -116,9 +116,13 @@ export const AuthCallbackPage: React.FC = () => {
           if (isCancelled) return;
 
           // Determine destination
+          const qp = new URLSearchParams();
+          if (programParam) qp.set('program', programParam);
+          if (nextParam && nextParam !== '/') qp.set('next', nextParam);
+          const onboardingQuery = qp.toString() ? `?${qp.toString()}` : '';
+
           if (!profile?.onboarding_completed_at) {
-            const query = programParam ? `?program=${encodeURIComponent(programParam)}` : '';
-            performNavigation(`/onboarding${query}`);
+            performNavigation(`/onboarding${onboardingQuery}`);
             return;
           }
 
@@ -137,8 +141,16 @@ export const AuthCallbackPage: React.FC = () => {
         const { data: { session: finalSession } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
         if (finalSession?.user) {
           logStage(`Final check: Session confirmed for user ID: ${finalSession.user.id}`);
+          const fallbackProfile = await refreshProfile().catch(() => null);
           if (!isCancelled) {
-            const target = programParam ? `/programs/${programParam}` : nextParam || '/my-programs';
+            if (!fallbackProfile?.onboarding_completed_at) {
+              const qp = new URLSearchParams();
+              if (programParam) qp.set('program', programParam);
+              if (nextParam && nextParam !== '/') qp.set('next', nextParam);
+              performNavigation(`/onboarding${qp.toString() ? `?${qp.toString()}` : ''}`);
+              return;
+            }
+            const target = programParam ? `/programs/${programParam}` : nextParam && nextParam !== '/' ? nextParam : '/my-programs';
             performNavigation(target);
           }
           return;
@@ -160,8 +172,16 @@ export const AuthCallbackPage: React.FC = () => {
         try {
           const { data: { session: recoverySession } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
           if (recoverySession?.user) {
+            const recProfile = await refreshProfile().catch(() => null);
             if (!isCancelled) {
-              const target = programParam ? `/programs/${programParam}` : nextParam || '/my-programs';
+              if (!recProfile?.onboarding_completed_at) {
+                const qp = new URLSearchParams();
+                if (programParam) qp.set('program', programParam);
+                if (nextParam && nextParam !== '/') qp.set('next', nextParam);
+                performNavigation(`/onboarding${qp.toString() ? `?${qp.toString()}` : ''}`);
+                return;
+              }
+              const target = programParam ? `/programs/${programParam}` : nextParam && nextParam !== '/' ? nextParam : '/my-programs';
               performNavigation(target);
             }
             return;

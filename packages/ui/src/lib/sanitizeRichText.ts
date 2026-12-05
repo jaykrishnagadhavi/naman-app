@@ -55,3 +55,25 @@ export function sanitizeRichText(html: string): string {
     return isYouTube || isVimeo ? match : '';
   });
 }
+
+/**
+ * Validates anchor href URLs rendered from database records to block
+ * javascript:, data:, vbscript:, and protocol-relative open redirects.
+ */
+export function sanitizeHref(rawUrl?: string | null): string {
+  const url = (rawUrl || '').trim();
+  if (!url) return '#';
+  if (url.startsWith('#')) return url;
+  if (url.startsWith('/') && !url.startsWith('//') && !url.startsWith('/\\')) {
+    return url;
+  }
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+  } catch {
+    return '#';
+  }
+  return '#';
+}

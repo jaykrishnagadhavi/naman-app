@@ -30,8 +30,11 @@ export const AdminLoginPage: React.FC = () => {
 
   const nextParam = sanitizeRedirectPath(searchParams.get('next'), '/');
   const timeoutReason = searchParams.get('reason') === 'idle_timeout';
+  const mfaRequired = searchParams.get('mfa') === 'required';
+  const emailDisabledNotice = searchParams.get('notice') === 'email_disabled';
 
   const [mode, setMode] = useState<'password' | 'magic-link'>('password');
+  const [showPasswordFallback, setShowPasswordFallback] = useState(emailAuthEnabled);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -48,6 +51,27 @@ export const AdminLoginPage: React.FC = () => {
   // MFA TOTP Challenge
   const [showTotpChallenge, setShowTotpChallenge] = useState(false);
   const [accessDenied, setAccessDenied] = useState(false);
+
+  useEffect(() => {
+    if (!mfaRequired) return;
+    let active = true;
+    (async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession();
+        if (!active || !session) return;
+        const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (!active || error || !data) return;
+        if (data.nextLevel === 'aal2' && data.currentLevel === 'aal1') {
+          setShowTotpChallenge(true);
+        }
+      } catch (err) {
+        console.warn('Failed to evaluate MFA assurance level:', err);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [mfaRequired, supabase]);
 
   useEffect(() => {
     try {
@@ -271,6 +295,15 @@ export const AdminLoginPage: React.FC = () => {
             </div>
           )}
 
+          {emailDisabledNotice && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200 flex items-start gap-2 animate-in fade-in">
+              <AlertCircle className="h-4 w-4 shrink-0 text-amber-400 mt-0.5" />
+              <span>
+                Email password recovery links are paused until transactional email is enabled. Sign in with Google below or use break-glass credentials if provisioned.
+              </span>
+            </div>
+          )}
+
           {cooldownRemaining > 0 && (
             <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-xs text-red-300 space-y-1 animate-in fade-in">
               <div className="flex items-center gap-2 font-bold text-red-400">
@@ -306,7 +339,17 @@ export const AdminLoginPage: React.FC = () => {
             </span>
           </div>
 
-          {magicLinkSent && emailAuthEnabled ? (
+          {!emailAuthEnabled && !showPasswordFallback ? (
+            <div className="text-center pt-1">
+              <button
+                type="button"
+                onClick={() => setShowPasswordFallback(true)}
+                className="text-xs text-[#8D9FA4] hover:text-amber-400 underline underline-offset-4 transition-colors"
+              >
+                Staff / Admin Break-Glass Password Sign-In
+              </button>
+            </div>
+          ) : magicLinkSent && emailAuthEnabled ? (
             <div className="space-y-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-5 text-center animate-in fade-in">
               <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400">
                 <CheckCircle2 className="h-5 w-5" />

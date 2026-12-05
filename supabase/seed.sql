@@ -112,14 +112,14 @@ VALUES
   ('44444444-4444-4444-4444-444444444444', '44444444-4444-4444-4444-444444444444', '{"sub":"44444444-4444-4444-4444-444444444444","email":"priya.new@example.com"}'::jsonb, 'email', NOW(), NOW(), NOW())
 ON CONFLICT (provider_id, provider) DO NOTHING;
 
--- Populate profiles with specific roles & goals
-UPDATE profiles SET role = 'admin', full_name = 'Naman (Founder)', phone = '+919876543210', goal_tag = 'creator'
+-- Populate profiles with specific roles & goals (Arjun, Staff, and Admin have completed onboarding; Priya remains a fresh un-onboarded student)
+UPDATE profiles SET role = 'admin', full_name = 'Naman (Founder)', phone = '+919876543210', goal_tag = 'creator', onboarding_completed_at = NOW()
 WHERE id = '11111111-1111-1111-1111-111111111111';
 
-UPDATE profiles SET role = 'staff', full_name = 'Rohit Sharma', phone = '+919876543211', goal_tag = 'moderation'
+UPDATE profiles SET role = 'staff', full_name = 'Rohit Sharma', phone = '+919876543211', goal_tag = 'moderation', onboarding_completed_at = NOW()
 WHERE id = '22222222-2222-2222-2222-222222222222';
 
-UPDATE profiles SET role = 'student', full_name = 'Arjun Mehta', phone = '+919876543212', goal_tag = 'deep-work'
+UPDATE profiles SET role = 'student', full_name = 'Arjun Mehta', phone = '+919876543212', goal_tag = 'deep-work', onboarding_completed_at = NOW()
 WHERE id = '33333333-3333-3333-3333-333333333333';
 
 UPDATE profiles SET role = 'student', full_name = 'Priya Nair', phone = '+919876543213', goal_tag = 'overthinking'

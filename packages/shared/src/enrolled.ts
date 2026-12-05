@@ -75,16 +75,49 @@ export async function fetchMyPrograms(supabase: SupabaseClient): Promise<MyProgr
               : null,
           });
         } else {
-          // For challenges rendered from RPC, merge any challenge session metadata via fallback enrichment if flat fields are absent
-          const enriched = await buildChallengeItemFromEnrollment(supabase, user.id, {
-            id: row.enrollment_id,
-            enrolled_at: row.enrolled_at,
-            status: row.status || 'active',
-            access_until: row.access_until ?? null,
-            source: row.source || 'manual',
-            is_expired: isExpired,
-          }, prog);
-          rpcItems.push(enriched);
+          if (typeof row.total_sessions === 'number') {
+            const totalSess = Number(row.total_sessions || 0);
+            const completedSess = Number(row.completed_sessions || 0);
+            const pct =
+              totalSess > 0 ? Math.min(100, Math.round((completedSess / totalSess) * 100)) : 0;
+            rpcItems.push({
+              enrollment_id: row.enrollment_id,
+              program_id: prog.id,
+              title: prog.title,
+              slug: prog.slug,
+              type: prog.type,
+              category: prog.category,
+              short_description: prog.short_description,
+              cover_image_url: prog.cover_image_url ?? null,
+              poster_image_url: prog.poster_image_url ?? null,
+              thumbnail_url: prog.thumbnail_url ?? null,
+              starts_at: prog.starts_at ?? null,
+              ends_at: prog.ends_at ?? null,
+              program_status: prog.status,
+              enrolled_at: row.enrolled_at,
+              access_until: row.access_until ?? null,
+              is_expired: isExpired,
+              source: row.source || 'manual',
+              status: row.status || 'active',
+              total_sessions: totalSess,
+              completed_sessions: completedSess,
+              progress_pct: pct,
+              next_session: row.next_session ?? null,
+              is_live_now: Boolean(row.is_live_now),
+              has_today_session: Boolean(row.has_today_session),
+              course_progress: null,
+            });
+          } else {
+            const enriched = await buildChallengeItemFromEnrollment(supabase, user.id, {
+              id: row.enrollment_id,
+              enrolled_at: row.enrolled_at,
+              status: row.status || 'active',
+              access_until: row.access_until ?? null,
+              source: row.source || 'manual',
+              is_expired: isExpired,
+            }, prog);
+            rpcItems.push(enriched);
+          }
         }
       }
       return rpcItems.sort((a, b) => {
@@ -348,29 +381,15 @@ export async function fetchProgramEnrolled(
     enrollmentInfo = enr;
   }
 
-  const isEnrolled = Boolean(enrollmentInfo && enrollmentInfo.status === 'active');
+  const isEnrolled = Boolean(
+    enrollmentInfo &&
+      enrollmentInfo.status === 'active' &&
+      (!enrollmentInfo.access_until || new Date(enrollmentInfo.access_until) > new Date())
+  );
 
-  // Fetch session links presence (has_recording, has_live_link) without exposing URLs
+  // Never query secret live_url/recording_url from browser tables; only check safe presence if RPC unavailable
   const sessionIds = publicDetail.sessions.map((s) => s.id);
   const linksMap = new Map<string, { has_live: boolean; has_rec: boolean }>();
-
-  if (sessionIds.length > 0 && isEnrolled) {
-    try {
-      const { data: links } = await supabase
-        .from('session_links')
-        .select('session_id, live_url, recording_url')
-        .in('session_id', sessionIds);
-
-      (links || []).forEach((l) => {
-        linksMap.set(l.session_id, {
-          has_live: Boolean(l.live_url && l.live_url.trim().length > 0),
-          has_rec: Boolean(l.recording_url && l.recording_url.trim().length > 0),
-        });
-      });
-    } catch {
-      // ignore
-    }
-  }
 
   // Fetch student attendance
   const attendanceSet = new Set<string>();
@@ -632,7 +651,7 @@ export async function toggleTaskCompletion(
 }
 
 /**
- * Atomic free program enrollment (e.g. 0 paise test programs).
+ * Atomic free program enrollment via SECURITY DEFINER `enroll_free` RPC.
  */
 export async function enrollInFreeProgram(
   supabase: SupabaseClient,
@@ -641,29 +660,9 @@ export async function enrollInFreeProgram(
   try {
     const { data, error } = await supabase.rpc('enroll_free', { p_program_id: programId });
     if (error) {
-      if (error.code === 'PGRST202' || error.message?.includes('enroll_free')) {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return { ok: false, error: 'Authentication required' };
-
-        const { data: prog } = await supabase
-          .from('programs')
-          .select('slug, price_paise')
-          .eq('id', programId)
-          .single();
-
-        if (prog && (prog as any).price_paise === 0) {
-          await supabase.from('enrollments').upsert({
-            user_id: user.id,
-            program_id: programId,
-            status: 'active',
-            source: 'free',
-          });
-          return { ok: true, slug: prog.slug };
-        }
-      }
-      return { ok: false, error: error.message };
+      return { ok: false, error: error.message || 'Free enrollment failed' };
     }
-    return { ok: true, slug: data?.slug };
+    return { ok: true, slug: data?.slug || data?.program_slug };
   } catch (err: any) {
     return { ok: false, error: err.message || 'Free enrollment failed' };
   }

@@ -37,10 +37,12 @@ import {
   GraduationCap,
   Laptop
 } from 'lucide-react';
+import { isWebVideoCoursesEnabled } from '../../lib/env';
 
 export const ProfilePage: React.FC = () => {
   const navigate = useNavigate();
   const { user, profile, supabase, refreshProfile, signOut, signOutEverywhere, updatePassword } = useAuth();
+  const videoCoursesEnabled = isWebVideoCoursesEnabled();
 
   // Basic Profile Edit
   const [fullName, setFullName] = useState('');
@@ -588,6 +590,7 @@ export const ProfilePage: React.FC = () => {
       )}
 
       {/* 4. Registered Devices for Protected Playback */}
+      {videoCoursesEnabled && (
       <div id="devices" className="rounded-2xl border border-[#1A373E] bg-[#081619] p-6 sm:p-8 space-y-4 scroll-mt-20">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <h2 className="font-serif text-lg font-bold text-white flex items-center gap-2">
@@ -677,6 +680,7 @@ export const ProfilePage: React.FC = () => {
           </span>
         </div>
       </div>
+      )}
 
       {/* 5. Session & Security Controls */}
       <div className="rounded-2xl border border-[#1A373E] bg-[#081619] p-6 sm:p-8 space-y-4">
