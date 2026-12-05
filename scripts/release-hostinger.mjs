@@ -31,7 +31,7 @@ const APPS = [
     zipName: 'landing.zip',
     versionedPrefix: 'abrainoconscious-landing',
     targetUrl: `https://${EXPECTED_ROOT_DOMAIN}`,
-    requiredFiles: ['.htaccess', 'index.html', 'robots.txt', 'sitemap.xml', 'site.webmanifest', 'favicon.ico'],
+    requiredFiles: ['.htaccess', 'index.html', 'version.json', 'robots.txt', 'sitemap.xml', 'site.webmanifest', 'favicon.ico'],
     mustHaveRobotsDisallowAll: false,
   },
   {
@@ -41,7 +41,7 @@ const APPS = [
     zipName: 'student.zip',
     versionedPrefix: 'abrainoconscious-student',
     targetUrl: `https://app.${EXPECTED_ROOT_DOMAIN}`,
-    requiredFiles: ['.htaccess', 'index.html', 'robots.txt', 'site.webmanifest', 'favicon.ico'],
+    requiredFiles: ['.htaccess', 'index.html', 'version.json', 'robots.txt', 'site.webmanifest', 'favicon.ico'],
     mustHaveRobotsDisallowAll: true,
   },
   {
@@ -51,7 +51,7 @@ const APPS = [
     zipName: 'admin.zip',
     versionedPrefix: 'abrainoconscious-admin',
     targetUrl: `https://admin.${EXPECTED_ROOT_DOMAIN}`,
-    requiredFiles: ['.htaccess', 'index.html', 'robots.txt', 'site.webmanifest', 'favicon.ico'],
+    requiredFiles: ['.htaccess', 'index.html', 'version.json', 'robots.txt', 'site.webmanifest', 'favicon.ico'],
     mustHaveRobotsDisallowAll: true,
   },
 ];
@@ -357,6 +357,16 @@ function scanBuiltDist(app) {
   }
 
   const files = walkFiles(distDir);
+  const hasJsBundle = files.some((f) => f.rel.startsWith('assets/') && f.rel.endsWith('.js'));
+  const hasCssBundle = files.some((f) => f.rel.startsWith('assets/') && f.rel.endsWith('.css'));
+  const hasImgAsset = files.some((f) => f.rel.startsWith('img/'));
+  if (!hasJsBundle || !hasCssBundle) {
+    throw new Error(`[${app.id}] Expected built JS and CSS assets inside dist/assets/`);
+  }
+  if (!hasImgAsset) {
+    throw new Error(`[${app.id}] Expected static image assets inside dist/img/`);
+  }
+
   const issues = [];
   for (const file of files) {
     const base = path.basename(file.rel);
@@ -464,13 +474,21 @@ function main() {
   }
 
   let gitSha = 'unknown';
+  let fullGitSha = 'unknown';
   try {
     gitSha = execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
       cwd: ROOT_DIR,
       encoding: 'utf8',
     }).trim();
+    fullGitSha = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: ROOT_DIR,
+      encoding: 'utf8',
+    }).trim();
   } catch {
-    // non-fatal
+    if (process.env.GITHUB_SHA) {
+      fullGitSha = process.env.GITHUB_SHA.trim();
+      gitSha = fullGitSha.slice(0, 7);
+    }
   }
 
   const rootPkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
@@ -484,6 +502,21 @@ function main() {
 
     runPnpm(['--filter', app.pkg, 'exec', 'tsc', '--noEmit']);
     runPnpm(['--filter', app.pkg, 'exec', 'vite', 'build', '--mode', 'production']);
+
+    const indexHtmlPath = path.join(distDir, 'index.html');
+    const indexHtml = fs.existsSync(indexHtmlPath) ? fs.readFileSync(indexHtmlPath, 'utf8') : '';
+    const entryScriptMatch = indexHtml.match(/src="\/(assets\/[^"]+\.js)"/);
+    const entryStyleMatch = indexHtml.match(/href="\/(assets\/[^"]+\.css)"/);
+    const versionMetadata = {
+      app: app.id,
+      package: app.pkg,
+      commit: gitSha,
+      fullCommit: fullGitSha,
+      builtAt: new Date().toISOString(),
+      entryScript: entryScriptMatch ? entryScriptMatch[1] : null,
+      entryStyle: entryStyleMatch ? entryStyleMatch[1] : null,
+    };
+    fs.writeFileSync(path.join(distDir, 'version.json'), JSON.stringify(versionMetadata, null, 2) + '\n', 'utf8');
 
     const builtFiles = scanBuiltDist(app);
     const primaryZipPath = path.join(RELEASE_DIR, app.zipName);
@@ -521,6 +554,10 @@ function main() {
       sizeMB: Number((zipBytes / (1024 * 1024)).toFixed(3)),
       fileCount: builtFiles.length,
       sha256,
+      commit: gitSha,
+      fullCommit: fullGitSha,
+      entryScript: versionMetadata.entryScript,
+      entryStyle: versionMetadata.entryStyle,
       rootEntriesVerified: app.requiredFiles,
       envSummary: appConfigs[app.id],
     });

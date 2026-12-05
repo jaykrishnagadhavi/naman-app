@@ -5,20 +5,30 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  validate:
+  quality-and-tests:
+    name: Lint, Typecheck, Unit, Video, Functions & Auth E2E
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
+      - name: Setup pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
         with:
           version: 12
 
-      - name: Use Node.js 22
-        uses: actions/setup-node@v4
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: 'pnpm'
@@ -26,40 +36,136 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Run Lint
+      - name: Validate deployment shell script syntax
+        run: bash -n scripts/ci/hostinger-deploy.sh
+
+      - name: Run ESLint, Domain & Schema Drift Checks
         run: pnpm lint
 
-      - name: Run Schema Drift Check
+      - name: Verify Schema Drift Explicitly
         run: pnpm db:drift
 
       - name: Run Typecheck
         run: pnpm typecheck
 
-      - name: Run Tests
+      - name: Run Vitest Unit Tests
         run: pnpm test
 
-      - name: Setup Supabase CLI
-        uses: supabase/setup-cli@v1
-        with:
-          version: latest
-
-      - name: Start Local Supabase
-        run: supabase start
-
-      - name: Run Database pgTAP Tests
-        run: pnpm db:test
+      - name: Install FFmpeg for Video Integration Tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
 
       - name: Run Video Service Tests
         run: pnpm video:test
 
       - name: Setup Deno for Edge Function Tests
-        uses: denoland/setup-deno@v2
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
         with:
           deno-version: v2.x
 
       - name: Run Edge Function Tests
         run: pnpm fn:test
 
-      - name: Run Build
-        run: pnpm build
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
 
+      - name: Run Auth Lifecycle Regression Tests (Isolated Local Mock Supabase)
+        env:
+          CI: 'true'
+        run: pnpm exec playwright test e2e/auth-lifecycle.spec.ts
+
+  supabase-local-db:
+    name: Isolated Local Supabase pgTAP & Security Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+        with:
+          version: 12
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Setup Supabase CLI
+        uses: supabase/setup-cli@afb1b15109756ea5cf9d8985a359d9095235ca2b # v2.1.2
+        with:
+          version: latest
+
+      - name: Start Isolated Local Supabase
+        run: supabase start
+
+      - name: Run Database pgTAP Tests
+        run: pnpm db:test
+
+      - name: Verify Local RLS & Security Isolation
+        run: node scripts/verify-security.cjs --local
+
+      - name: Stop Local Supabase
+        if: always()
+        run: supabase stop || true
+
+  production-build:
+    name: Verify Production Builds & Hostinger Packaging
+    runs-on: ubuntu-latest
+    needs: [quality-and-tests, supabase-local-db]
+    env:
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      VITE_ROOT_DOMAIN: ${{ vars.VITE_ROOT_DOMAIN }}
+      VITE_EMAIL_AUTH_ENABLED: ${{ vars.VITE_EMAIL_AUTH_ENABLED }}
+      VITE_PAYMENTS_ENABLED: ${{ vars.VITE_PAYMENTS_ENABLED }}
+      VITE_VIDEO_COURSES_ENABLED: ${{ vars.VITE_VIDEO_COURSES_ENABLED }}
+      VITE_RAZORPAY_KEY_ID: ""
+      VITE_VIDEO_DOMAIN: ""
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Validate Required Production Build Variables
+        run: |
+          for v in VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY VITE_ROOT_DOMAIN VITE_EMAIL_AUTH_ENABLED VITE_PAYMENTS_ENABLED VITE_VIDEO_COURSES_ENABLED; do
+            if [ -z "${!v:-}" ]; then
+              echo "Missing required GitHub Repository Variable: $v" >&2
+              exit 1
+            fi
+          done
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+        with:
+          version: 12
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build & Package Production Bundles (Landing, Student Web, Admin Studio)
+        run: pnpm release:hostinger -- --skip-tests
+
+      - name: Upload Verified Release Archives
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: hostinger-release-bundles-${{ github.run_number }}
+          path: |
+            release/hostinger/landing.zip
+            release/hostinger/student.zip
+            release/hostinger/admin.zip
+            release/hostinger/checksums.sha256
+            release/hostinger/release-manifest.json
+          if-no-files-found: error
+          retention-days: 7

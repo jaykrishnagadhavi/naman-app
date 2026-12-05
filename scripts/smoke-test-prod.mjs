@@ -2,24 +2,38 @@
 /**
  * scripts/smoke-test-prod.mjs
  *
- * Non-destructive production or Apache Docker smoke verifier for all three static apps:
- *  - landing (https://abrainoconscious.com)
+ * Non-destructive production or Apache Docker smoke verifier for ABrainoConscious static apps:
+ *  - landing (https://abrainoconscious.com or temporary https://winged-blue-lion-59.hostingersite.com)
  *  - student app (https://app.abrainoconscious.com)
  *  - admin studio (https://admin.abrainoconscious.com)
  *
+ * Supports checking all three sites together or an individual deployment target (--target landing|student|admin).
+ *
  * Usage:
- *   pnpm smoke:prod -- --landing https://abrainoconscious.com --app https://app.abrainoconscious.com --admin https://admin.abrainoconscious.com
+ *   pnpm smoke:prod -- --target landing --landing https://winged-blue-lion-59.hostingersite.com --expected-commit <sha>
+ *   pnpm smoke:prod -- --target student --app https://app.abrainoconscious.com --expected-commit <sha>
+ *   pnpm smoke:prod -- --target admin --admin https://admin.abrainoconscious.com --expected-commit <sha>
  *   pnpm smoke:prod -- --landing http://127.0.0.1:8181 --app http://127.0.0.1:8182 --admin http://127.0.0.1:8183 --allow-http --test-apache-redirects
  */
 
 import http from 'node:http';
 import https from 'node:https';
 
+function normalizeTarget(raw) {
+  const val = String(raw || 'all').trim().toLowerCase();
+  if (val === 'student') return 'web';
+  if (['all', 'landing', 'web', 'admin'].includes(val)) return val;
+  throw new Error(`Invalid --target value "${raw}". Expected: all, landing, student, web, or admin.`);
+}
+
 function parseArgs(argv) {
   const opts = {
+    target: 'all',
     landing: 'https://abrainoconscious.com',
     app: 'https://app.abrainoconscious.com',
     admin: 'https://admin.abrainoconscious.com',
+    expectedCommit: '',
+    expectedEntry: '',
     allowHttp: false,
     testApacheRedirects: false,
     skipBrowser: false,
@@ -27,9 +41,12 @@ function parseArgs(argv) {
 
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--landing' && argv[i + 1]) opts.landing = argv[++i].replace(/\/$/, '');
+    if (a === '--target' && argv[i + 1]) opts.target = normalizeTarget(argv[++i]);
+    else if (a === '--landing' && argv[i + 1]) opts.landing = argv[++i].replace(/\/$/, '');
     else if (a === '--app' && argv[i + 1]) opts.app = argv[++i].replace(/\/$/, '');
     else if (a === '--admin' && argv[i + 1]) opts.admin = argv[++i].replace(/\/$/, '');
+    else if (a === '--expected-commit' && argv[i + 1]) opts.expectedCommit = argv[++i].trim();
+    else if (a === '--expected-entry' && argv[i + 1]) opts.expectedEntry = argv[++i].trim().replace(/^\//, '');
     else if (a === '--allow-http') opts.allowHttp = true;
     else if (a === '--test-apache-redirects') opts.testApacheRedirects = true;
     else if (a === '--skip-browser') opts.skipBrowser = true;
@@ -82,8 +99,24 @@ class SuiteRunner {
   }
 }
 
+function isLoopbackHost(hostname) {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '0.0.0.0';
+}
+
+function commitMatches(actual, expected) {
+  if (!actual || !expected) return false;
+  const a = String(actual).trim().toLowerCase();
+  const e = String(expected).trim().toLowerCase();
+  return a === e || a.startsWith(e) || e.startsWith(a);
+}
+
 async function checkHeadersAndRoutes(runner, name, baseUrl, options) {
   console.log(`\n🌐 Checking HTTP & Security Headers: ${name} (${baseUrl})`);
+
+  const parsedBase = new URL(baseUrl);
+  if (!options.allowHttp) {
+    runner.assert(parsedBase.protocol === 'https:', `${name} uses HTTPS origin`, baseUrl);
+  }
 
   const rootRes = await rawRequest(`${baseUrl}/`);
   runner.assert(rootRes.status === 200, `${name} / returns 200`, `got ${rootRes.status}`);
@@ -96,6 +129,40 @@ async function checkHeadersAndRoutes(runner, name, baseUrl, options) {
     `${name} / HTML is not immutably cached`,
     `cache-control=${rootRes.headers['cache-control'] || 'none'}`
   );
+
+  // Release verification metadata (version.json + optional expected commit/entry)
+  if (options.expectedCommit) {
+    const versionRes = await rawRequest(`${baseUrl}/version.json?nocache=${Date.now()}`);
+    let parsedVer = null;
+    try {
+      parsedVer = JSON.parse(versionRes.body);
+    } catch {
+      parsedVer = null;
+    }
+    runner.assert(
+      versionRes.status === 200 && Boolean(parsedVer),
+      `${name} /version.json returns 200 JSON`,
+      `status=${versionRes.status}`
+    );
+    runner.assert(
+      /no-cache|no-store/i.test(String(versionRes.headers['cache-control'] || '')),
+      `${name} /version.json is not immutably cached`,
+      `cache-control=${versionRes.headers['cache-control'] || 'none'}`
+    );
+    const liveCommit = parsedVer?.fullCommit || parsedVer?.commit || '';
+    runner.assert(
+      commitMatches(liveCommit, options.expectedCommit),
+      `${name} live commit matches expected (${options.expectedCommit.slice(0, 7)})`,
+      `got ${liveCommit || 'missing'}`
+    );
+  }
+
+  if (options.expectedEntry) {
+    runner.assert(
+      rootRes.body.includes(`/${options.expectedEntry}`),
+      `${name} index.html references expected entry asset (${options.expectedEntry})`
+    );
+  }
 
   // Common security headers
   runner.assert(
@@ -132,7 +199,7 @@ async function checkHeadersAndRoutes(runner, name, baseUrl, options) {
   );
 
   // Sensitive file block check
-  for (const blockedPath of ['/.env', '/.htaccess', '/package.json']) {
+  for (const blockedPath of ['/.env', '/.htaccess', '/package.json', '/.git/config']) {
     const secRes = await rawRequest(`${baseUrl}${blockedPath}`);
     runner.assert(
       secRes.status === 403 || secRes.status === 404,
@@ -141,7 +208,7 @@ async function checkHeadersAndRoutes(runner, name, baseUrl, options) {
     );
   }
 
-  // Extract first hashed script/css from index.html to verify MIME type & cache control
+  // Extract hashed script & stylesheet from index.html to verify loading, MIME types & hygiene
   const jsMatch = rootRes.body.match(/src="(\/assets\/[^"]+\.js)"/);
   if (jsMatch) {
     const assetRes = await rawRequest(`${baseUrl}${jsMatch[1]}`);
@@ -162,8 +229,36 @@ async function checkHeadersAndRoutes(runner, name, baseUrl, options) {
       ),
       `${name} built JS bundle has zero localhost:8090 / retired refs / secrets`
     );
+    runner.assert(
+      !/sourceMappingURL=/i.test(assetRes.body),
+      `${name} JS bundle omits sourceMappingURL`
+    );
+    const mapRes = await rawRequest(`${baseUrl}${jsMatch[1]}.map`);
+    runner.assert(
+      mapRes.status === 403 || mapRes.status === 404,
+      `${name} source map is absent/blocked (${mapRes.status})`,
+      `got ${mapRes.status}`
+    );
   } else {
     runner.assert(false, `${name} index.html contains hashed /assets/*.js entry`);
+  }
+
+  const cssMatch = rootRes.body.match(/href="(\/assets\/[^"]+\.css)"/);
+  if (cssMatch) {
+    const cssRes = await rawRequest(`${baseUrl}${cssMatch[1]}`);
+    runner.assert(cssRes.status === 200 && cssRes.body.length > 0, `${name} hashed CSS bundle loads (200)`);
+    runner.assert(
+      /text\/css/i.test(String(cssRes.headers['content-type'] || '')),
+      `${name} hashed CSS has text/css MIME type`,
+      `got ${cssRes.headers['content-type']}`
+    );
+    runner.assert(
+      /max-age=31536000|immutable/i.test(String(cssRes.headers['cache-control'] || '')),
+      `${name} hashed CSS uses long-term immutable Cache-Control`,
+      `got ${cssRes.headers['cache-control']}`
+    );
+  } else {
+    runner.assert(false, `${name} index.html contains hashed /assets/*.css entry`);
   }
 
   // App-specific routes & robots
@@ -197,12 +292,14 @@ async function checkHeadersAndRoutes(runner, name, baseUrl, options) {
       robots.status === 200 && /Disallow:\s*\//i.test(robots.body),
       `${name} /robots.txt disallows crawlers`
     );
-    const nested = name === 'web' ? '/explore' : '/login';
-    const nestedRes = await rawRequest(`${baseUrl}${nested}`);
-    runner.assert(
-      nestedRes.status === 200 && nestedRes.body.includes('<div id="root"'),
-      `${name} SPA route ${nested} -> 200`
-    );
+    const deepRoutes = name === 'web' ? ['/explore', '/login', '/auth/callback?code=dummy'] : ['/login', '/auth/callback?code=dummy'];
+    for (const nested of deepRoutes) {
+      const nestedRes = await rawRequest(`${baseUrl}${nested}`);
+      runner.assert(
+        nestedRes.status === 200 && nestedRes.body.includes('<div id="root"'),
+        `${name} SPA route ${nested} -> 200`
+      );
+    }
   }
 
   // Optional local Apache VirtualHost header redirect checks
@@ -230,17 +327,36 @@ async function checkHeadersAndRoutes(runner, name, baseUrl, options) {
   }
 }
 
-async function runBrowserChecks(runner, opts) {
-  console.log('\n🧭 Running headless Chromium runtime & CSP console audit...');
+async function runBrowserChecks(runner, opts, activeTargets) {
+  console.log('\n🧭 Running headless Chromium runtime, CSP & OAuth URL construction audit...');
   const { chromium } = await import('@playwright/test');
   const browser = await chromium.launch({ headless: true });
 
   const checkPage = async (label, url, extraCheck) => {
     const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
+    const pageHost = new URL(url).hostname;
     const consoleErrors = [];
     const pageErrors = [];
     const cspErrors = [];
+    const localhostRequests = [];
+    const assetFailures = [];
+
+    page.on('request', (req) => {
+      try {
+        const u = new URL(req.url());
+        if (!opts.allowHttp && isLoopbackHost(u.hostname)) {
+          localhostRequests.push(req.url());
+        }
+      } catch {}
+    });
+
+    page.on('response', (res) => {
+      const resUrl = res.url();
+      if (resUrl.includes('/assets/') && res.status() >= 400 && new URL(resUrl).hostname === pageHost) {
+        assetFailures.push(`${res.status()} ${resUrl}`);
+      }
+    });
 
     page.on('console', (msg) => {
       if (msg.type() === 'error') {
@@ -258,6 +374,21 @@ async function runBrowserChecks(runner, opts) {
 
     runner.assert(pageErrors.length === 0, `${label} has zero uncaught page errors`, pageErrors.join('; '));
     runner.assert(cspErrors.length === 0, `${label} has zero CSP violations`, cspErrors.join('; '));
+    runner.assert(
+      consoleErrors.length === 0,
+      `${label} has zero unexpected browser console errors`,
+      consoleErrors.join('; ')
+    );
+    runner.assert(
+      localhostRequests.length === 0,
+      `${label} makes zero localhost/loopback requests`,
+      localhostRequests.join('; ')
+    );
+    runner.assert(
+      assetFailures.length === 0,
+      `${label} loads all /assets/* bundles without 4xx/5xx`,
+      assetFailures.join('; ')
+    );
 
     if (extraCheck) {
       await extraCheck(page);
@@ -267,54 +398,143 @@ async function runBrowserChecks(runner, opts) {
   };
 
   try {
-    await checkPage('Landing /', `${opts.landing}/`, async (page) => {
-      const h1 = await page.locator('h1').first().textContent();
-      runner.assert(Boolean(h1 && h1.trim().length > 5), 'Landing renders hero heading');
-      const html = await page.content();
-      runner.assert(
-        !/\b(badge|badges|streak|streaks|quiz|quizzes)\b/i.test(html),
-        'Landing DOM contains zero badge/streak/quiz copy'
-      );
-    });
+    if (activeTargets.includes('landing')) {
+      const landingHost = new URL(opts.landing).host;
+      await checkPage('Landing /', `${opts.landing}/`, async (page) => {
+        const currentHost = new URL(page.url()).host;
+        runner.assert(
+          currentHost === landingHost,
+          `Landing remains accessible on host (${landingHost}) without unintended redirect`,
+          `landed on ${currentHost}`
+        );
+        const h1 = await page.locator('h1').first().textContent();
+        runner.assert(Boolean(h1 && h1.trim().length > 5), 'Landing renders hero heading');
+        const canonicalHref = await page.locator('link[rel="canonical"]').getAttribute('href').catch(() => null);
+        runner.assert(
+          Boolean(canonicalHref && canonicalHref.startsWith('https://')),
+          'Landing renders valid HTTPS canonical link tag',
+          `canonical=${canonicalHref}`
+        );
+        const html = await page.content();
+        runner.assert(
+          !/\b(badge|badges|streak|streaks|quiz|quizzes)\b/i.test(html),
+          'Landing DOM contains zero badge/streak/quiz copy'
+        );
+      });
 
-    await checkPage('Landing /support', `${opts.landing}/support`, async (page) => {
-      await page.locator('body').waitFor({ state: 'visible' });
-      const text = await page.locator('body').innerText();
-      runner.assert(text.length > 50, 'Landing /support renders helpline content cleanly');
-    });
+      for (const routePath of ['/privacy', '/terms', '/refund-policy', '/support']) {
+        await checkPage(`Landing ${routePath}`, `${opts.landing}${routePath}`, async (page) => {
+          await page.locator('body').waitFor({ state: 'visible' });
+          const text = await page.locator('body').innerText();
+          runner.assert(text.length > 80, `Landing ${routePath} renders content cleanly`);
+        });
+      }
+    }
 
-    await checkPage('Student /login', `${opts.app}/login`, async (page) => {
-      const googleBtn = page.getByRole('button', { name: /Continue with Google/i });
-      runner.assert(await googleBtn.isVisible(), 'Student /login shows Continue with Google button');
-      const emailInputs = await page.locator('input[type="email"]').count();
-      runner.assert(emailInputs === 0, 'Student /login hides email/password inputs when VITE_EMAIL_AUTH_ENABLED=false');
-    });
+    if (activeTargets.includes('web')) {
+      const expectedStudentHost = new URL(opts.app).hostname;
+      await checkPage('Student /login', `${opts.app}/login`, async (page) => {
+        const googleBtn = page.getByRole('button', { name: /Continue with Google/i });
+        runner.assert(await googleBtn.isVisible(), 'Student /login shows Continue with Google button');
+        const emailInputs = await page.locator('input[type="email"]').count();
+        runner.assert(emailInputs === 0, 'Student /login hides email/password inputs when VITE_EMAIL_AUTH_ENABLED=false');
 
-    await checkPage('Student /orders paused', `${opts.app}/orders`, async (page) => {
-      const bodyText = await page.locator('body').innerText();
-      const loginVisible = /Continue with Google/i.test(bodyText);
-      const pausedVisible = /Orders & Payments Opening Soon/i.test(bodyText);
-      runner.assert(
-        pausedVisible || loginVisible,
-        'Student /orders renders cleanly paused state (not an error screen)',
-        bodyText.slice(0, 120)
-      );
-    });
+        let interceptedAuthUrl = '';
+        await page.route('https://*.supabase.co/auth/v1/authorize*', async (route) => {
+          interceptedAuthUrl = route.request().url();
+          await route.abort();
+        });
+        await googleBtn.click().catch(() => {});
+        await page.waitForTimeout(800);
 
-    await checkPage('Student /courses/.../watch paused', `${opts.app}/courses/demo/watch/123`, async (page) => {
-      const bodyText = await page.locator('body').innerText();
-      runner.assert(
-        /Recorded Courses Opening Soon/i.test(bodyText),
-        'Student /courses/:slug/watch/:id renders cleanly paused notice'
-      );
-    });
+        if (interceptedAuthUrl) {
+          const parsedOAuth = new URL(interceptedAuthUrl);
+          const redirectTo = parsedOAuth.searchParams.get('redirect_to') || '';
+          const expectedOrigin = isLoopbackHost(expectedStudentHost)
+            ? 'http://localhost:5173'
+            : `${new URL(opts.app).origin}`;
+          runner.assert(
+            parsedOAuth.searchParams.get('provider') === 'google' &&
+              Boolean(parsedOAuth.searchParams.get('code_challenge')) &&
+              redirectTo.startsWith(`${expectedOrigin}/auth/callback`),
+            'Student Google OAuth URL uses PKCE and /auth/callback redirect_to',
+            `redirect_to=${redirectTo}`
+          );
+        } else {
+          runner.assert(false, 'Student Google OAuth authorize URL intercepted on button click');
+        }
+      });
 
-    await checkPage('Admin /login', `${opts.admin}/login`, async (page) => {
-      const googleBtn = page.getByRole('button', { name: /Continue with Google/i });
-      runner.assert(await googleBtn.isVisible(), 'Admin /login displays Google Sign-In prominently');
-      const breakGlassBtn = page.getByRole('button', { name: /Break-Glass Password Sign-In/i });
-      runner.assert(await breakGlassBtn.isVisible(), 'Admin /login collapses password login cleanly behind break-glass toggle');
-    });
+      await checkPage('Student /auth/callback', `${opts.app}/auth/callback?error=access_denied`, async (page) => {
+        const text = await page.locator('body').innerText();
+        runner.assert(
+          /Sign-In|Unsuccessful|Return to Login/i.test(text),
+          'Student /auth/callback handles error param cleanly without crash'
+        );
+      });
+
+      await checkPage('Student /orders paused', `${opts.app}/orders`, async (page) => {
+        const bodyText = await page.locator('body').innerText();
+        const loginVisible = /Continue with Google/i.test(bodyText);
+        const pausedVisible = /Orders & Payments Opening Soon/i.test(bodyText);
+        runner.assert(
+          pausedVisible || loginVisible,
+          'Student /orders renders cleanly paused state (not an error screen)',
+          bodyText.slice(0, 120)
+        );
+      });
+
+      await checkPage('Student /courses/.../watch paused', `${opts.app}/courses/demo/watch/123`, async (page) => {
+        const bodyText = await page.locator('body').innerText();
+        runner.assert(
+          /Recorded Courses Opening Soon/i.test(bodyText),
+          'Student /courses/:slug/watch/:id renders cleanly paused notice'
+        );
+      });
+    }
+
+    if (activeTargets.includes('admin')) {
+      const expectedAdminHost = new URL(opts.admin).hostname;
+      await checkPage('Admin /login', `${opts.admin}/login`, async (page) => {
+        const googleBtn = page.getByRole('button', { name: /Continue with Google/i });
+        runner.assert(await googleBtn.isVisible(), 'Admin /login displays Google Sign-In prominently');
+        const breakGlassBtn = page.getByRole('button', { name: /Break-Glass Password Sign-In/i });
+        runner.assert(await breakGlassBtn.isVisible(), 'Admin /login collapses password login cleanly behind break-glass toggle');
+
+        let interceptedAuthUrl = '';
+        await page.route('https://*.supabase.co/auth/v1/authorize*', async (route) => {
+          interceptedAuthUrl = route.request().url();
+          await route.abort();
+        });
+        await googleBtn.click().catch(() => {});
+        await page.waitForTimeout(800);
+
+        if (interceptedAuthUrl) {
+          const parsedOAuth = new URL(interceptedAuthUrl);
+          const redirectTo = parsedOAuth.searchParams.get('redirect_to') || '';
+          const expectedOrigin = isLoopbackHost(expectedAdminHost)
+            ? 'http://localhost:5174'
+            : `${new URL(opts.admin).origin}`;
+          runner.assert(
+            parsedOAuth.searchParams.get('provider') === 'google' &&
+              Boolean(parsedOAuth.searchParams.get('code_challenge')) &&
+              redirectTo.startsWith(`${expectedOrigin}/auth/callback`),
+            'Admin Google OAuth URL uses PKCE and /auth/callback redirect_to',
+            `redirect_to=${redirectTo}`
+          );
+        } else {
+          runner.assert(false, 'Admin Google OAuth authorize URL intercepted on button click');
+        }
+      });
+
+      await checkPage('Admin /auth/callback', `${opts.admin}/auth/callback?error=access_denied`, async (page) => {
+        const text = await page.locator('body').innerText();
+        runner.assert(
+          /Authentication Unsuccessful|Return to Admin Sign In|Timed Out/i.test(text),
+          'Admin /auth/callback handles error param cleanly without crash'
+        );
+      });
+    }
   } finally {
     await browser.close();
   }
@@ -324,15 +544,23 @@ async function main() {
   const opts = parseArgs(process.argv.slice(2));
   const runner = new SuiteRunner();
 
-  await checkHeadersAndRoutes(runner, 'landing', opts.landing, opts);
-  await checkHeadersAndRoutes(runner, 'web', opts.app, opts);
-  await checkHeadersAndRoutes(runner, 'admin', opts.admin, opts);
+  const activeTargets = opts.target === 'all' ? ['landing', 'web', 'admin'] : [opts.target];
 
-  if (!opts.skipBrowser) {
-    await runBrowserChecks(runner, opts);
+  if (activeTargets.includes('landing')) {
+    await checkHeadersAndRoutes(runner, 'landing', opts.landing, opts);
+  }
+  if (activeTargets.includes('web')) {
+    await checkHeadersAndRoutes(runner, 'web', opts.app, opts);
+  }
+  if (activeTargets.includes('admin')) {
+    await checkHeadersAndRoutes(runner, 'admin', opts.admin, opts);
   }
 
-  console.log(`\n📊 Smoke Summary: ${runner.passed} passed, ${runner.failed} failed`);
+  if (!opts.skipBrowser) {
+    await runBrowserChecks(runner, opts, activeTargets);
+  }
+
+  console.log(`\n📊 Smoke Summary (${opts.target}): ${runner.passed} passed, ${runner.failed} failed`);
   if (runner.failed > 0) {
     console.error('\nFailed checks:');
     for (const f of runner.failures) console.error(`  - ${f}`);

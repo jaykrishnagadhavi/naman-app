@@ -148,9 +148,11 @@ This script:
    - `release/hostinger/admin.zip` (plus versioned `abrainoconscious-admin-<sha>.zip`) -> upload to **`admin.abrainoconscious.com`**
    - `release/hostinger/checksums.sha256` & `release/hostinger/release-manifest.json`
 
+> **CI/CD Automation Guide:** See [docs/CICD.md](file:///d:/codebase/naman-app/docs/CICD.md) for the GitHub Actions CI & Hostinger SSH/rsync deployment workflow (`CI` and `Deploy to Hostinger`), dry-run checklist, off-webroot backups, and rollback automation. For initial manual fallback uploads, the steps below remain valid:
+
 ---
 
-## 8. Uploading ZIPs cleanly to Hostinger
+## 8. Uploading ZIPs cleanly to Hostinger (Manual Fallback)
 
 For **each** of the three sites (`landing`, `student`, `admin`):
 1. Open Hostinger **File Manager** for that site's document root (`public_html/`).

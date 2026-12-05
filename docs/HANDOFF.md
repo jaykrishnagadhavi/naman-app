@@ -132,6 +132,7 @@ Stabilise pass completed (`2026-11-27`): see [test-triage.md](file:///d:/codebas
 
 ## 11. Deployment & Launch References
 
+- [docs/CICD.md](file:///d:/codebase/naman-app/docs/CICD.md) — GitHub Actions CI/CD architecture, Hostinger SSH deploy/backup/rollback workflow, required GitHub Variables & Secrets, and dry-run instructions.
 - [docs/HOSTINGER-DEPLOYMENT.md](file:///d:/codebase/naman-app/docs/HOSTINGER-DEPLOYMENT.md) — Complete Hostinger static upload, DNS, SSL, Google OAuth, Supabase Auth, and rollback runbook.
 - [docs/LAUNCH-CHECKLIST.md](file:///d:/codebase/naman-app/docs/LAUNCH-CHECKLIST.md) — Pre-flight and go-live checklist for 6 December 2026.
 - [docs/RELEASE-REPORT.md](file:///d:/codebase/naman-app/docs/RELEASE-REPORT.md) — Step 14 security, performance, test results, credentials/hygiene findings, and GO/NO-GO blockers.

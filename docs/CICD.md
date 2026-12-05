@@ -1,128 +1,195 @@
-# ABrainoConscious — GitHub CI/CD & Hostinger Deployment Architecture
+# ABrainoConscious — GitHub Actions CI/CD & Hostinger Deployment Guide
 
-> **Status:** Preparation complete; ready for private GitHub repository upload and subsequent workflow automation.  
-> **Hosting:** Hostinger Business Web Hosting (three static Apache / LiteSpeed document roots).  
-> **Backend:** Supabase Cloud (`qwzmonsevvpbxvclnlhw`, Mumbai region) — database migrations and Edge Functions remain explicitly gated / manually applied.
+> **Repository:** `https://github.com/jaykrishnagadhavi/naman-app` (private monorepo, `main` branch)  
+> **Hosting:** Hostinger Business Web Hosting (`u119631504` on `91.108.107.156`, SSH port `65002`)  
+> **Backend:** Supabase Cloud (`qwzmonsevvpbxvclnlhw`, Mumbai region — migrations & Edge Functions remain manually gated)  
+> **Rollout Posture:** Initial Hostinger deployments run strictly via manual `workflow_dispatch` with `dry_run: true` by default before enabling push-to-`main` auto-deploy.
 
 ---
 
-## 1. Deployment Architecture Overview
-
-All three frontend single-page applications live inside one pnpm monorepo (`abrainoconscious-monorepo`) and will deploy automatically when validated changes land on the `main` branch of a single **private** GitHub repository.
+## 1. Architecture Overview
 
 ```mermaid
 flowchart LR
-  Dev["Developer Push / PR to main"] --> CI["GitHub Actions (ubuntu-latest)"]
-  subgraph CI["CI Validation & Packaging"]
-    Checks["Lint + Schema Drift + Typecheck + Vitest"]
-    DB["Local Supabase + pgTAP + Deno Fn Tests"]
-    Video["FFmpeg + Video Service Tests"]
-    Build["pnpm release:hostinger (3 Prod Vite Builds + Dist Scans + ZIPs)"]
-    Checks --> DB --> Video --> Build
+  Push["Push / PR to main"] --> CI["Workflow: CI (.github/workflows/ci.yml)"]
+  Dispatch["Manual Dispatch on main (target + dry_run)"] --> DeployWF["Workflow: Deploy to Hostinger (.github/workflows/deploy-hostinger.yml)"]
+
+  subgraph CI["Continuous Integration"]
+    Q["quality-and-tests (lint, typecheck, Vitest, FFmpeg+video, Deno fn, auth E2E)"]
+    DB["supabase-local-db (isolated supabase start, pgTAP, verify-security)"]
+    PB["production-build (pnpm release:hostinger --skip-tests -> release ZIP artifacts)"]
+    Q & DB --> PB
   end
-  Build -->|"main push + production env approval/secrets"| Deploy["Deploy Job (FTPS / SSH rsync)"]
-  Deploy --> Landing["abrainoconscious.com (apps/landing/dist)"]
-  Deploy --> Web["app.abrainoconscious.com (apps/web/dist)"]
-  Deploy --> Admin["admin.abrainoconscious.com (apps/admin/dist)"]
-  Landing & Web & Admin --> Smoke["Post-Deploy Smoke Check (pnpm smoke:prod)"]
+
+  subgraph DeployWF["Verified Hostinger Deployment"]
+    B["build-and-verify (builds & scans target artifact incl. .htaccess + version.json)"]
+    D["deploy (SSH preflight -> dry-run OR off-webroot backup + 2-phase atomic deploy -> smoke:prod -> rollback on error)"]
+    B --> D
+  end
 ```
 
-### Design Principles
-1. **Frontend vs Backend Separation:** Frontend pushes on `main` deploy static assets (`apps/*/dist`) to Hostinger only. Supabase migrations (`pnpm db:push`) and Edge Function deploys (`pnpm fn:deploy`) are **never** auto-executed blindly during static web deployments; schema updates continue to follow `supabase migration list --linked`, `pnpm db:reset`, `pnpm db:test`, `pnpm db:drift`, and explicit `pnpm exec supabase db push --dry-run`.
-2. **Zero Committed Production Credentials:** `.env` and `.env.*` files are excluded by `.gitignore`. Only placeholder `.env.example` templates and local-emulator `.env.test` files are tracked in Git. GitHub Actions injects build-time `VITE_*` variables from Repository Variables/Secrets via `process.env`.
-3. **Fail-Closed Build Validation:** Every app's `vite.config.ts` runs `assertProductionClientEnv` (`packages/shared/src/env.ts`) and `scripts/release-hostinger.mjs` runs `validateProdEnvMap` + `scanBuiltDist` so accidental secret keys, `localhost` URLs, source maps, domain typos, or missing `.htaccess` files abort the pipeline before any upload occurs.
+### Target Applications & Verified Paths
 
----
-
-## 2. Applications, Exact Build Commands & Output Directories
-
-| Application | Workspace Package | Target Production URL | Build Command | Output Directory | Hostinger ZIP Archive |
+| Target Name | Workspace Package | Built Output Dir | ZIP Archive | Live URL (Current Rollout) | Verified Hostinger Destination |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Public Website & Legal/Support | `@abrainoconscious/landing` | `https://abrainoconscious.com` | `pnpm --filter @abrainoconscious/landing build` *(or `--mode production`)* | `apps/landing/dist` | `release/hostinger/landing.zip` |
-| Student Portal | `@abrainoconscious/web` | `https://app.abrainoconscious.com` | `pnpm --filter @abrainoconscious/web build` *(or `--mode production`)* | `apps/web/dist` | `release/hostinger/student.zip` |
-| Admin Studio | `@abrainoconscious/admin` | `https://admin.abrainoconscious.com` | `pnpm --filter @abrainoconscious/admin build` *(or `--mode production`)* | `apps/admin/dist` | `release/hostinger/admin.zip` |
+| `landing` | `@abrainoconscious/landing` | `apps/landing/dist` | `release/hostinger/landing.zip` | `https://winged-blue-lion-59.hostingersite.com` | `~/domains/winged-blue-lion-59.hostingersite.com/public_html/` |
+| `student` | `@abrainoconscious/web` | `apps/web/dist` | `release/hostinger/student.zip` | `https://app.abrainoconscious.com` | `~/domains/app.abrainoconscious.com/public_html/` |
+| `admin` | `@abrainoconscious/admin` | `apps/admin/dist` | `release/hostinger/admin.zip` | `https://admin.abrainoconscious.com` | `~/domains/admin.abrainoconscious.com/public_html/` |
 
-- **Monorepo Build Command:** `pnpm build` executes `pnpm --recursive run build` (`tsc && vite build` across the workspace apps; Vite defaults `vite build` to `mode = 'production'`).
-- **Unified Verified Release Packager:** `pnpm release:hostinger` (`node scripts/release-hostinger.mjs`) runs `check:domain`, `db:drift`, `typecheck`, `test`, `lint`, cleanly builds all three apps (`tsc --noEmit` + `vite build --mode production`), scans every `dist/` directory, generates deterministic ZIPs plus `checksums.sha256` and `release-manifest.json` under `release/hostinger/`, and asserts that `.htaccess` and `robots.txt` sit at the archive root.
-
----
-
-## 3. Hostinger `.htaccess` & Static Asset Inclusion
-
-Each application ships its tailored Apache/LiteSpeed rules in `public/.htaccess`, which Vite automatically copies into `dist/`:
-
-- [apps/landing/public/.htaccess](file:///d:/codebase/naman-app/apps/landing/public/.htaccess) -> `apps/landing/dist/.htaccess` (`www` -> apex 301 canonical redirect, SPA history fallback, `/preview` & `/design-system` `X-Robots-Tag: noindex, nofollow`, missing asset 404, strict CSP, `no-cache, no-store` on `index.html`/`robots.txt`/`sitemap.xml`)
-- [apps/web/public/.htaccess](file:///d:/codebase/naman-app/apps/web/public/.htaccess) -> `apps/web/dist/.htaccess` (`X-Robots-Tag: noindex, nofollow`, SPA fallback, COOP `same-origin-allow-popups`, `connect-src` allowing `https://*.supabase.co wss://*.supabase.co`)
-- [apps/admin/public/.htaccess](file:///d:/codebase/naman-app/apps/admin/public/.htaccess) -> `apps/admin/dist/.htaccess` (`X-Robots-Tag: noindex, nofollow`, SPA fallback, COOP `same-origin-allow-popups`, strict CSP for Admin Studio)
-
-### Critical CI/CD Upload Rules for Hostinger
-1. **Sync Dotfiles Explicitly:** Automated FTP/FTPS or SSH-rsync deployment steps **must include `.htaccess`** (many naive glob/FTP tools skip dotfiles by default).
-2. **Preserve Hostinger System Folders:** Exclude `.well-known/` from deletion/cleanup during sync so Hostinger AutoSSL certificates continue renewing cleanly.
-3. **Document Roots vs Nested Folders:** Prefer three separate Hostinger document roots. If Hostinger places `app` and `admin` subdirectories inside `abrainoconscious.com/public_html/`, uncomment `# RewriteRule ^(app|admin)(/|$) - [L]` in `apps/landing/public/.htaccess` and exclude `app/` and `admin/` from landing sync deletions.
-4. **Atomic / Clean File Sync:** Sync each `apps/<app>/dist/` directly into its target `public_html` root (`index.html`, `.htaccess`, `robots.txt`, `assets/`, `img/`), **never** inside a nested `dist/` directory. Preserve generated `release/hostinger/*.zip` archives as GitHub Actions build artifacts for fast rollback.
+> **Important Safeguards:**
+> - **Landing uses the temporary Hostinger domain** (`winged-blue-lion-59.hostingersite.com`). Do **not** deploy to `abrainoconscious.com` until the root domain is connected and verified on Hostinger.
+> - **Unrelated WordPress site:** `~/domains/lightpink-capybara-371501.hostingersite.com` lives on the same hosting account and is **explicitly blocked** in [scripts/ci/hostinger-deploy.sh](file:///d:/codebase/naman-app/scripts/ci/hostinger-deploy.sh).
 
 ---
 
-## 4. Required Production Environment Variables & Secrets
+## 2. Workflows, Names & Triggers
 
-### 4.1 Frontend Build Variables (`VITE_*` — Baked Into Browser Bundles)
+1. **`CI`** ([.github/workflows/ci.yml](file:///d:/codebase/naman-app/.github/workflows/ci.yml))
+   - **Triggers:** `push` (`main`), `pull_request` (`main`), `workflow_dispatch`.
+   - **Permissions:** `contents: read` (minimal least-privilege token).
+   - **Jobs:**
+     - `quality-and-tests`: Runs `bash -n scripts/ci/hostinger-deploy.sh`, `pnpm lint` (`eslint .`, `check:domain`, `check:schema-drift`), `pnpm db:drift`, `pnpm typecheck`, `pnpm test` (`vitest run`), installs `ffmpeg` + runs `pnpm video:test`, sets up Deno + runs `pnpm fn:test`, installs Playwright Chromium + runs mocked/isolated auth regression tests (`e2e/auth-lifecycle.spec.ts`).
+     - `supabase-local-db`: Starts an isolated local Docker Supabase instance (`supabase start`), runs `pnpm db:test` (pgTAP) + `node scripts/verify-security.cjs --local`, and tears down cleanly (`supabase stop`).
+     - `production-build`: Runs after both test jobs succeed. Validates required `vars.VITE_*` config, runs `pnpm release:hostinger -- --skip-tests` (respecting workspace build order via `vite build --mode production`), and uploads `release/hostinger/` ZIP archives + manifest/checksums for 7 days. **Zero SSH secrets exist in `ci.yml`.**
 
-> **Security Rule:** `VITE_*` variables are embedded into public client JavaScript bundles. **Never** place `SUPABASE_SERVICE_ROLE_KEY`, database passwords, OAuth client secrets, Razorpay secrets, or video master/token secrets in any `VITE_*` variable.
+2. **`Deploy to Hostinger`** ([.github/workflows/deploy-hostinger.yml](file:///d:/codebase/naman-app/.github/workflows/deploy-hostinger.yml))
+   - **Triggers:** `workflow_dispatch` only (`main` branch strictly enforced):
+     - `target` (`landing` | `student` | `admin`, default: `landing`)
+     - `dry_run` (`boolean`, default: `true`)
+   - **Concurrency:** `group: hostinger-deploy-lock`, `cancel-in-progress: false` (prevents simultaneous deploys from mutating the same Hostinger account and never aborts an active cutover mid-rename).
+   - **Permissions:** `contents: read`.
+   - **Jobs:**
+     - `build-and-verify` *(no SSH secrets)*: Enforces `refs/heads/main`, validates required `VITE_*` variables, runs `bash -n`, `pnpm lint`, `pnpm typecheck`, `pnpm test`, FFmpeg + `pnpm video:test`, Deno + `pnpm fn:test`, Playwright `e2e/auth-lifecycle.spec.ts`, and `pnpm release:hostinger -- --skip-tests`. Isolates **only** the selected target's verified `dist/` (asserting `.htaccess`, `index.html`, `version.json`, `robots.txt`, `site.webmanifest`, `favicon.ico`, `sitemap.xml` for landing, `assets/` JS/CSS, `img/`) plus its ZIP, checksum, and manifest, and uploads with `include-hidden-files: true` (`retention-days: 14`).
+     - `deploy` *(SSH secrets injected strictly here)*: Downloads the verified artifact and drives [scripts/ci/hostinger-deploy.sh](file:///d:/codebase/naman-app/scripts/ci/hostinger-deploy.sh).
 
-| Variable | Launch Production Value | Storage Recommendation | Purpose |
-| :--- | :--- | :--- | :--- |
-| `VITE_SUPABASE_URL` | `https://qwzmonsevvpbxvclnlhw.supabase.co` | GitHub Repo Variable | Supabase Cloud project URL |
-| `VITE_SUPABASE_ANON_KEY` | Supabase `sb_publishable_*` public key | GitHub Repo Variable or Secret | Browser client public publishable key (enforced by RLS) |
-| `VITE_ROOT_DOMAIN` | `abrainoconscious.com` | GitHub Repo Variable | Canonical bare root domain (no scheme or `www`) |
-| `VITE_EMAIL_AUTH_ENABLED` | `false` | GitHub Repo Variable | Keeps email signup paused until custom SMTP (Resend) is active |
-| `VITE_PAYMENTS_ENABLED` | `false` | GitHub Repo Variable | Keeps Razorpay checkout paused until KYC/keys are ready |
-| `VITE_VIDEO_COURSES_ENABLED` | `false` | GitHub Repo Variable | Keeps self-hosted VOD paused until video VPS is provisioned |
-| `VITE_RAZORPAY_KEY_ID` | `""` *(empty at launch)* | GitHub Repo Variable | Public Razorpay Key ID (required only when `VITE_PAYMENTS_ENABLED=true`) |
-| `VITE_VIDEO_DOMAIN` | `""` *(empty at launch)* | GitHub Repo Variable | `video.abrainoconscious.com` when self-hosted video is enabled |
-
-Both `apps/*/vite.config.ts` (`{ ...loadEnv(mode, appDir, ''), ...process.env }`) and `scripts/release-hostinger.mjs` (`loadAppProductionEnv`) read `process.env.VITE_*`, so clean CI runners build without any `.env` file on disk.
-
-### 4.2 Deployment Secrets (GitHub Actions `production` Environment Only — Never Exposed to Vite)
-
-Depending on whether Hostinger Business Web Hosting uses **SSH (`rsync`)** or **FTPS** in the deploy job:
-- **SSH / `rsync` (Preferred if Hostinger SSH on port `65002` is enabled):**
-  - `HOSTINGER_SSH_HOST`, `HOSTINGER_SSH_PORT`, `HOSTINGER_SSH_USER`, `HOSTINGER_SSH_PRIVATE_KEY`
-  - `HOSTINGER_PATH_LANDING`, `HOSTINGER_PATH_WEB`, `HOSTINGER_PATH_ADMIN`
-- **FTPS (`SamKirkland/FTP-Deploy-Action` or `lftp`):**
-  - `HOSTINGER_FTP_SERVER`
-  - Dedicated credentials or paths per site root (`HOSTINGER_FTP_USER_*`, `HOSTINGER_FTP_PASSWORD_*`, target `server-dir`)
-
-### 4.3 Out-of-Band Backend Secrets (Do NOT Put in Frontend CI Build Steps)
-- **Root `.env.local` (admin seeding only):** `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_EMAILS`
-- **Supabase Edge Functions (`supabase/functions/.env` locally / Supabase Dashboard Secrets remotely):** `VIDEO_TOKEN_SECRET`, `VIDEO_DOMAIN`, `ROOT_DOMAIN`, `SERVICE_ROLE_TOKEN`, plus runtime `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
-- **Self-Hosted Video VPS (`services/video/.env`, deferred):** `VIDEO_TOKEN_SECRET`, `VIDEO_MASTER_KEY`, `SERVICE_ROLE_TOKEN`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ALLOWED_ORIGINS`
+All third-party GitHub Actions in both workflows are pinned to verified commit SHAs.
 
 ---
 
-## 5. Git Exclusion Policy & Existing CI Workflow Audit
+## 3. Required GitHub Variables & Secrets
 
-### 5.1 Repository Exclusion Rules (`.gitignore`)
-`.gitignore` excludes:
-- All credential/env files (`.env`, `.env.*`, `*.env.bak`) while explicitly preserving placeholder templates (`!.env.example`) and local-emulator test configs (`!.env.test`).
-- Private keys, certificates, and credential files (`*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.crt`, `*.der`, `*service-account*.json`, `*credentials*.json`).
-- Build artifacts and release archives (`dist`, `build`, `.vite`, `.turbo`, `release/`, `*.zip`, `*.tar.gz`, `*.tgz`).
-- Dependencies, local DB/storage state, logs, and test outputs (`node_modules`, `.pnpm-store`, `.supabase/`, `supabase/.temp`, `supabase/.branches`, `*.db`, `*.sqlite*`, `services/video/data/`, `services/video/uploads/`, `coverage/`, `test-results/`, `playwright-report/`, `blob-report/`, `playwright/.cache/`, `.temp-chrome`, `*.log`).
+### 3.1 Repository Variables (`Settings -> Secrets and variables -> Actions -> Variables`)
+Injected only into build jobs (`VITE_*` variables are public client configuration embedded by Vite):
 
-### 5.2 Linux Runner Compatibility & Existing `.github/workflows/ci.yml` Findings
-Inspecting [ci.yml](file:///d:/codebase/naman-app/.github/workflows/ci.yml) and [release-hostinger.mjs](file:///d:/codebase/naman-app/scripts/release-hostinger.mjs):
-1. **`pnpm release:hostinger` is Linux-ready:** Uses pure Node `zlib` POSIX ZIP generation (no OS `zip` binary or PowerShell calls), branches `pnpm` execution on `process.platform === 'win32'`, uses `fileURLToPath` for repo root resolution, verifies `.htaccess` at the root of each ZIP, and merges `process.env.VITE_*` cleanly.
-2. **Missing CI Fix #1 — `Run Build` (`pnpm build`) needs `VITE_*` env vars:** In a clean runner without `.env` files, `vite build` invokes `assertProductionClientEnv` in production mode and will fail unless `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`, `VITE_ROOT_DOMAIN`, `VITE_EMAIL_AUTH_ENABLED`, `VITE_PAYMENTS_ENABLED`, and `VITE_VIDEO_COURSES_ENABLED` are configured in GitHub and passed to the build/release steps.
-3. **Missing CI Fix #2 — `pnpm video:test` requires `ffmpeg` on `ubuntu-latest`:** `services/video/src/__tests__/integration.test.ts` Test 7 invokes `ffmpeg` via `spawnSync`. Install `ffmpeg` via `apt-get` in CI before running `pnpm video:test`.
-4. **Future Workflow Split (`ci.yml` + `deploy.yml` or multi-job workflow):**
-   - **PR & Push `validate` job:** Checkout -> pnpm 12 -> Node 22 -> `pnpm install --frozen-lockfile` -> `pnpm lint` (includes `check:domain` & `db:drift`) -> `pnpm typecheck` -> `pnpm test` -> Supabase CLI `supabase start` & `pnpm db:test` -> `apt-get install -y ffmpeg` & `pnpm video:test` -> Deno & `pnpm fn:test` -> Playwright E2E regression tests (`e2e/auth-lifecycle.spec.ts`, `e2e/auth.spec.ts`, `e2e/step13-landing.spec.ts`) -> `pnpm release:hostinger -- --skip-tests` (with `VITE_*` env vars) -> upload `release/hostinger/` as workflow artifacts.
-   - **`deploy` job (`if: github.ref == 'refs/heads/main' && github.event_name == 'push'`, `environment: production`):** Download artifacts (or deploy built `apps/*/dist/` + root `.htaccess`) -> sync to Hostinger document roots -> run `pnpm smoke:prod`.
+| Variable Name | Required Value at Launch | Notes |
+| :--- | :--- | :--- |
+| `VITE_SUPABASE_URL` | `https://qwzmonsevvpbxvclnlhw.supabase.co` | Verified Supabase Cloud API endpoint |
+| `VITE_SUPABASE_ANON_KEY` | Public `sb_publishable_*` key | Public client publishable key (enforced by Postgres RLS; **never** put `service_role` here) |
+| `VITE_ROOT_DOMAIN` | `abrainoconscious.com` | Bare root domain (`https://` and `www` omitted) |
+| `VITE_EMAIL_AUTH_ENABLED` | `false` | Keeps student email auth disabled until custom SMTP is verified |
+| `VITE_PAYMENTS_ENABLED` | `false` | Keeps paid Razorpay checkout paused |
+| `VITE_VIDEO_COURSES_ENABLED` | `false` | Keeps self-hosted video courses paused |
+
+Configured explicitly in workflow `env:` (no repository variable needed while `false`):
+- `VITE_RAZORPAY_KEY_ID=""`
+- `VITE_VIDEO_DOMAIN=""`
+
+Do **not** commit `.env`, `.env.local`, or `.env.production` files. Only `.env.example` placeholder templates and `.env.test` local-emulator configs remain tracked; TypeScript incremental build caches (`*.tsbuildinfo`) are also excluded from Git tracking via `.gitignore`.
+
+### 3.2 Repository Secrets (`Settings -> Secrets and variables -> Actions -> Secrets`)
+Injected **strictly** into the Hostinger `deploy` job (never exposed to build/test jobs or `VITE_*`):
+
+| Secret Name | Purpose |
+| :--- | :--- |
+| `HOSTINGER_SSH_HOST` | Hostinger SSH host (`91.108.107.156`) |
+| `HOSTINGER_SSH_PORT` | Hostinger SSH port (`65002`) |
+| `HOSTINGER_SSH_USER` | Hostinger SSH username (`u119631504`) |
+| `HOSTINGER_SSH_PRIVATE_KEY` | Dedicated GitHub Actions SSH private key (OpenSSH format; public key added to Hostinger `~/.ssh/authorized_keys`) |
+| `HOSTINGER_SSH_KNOWN_HOSTS` | Verified SSH host public key lines from `ssh-keyscan -p 65002 91.108.107.156` reviewed offline before storing in GitHub Secrets |
 
 ---
 
-## 6. Rollback & Pre-Push Verification Checklist
+## 4. SSH Security, Remote Preflight, Deployment & Rollback
 
-- **Instant Rollback:** Download the previous successful workflow's `landing.zip` / `student.zip` / `admin.zip` artifact and re-deploy/extract over the affected Hostinger `public_html` root. Because `index.html` sends `Cache-Control: no-cache, no-store, must-revalidate`, users immediately fetch the reverted hashed bundle.
-- **Before Pushing to Private GitHub Repo:**
-  1. Confirm GitHub repository visibility is **Private** before `git push`.
-  2. Configure all `VITE_*` Repository Variables/Secrets before enabling the `Run Build` / `release:hostinger` CI steps on `main`.
-  3. Complete any remaining credential rotations documented in [HOSTINGER-DEPLOYMENT.md](file:///d:/codebase/naman-app/docs/HOSTINGER-DEPLOYMENT.md).
+### 4.1 Hardened SSH Handling
+Inside `scripts/ci/hostinger-deploy.sh`, SSH credentials are written only to a private runner temp directory (`mktemp -d`, `0700`), with private key permissions `0600` (`umask 077`), `known_hosts` `0644`, `BatchMode=yes`, `IdentitiesOnly=yes`, and **`StrictHostKeyChecking=yes`**. Temporary SSH files are deleted automatically on exit/signal via `trap cleanup_ssh EXIT INT TERM`. No `ssh-keyscan` ever runs in CI.
+
+### 4.2 10-Point Read-Only Remote Preflight
+Before any dry-run report or file mutation:
+1. Confirms SSH authentication succeeds.
+2. Confirms remote `id -un` equals `HOSTINGER_SSH_USER`.
+3. Resolves canonical remote `$HOME` (`pwd -P`).
+4. Confirms target `~/domains/<allowed-domain>/public_html` exists (never auto-creates missing roots).
+5. Resolves canonical target path (`cd ... && pwd -P`) and asserts exact equality with `$HOME_REAL/domains/<allowed-domain>/public_html`.
+6. Validates target against the explicit 3-target allowlist (`landing`, `student`, `admin`).
+7. Rejects empty paths, home/domains parent folders, and `lightpink-capybara-371501.hostingersite.com`.
+8. Confirms remote target is writable and has `>= 50 MB` free disk space (`df -Pm`).
+9. Confirms `tar`, `cp`, `mv`, `rm`, `mkdir`, `find`, `mktemp`, `ls`, `awk`, `sha256sum`/`shasum`, and checks `rsync` availability.
+10. Reads existing `version.json` commit (if present) and preserves `.well-known`.
+
+### 4.3 Two-Phase Atomic Deployment (`dry_run: false`)
+1. **Off-webroot Backup:** Snapshots `TARGET_REAL` (including `.htaccess`) to `~/deploy-backups/<target>/<UTC_TIMESTAMP>_<PREV_COMMIT>/snapshot/` with `backup-meta.json`, verifying snapshot integrity before touching `public_html`.
+2. **Staging Transfer:** Uploads verified `dist/` to `~/deploy-staging/<target>_<run_id>_<pid>/` using `rsync` (if installed on Hostinger) or gzip-compressed `tar` over SSH fallback, then verifies staging SHA-256 hashes of `index.html`, `.htaccess`, and `version.json`.
+3. **Phase 1 — Assets First:** Copies `assets/` and `img/` into `public_html` without deleting existing hashed assets immediately (preserving active user sessions). Aged unused hashed files in `assets/` older than 7 days are pruned after cutover.
+4. **Phase 2 — Atomic Entry File Cutover:** Copies entry files (`site.webmanifest`, `robots.txt`, `sitemap.xml`, `.htaccess`, `version.json`, and **`index.html` last**) to temporary hidden files inside `public_html` and atomically swaps each via `mv -f`, preserving `.well-known/` and server-managed files. Verifies live SHA-256 hashes match the artifact.
+5. **Post-Deploy Smoke Test (`scripts/smoke-test-prod.mjs`):** Checks HTTPS 200, no-cache `index.html` & `version.json` commit SHA match, JS/CSS loading & MIME types, `.htaccess` security headers & sensitive-file blocking, SPA deep-links, zero localhost/console/CSP errors, landing public/legal routes (supporting temporary `winged-blue-lion-59.hostingersite.com`), and Student/Admin Google OAuth PKCE `redirect_to` construction without automating real Google login.
+6. **Automatic Controlled Rollback & Retention:** If file cutover or `smoke:prod` fails after backup creation, the workflow automatically executes `scripts/ci/hostinger-deploy.sh rollback --target ... --backup-dir ...` to restore `snapshot/` assets and atomically rename entry files back. After clean success, keeps the latest **5** backups per target (never touching backups of other applications).
+
+---
+
+## 5. Manual Dry-Run & Deployment Instructions
+
+### 5.1 Run a Dry Run (`landing` Recommended First)
+1. Open GitHub -> **Actions** -> **Deploy to Hostinger** -> **Run workflow**.
+2. Keep:
+   - `Use workflow from`: `Branch: main`
+   - `target`: `landing` (or `student` / `admin`)
+   - `dry_run`: `true` (checked)
+3. Click **Run workflow**.
+4. **Expected Results:**
+   - `build-and-verify` passes all lint/typecheck/unit/video/Deno/Playwright auth checks, builds all 3 apps via `pnpm release:hostinger -- --skip-tests`, and uploads `hostinger-<target>-<run_number>`.
+   - `deploy` connects via SSH, passes all 10 preflight assertions against `~/domains/winged-blue-lion-59.hostingersite.com/public_html`, reports `REMOTE_HAS_RSYNC`, current vs incoming commit SHA, and intended file transfers in the GitHub Job Summary **without modifying any file on Hostinger**.
+
+### 5.2 Run a Live Deployment (`dry_run: false`)
+1. Confirm the `dry_run: true` execution succeeded and its Job Summary shows the exact expected `Remote Target` and `Available Disk Space`.
+2. Re-open **Actions -> Deploy to Hostinger -> Run workflow** on `main`, choose `target` (`landing`, `student`, or `admin`), uncheck `dry_run` (`false`), and click **Run workflow**.
+3. **Expected Results:**
+   - Off-webroot backup created and verified under `~/deploy-backups/<target>/...`.
+   - Assets synced first, entry files replaced atomically, SHA-256 hashes verified, `smoke:prod` passes for that target, and up to 5 backups retained.
+   - *(Note on `student` and `admin`: Automated smoke tests verify `/login`, `/auth/callback`, and Google PKCE OAuth URL generation; perform a quick real-browser Google login check after deploying `student` or `admin`.)*
+
+---
+
+## 6. Manual Rollback & Troubleshooting
+
+### 6.1 Manual Rollback Options
+- **Via GitHub Actions (redeploy prior verified build):** Re-run **Deploy to Hostinger** from an earlier good commit / tag, or upload & extract an earlier run's `release/*.zip` artifact cleanly via Hostinger File Manager (`Show Hidden Files ON`).
+- **Via SSH directly on Hostinger (`u119631504@91.108.107.156 -p 65002`):**
+  1. List available backups for the affected target: `ls -1dt ~/deploy-backups/<target>/*/`
+  2. Inspect `cat <backup_dir>/backup-meta.json` to confirm `previousCommit`.
+  3. Restore assets (`cp -a <backup_dir>/snapshot/assets/. ~/domains/<domain>/public_html/assets/`) and atomically replace entry files (`for f in robots.txt sitemap.xml site.webmanifest .htaccess version.json index.html; do [ -f "<backup_dir>/snapshot/$f" ] && cp -a "<backup_dir>/snapshot/$f" ~/domains/<domain>/public_html/.tmp.$f && mv -f ~/domains/<domain>/public_html/.tmp.$f ~/domains/<domain>/public_html/$f; done`).
+- **Database note:** Hostinger rollback never modifies or reverts Supabase Postgres migrations (`20261204000001` etc.).
+
+### 6.2 Common Troubleshooting
+- **`Missing required GitHub Repository Variable: VITE_*`:** Add the missing `VITE_*` variables in GitHub **Settings -> Secrets and variables -> Actions -> Variables**.
+- **`Host key verification failed`:** Refresh `HOSTINGER_SSH_KNOWN_HOSTS` from trusted offline `ssh-keyscan -p 65002 91.108.107.156` output and verify the fingerprint before saving to GitHub Secrets.
+- **`Target document root does not exist`:** Log into Hostinger hPanel and ensure the domain/subdomain directory exists under `~/domains/<domain>/public_html`; CI intentionally refuses to create missing document roots.
+- **`smoke:prod` fails on `/assets/*.js` or `version.json`:** Check Hostinger hPanel CDN/cache purge settings and verify `.htaccess` exists at `public_html/.htaccess` (with `no-cache, no-store` active on `index.html` and `version.json`).
+
+---
+
+## 7. Changing the Landing Destination After Connecting `abrainoconscious.com`
+
+Once DNS points `abrainoconscious.com` to Hostinger, SSL is active, and `~/domains/abrainoconscious.com/public_html/` exists (with `~/domains/abrainoconscious.com/public_html/` replacing the temporary `winged-blue-lion-59.hostingersite.com` folder):
+1. Update the `landing` entry in **three** places cleanly:
+   - [scripts/ci/hostinger-deploy.sh](file:///d:/codebase/naman-app/scripts/ci/hostinger-deploy.sh): `ALLOWED_DOMAIN="abrainoconscious.com"` and `SITE_URL="https://abrainoconscious.com"`.
+   - [.github/workflows/deploy-hostinger.yml](file:///d:/codebase/naman-app/.github/workflows/deploy-hostinger.yml): `siteUrl: 'https://abrainoconscious.com'` in `select` step.
+   - Ensure `abrainoconscious.com` uses its own document root (or uncomment `# RewriteRule ^(app|admin)(/|$) - [L]` in `apps/landing/public/.htaccess` if `app`/`admin` sit nested underneath).
+2. Run a `dry_run: true` deployment for `landing` first to verify `~/domains/abrainoconscious.com/public_html/` passes all 10 preflight checks, then deploy with `dry_run: false` and also verify `www` -> apex 301 redirects (`--test-apache-redirects` against live apex).
+
+---
+
+## 8. Enabling Future Automatic Push-to-`main` Deployment
+
+When manual deployments for `landing`, `student`, and `admin` are proven healthy, update [.github/workflows/deploy-hostinger.yml](file:///d:/codebase/naman-app/.github/workflows/deploy-hostinger.yml) as follows (keeping `workflow_dispatch` so single-target manual redeploys and rollbacks remain available anytime):
+
+### Option A — Deploy All Three Apps on Every `main` Push (Safest Baseline)
+Replace `on: workflow_dispatch:` with both `push` (`branches: [main]`) and `workflow_dispatch`, then drive a sequential matrix (`max-parallel: 1`, `target: ${{ github.event_name == 'workflow_dispatch' && fromJSON(format('["{0}"]', inputs.target)) || fromJSON('["landing","student","admin"]') }}`) under `concurrency: hostinger-deploy-lock`. Failed builds (`needs: [build-and-verify]`) never trigger `deploy`.
+
+### Option B — Path-Aware Auto-Deploy (Only Changed Apps + Shared Dependents)
+Add a lightweight `changes` job (`dorny/paths-filter` pinned by commit SHA) mapping shared vs app paths:
+- Shared rebuild trigger (`packages/ui/**`, `packages/shared/**`, `package.json`, `pnpm-lock.yaml`, `scripts/release-hostinger.mjs`, `scripts/smoke-test-prod.mjs`, `scripts/ci/**`) -> marks **all three** (`landing`, `student`, `admin`) dirty!
+- `apps/landing/**` -> marks `landing` dirty.
+- `apps/web/**` -> marks `student` dirty.
+- `apps/admin/**` -> marks `admin` dirty.
+Deploy runs sequentially (`max-parallel: 1`) over only the computed dirty target list when `push` hits `main`, while `workflow_dispatch` continues deploying any single explicitly selected `target` (`dry_run: true` or `false`).

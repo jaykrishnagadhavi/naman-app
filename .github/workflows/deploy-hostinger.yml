@@ -1,0 +1,324 @@
+name: Deploy to Hostinger
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Application target to deploy to Hostinger
+        type: choice
+        required: true
+        default: landing
+        options:
+          - landing
+          - student
+          - admin
+      dry_run:
+        description: Dry run only (build, test, SSH preflight, verify target path without modifying remote files)
+        type: boolean
+        required: true
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hostinger-deploy-lock
+  cancel-in-progress: false
+
+jobs:
+  build-and-verify:
+    name: Build, Verify & Package (${{ inputs.target }})
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    env:
+      VITE_SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_ANON_KEY: ${{ vars.VITE_SUPABASE_ANON_KEY }}
+      VITE_ROOT_DOMAIN: ${{ vars.VITE_ROOT_DOMAIN }}
+      VITE_EMAIL_AUTH_ENABLED: ${{ vars.VITE_EMAIL_AUTH_ENABLED }}
+      VITE_PAYMENTS_ENABLED: ${{ vars.VITE_PAYMENTS_ENABLED }}
+      VITE_VIDEO_COURSES_ENABLED: ${{ vars.VITE_VIDEO_COURSES_ENABLED }}
+      VITE_RAZORPAY_KEY_ID: ""
+      VITE_VIDEO_DOMAIN: ""
+    outputs:
+      target: ${{ steps.select.outputs.target }}
+      site_url: ${{ steps.select.outputs.site_url }}
+      smoke_flag: ${{ steps.select.outputs.smoke_flag }}
+      entry_script: ${{ steps.select.outputs.entry_script }}
+      commit_sha: ${{ steps.select.outputs.commit_sha }}
+    steps:
+      - name: Enforce main branch deployment policy
+        run: |
+          if [ "${{ github.ref }}" != "refs/heads/main" ]; then
+            echo "Deployments are permitted strictly from the main branch." >&2
+            exit 1
+          fi
+
+      - name: Checkout main branch
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Validate Required Production Variables
+        run: |
+          for v in VITE_SUPABASE_URL VITE_SUPABASE_ANON_KEY VITE_ROOT_DOMAIN VITE_EMAIL_AUTH_ENABLED VITE_PAYMENTS_ENABLED VITE_VIDEO_COURSES_ENABLED; do
+            if [ -z "${!v:-}" ]; then
+              echo "Missing required GitHub Repository Variable: $v" >&2
+              exit 1
+            fi
+          done
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+        with:
+          version: 12
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate deployment shell script
+        run: bash -n scripts/ci/hostinger-deploy.sh
+
+      - name: Run Lint, Domain & Schema Drift Checks
+        run: pnpm lint
+
+      - name: Run Typecheck
+        run: pnpm typecheck
+
+      - name: Run Unit Tests
+        run: pnpm test
+
+      - name: Install FFmpeg for Video Service Tests
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+
+      - name: Run Video Service Tests
+        run: pnpm video:test
+
+      - name: Setup Deno & Run Edge Function Tests
+        uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed # v2.0.5
+        with:
+          deno-version: v2.x
+
+      - name: Run Edge Function Tests
+        run: pnpm fn:test
+
+      - name: Install Playwright Chromium & Run Auth Lifecycle Regression Tests
+        env:
+          CI: 'true'
+        run: |
+          pnpm exec playwright install --with-deps chromium
+          pnpm exec playwright test e2e/auth-lifecycle.spec.ts
+
+      - name: Build & Package Production Release Bundles
+        run: pnpm release:hostinger -- --skip-tests
+
+      - name: Isolate Verified Target Artifact & Record Metadata
+        id: select
+        env:
+          SELECTED_TARGET: ${{ inputs.target }}
+          GITHUB_COMMIT_SHA: ${{ github.sha }}
+        run: |
+          node - <<'EOF'
+          const fs = require('node:fs');
+          const path = require('node:path');
+
+          const target = process.env.SELECTED_TARGET;
+          const config = {
+            landing: {
+              distDir: 'apps/landing/dist',
+              zipName: 'landing.zip',
+              siteUrl: 'https://winged-blue-lion-59.hostingersite.com',
+              smokeFlag: '--landing',
+            },
+            student: {
+              distDir: 'apps/web/dist',
+              zipName: 'student.zip',
+              siteUrl: 'https://app.abrainoconscious.com',
+              smokeFlag: '--app',
+            },
+            admin: {
+              distDir: 'apps/admin/dist',
+              zipName: 'admin.zip',
+              siteUrl: 'https://admin.abrainoconscious.com',
+              smokeFlag: '--admin',
+            },
+          };
+
+          const selected = config[target];
+          if (!selected) {
+            throw new Error(`Unsupported target: ${target}`);
+          }
+
+          const outRoot = 'artifact-stage';
+          fs.rmSync(outRoot, { recursive: true, force: true });
+          fs.mkdirSync(path.join(outRoot, 'dist'), { recursive: true });
+          fs.mkdirSync(path.join(outRoot, 'release'), { recursive: true });
+
+          fs.cpSync(selected.distDir, path.join(outRoot, 'dist'), { recursive: true });
+          fs.copyFileSync(path.join('release/hostinger', selected.zipName), path.join(outRoot, 'release', selected.zipName));
+          fs.copyFileSync('release/hostinger/release-manifest.json', path.join(outRoot, 'release', 'release-manifest.json'));
+          fs.copyFileSync('release/hostinger/checksums.sha256', path.join(outRoot, 'release', 'checksums.sha256'));
+
+          if (!fs.existsSync(path.join(outRoot, 'dist', '.htaccess'))) {
+            throw new Error(`Artifact staging missing .htaccess for ${target}`);
+          }
+
+          const versionJson = JSON.parse(fs.readFileSync(path.join(outRoot, 'dist', 'version.json'), 'utf8'));
+          const githubOut = process.env.GITHUB_OUTPUT;
+          fs.appendFileSync(githubOut, `target=${target}\n`);
+          fs.appendFileSync(githubOut, `site_url=${selected.siteUrl}\n`);
+          fs.appendFileSync(githubOut, `smoke_flag=${selected.smokeFlag}\n`);
+          fs.appendFileSync(githubOut, `entry_script=${versionJson.entryScript || ''}\n`);
+          fs.appendFileSync(githubOut, `commit_sha=${versionJson.fullCommit || process.env.GITHUB_COMMIT_SHA}\n`);
+          EOF
+
+      - name: Upload Verified Target Artifact (Including Hidden Files)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: hostinger-${{ inputs.target }}-${{ github.run_number }}
+          path: artifact-stage/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 14
+
+  deploy:
+    name: Deploy ${{ inputs.target }} (dry_run=${{ inputs.dry_run }})
+    runs-on: ubuntu-latest
+    needs: [build-and-verify]
+    if: success() && github.ref == 'refs/heads/main'
+    steps:
+      - name: Checkout repository scripts
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@a7487c7e89a18df4991f7f222e4898a00d66ddda # v4.1.0
+        with:
+          version: 12
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install dependencies (for Playwright post-deploy smoke test)
+        if: ${{ !inputs.dry_run }}
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium
+        if: ${{ !inputs.dry_run }}
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Download Verified Build Artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: hostinger-${{ inputs.target }}-${{ github.run_number }}
+          path: downloaded-artifact
+
+      - name: Dry-Run SSH Connectivity, Preflight & Diff Report
+        if: ${{ inputs.dry_run }}
+        env:
+          HOSTINGER_SSH_HOST: ${{ secrets.HOSTINGER_SSH_HOST }}
+          HOSTINGER_SSH_PORT: ${{ secrets.HOSTINGER_SSH_PORT }}
+          HOSTINGER_SSH_USER: ${{ secrets.HOSTINGER_SSH_USER }}
+          HOSTINGER_SSH_PRIVATE_KEY: ${{ secrets.HOSTINGER_SSH_PRIVATE_KEY }}
+          HOSTINGER_SSH_KNOWN_HOSTS: ${{ secrets.HOSTINGER_SSH_KNOWN_HOSTS }}
+        run: |
+          bash scripts/ci/hostinger-deploy.sh preflight \
+            --target "${{ needs.build-and-verify.outputs.target }}" \
+            --dist-dir "downloaded-artifact/dist" \
+            --dry-run
+
+      - name: Deploy Target to Hostinger (Preflight, Off-Webroot Backup & Two-Phase Atomic Sync)
+        id: live_deploy
+        if: ${{ !inputs.dry_run }}
+        env:
+          HOSTINGER_SSH_HOST: ${{ secrets.HOSTINGER_SSH_HOST }}
+          HOSTINGER_SSH_PORT: ${{ secrets.HOSTINGER_SSH_PORT }}
+          HOSTINGER_SSH_USER: ${{ secrets.HOSTINGER_SSH_USER }}
+          HOSTINGER_SSH_PRIVATE_KEY: ${{ secrets.HOSTINGER_SSH_PRIVATE_KEY }}
+          HOSTINGER_SSH_KNOWN_HOSTS: ${{ secrets.HOSTINGER_SSH_KNOWN_HOSTS }}
+        run: |
+          STATE_FILE="${RUNNER_TEMP}/backup-dir-${{ needs.build-and-verify.outputs.target }}.txt"
+          rm -f "$STATE_FILE"
+          set +e
+          bash scripts/ci/hostinger-deploy.sh deploy \
+            --target "${{ needs.build-and-verify.outputs.target }}" \
+            --dist-dir "downloaded-artifact/dist" \
+            --commit "${{ needs.build-and-verify.outputs.commit_sha }}" \
+            --run-id "${{ github.run_id }}" \
+            --backup-state-file "$STATE_FILE"
+          DEPLOY_STATUS=$?
+          set -e
+
+          if [ -s "$STATE_FILE" ]; then
+            echo "backup_dir=$(cat "$STATE_FILE")" >> "$GITHUB_OUTPUT"
+          fi
+          if [ "$DEPLOY_STATUS" -ne 0 ]; then
+            echo "deploy_failed=true" >> "$GITHUB_OUTPUT"
+            exit "$DEPLOY_STATUS"
+          fi
+
+      - name: Run Post-Deployment Smoke Verification
+        id: smoke
+        if: ${{ !inputs.dry_run && steps.live_deploy.outcome == 'success' }}
+        env:
+          SMOKE_TARGET: ${{ needs.build-and-verify.outputs.target }}
+          SMOKE_FLAG: ${{ needs.build-and-verify.outputs.smoke_flag }}
+          SMOKE_URL: ${{ needs.build-and-verify.outputs.site_url }}
+          EXPECTED_COMMIT: ${{ needs.build-and-verify.outputs.commit_sha }}
+          EXPECTED_ENTRY: ${{ needs.build-and-verify.outputs.entry_script }}
+        run: |
+          node scripts/smoke-test-prod.mjs \
+            --target "$SMOKE_TARGET" \
+            "$SMOKE_FLAG" "$SMOKE_URL" \
+            --expected-commit "$EXPECTED_COMMIT" \
+            --expected-entry "$EXPECTED_ENTRY"
+
+      - name: Automatic Controlled Rollback on Deployment or Smoke Failure
+        if: ${{ !inputs.dry_run && failure() && steps.live_deploy.outputs.backup_dir != '' }}
+        env:
+          HOSTINGER_SSH_HOST: ${{ secrets.HOSTINGER_SSH_HOST }}
+          HOSTINGER_SSH_PORT: ${{ secrets.HOSTINGER_SSH_PORT }}
+          HOSTINGER_SSH_USER: ${{ secrets.HOSTINGER_SSH_USER }}
+          HOSTINGER_SSH_PRIVATE_KEY: ${{ secrets.HOSTINGER_SSH_PRIVATE_KEY }}
+          HOSTINGER_SSH_KNOWN_HOSTS: ${{ secrets.HOSTINGER_SSH_KNOWN_HOSTS }}
+        run: |
+          echo "Deployment or post-deploy smoke test failed; rolling back '${{ needs.build-and-verify.outputs.target }}' from '${{ steps.live_deploy.outputs.backup_dir }}'..."
+          if bash scripts/ci/hostinger-deploy.sh rollback \
+            --target "${{ needs.build-and-verify.outputs.target }}" \
+            --backup-dir "${{ steps.live_deploy.outputs.backup_dir }}"; then
+            echo "Controlled rollback succeeded." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Controlled rollback FAILED — manual intervention required on Hostinger backup '${{ steps.live_deploy.outputs.backup_dir }}'." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Prune Old Backups After Successful Verification
+        if: ${{ !inputs.dry_run && steps.live_deploy.outcome == 'success' && steps.smoke.outcome == 'success' }}
+        env:
+          HOSTINGER_SSH_HOST: ${{ secrets.HOSTINGER_SSH_HOST }}
+          HOSTINGER_SSH_PORT: ${{ secrets.HOSTINGER_SSH_PORT }}
+          HOSTINGER_SSH_USER: ${{ secrets.HOSTINGER_SSH_USER }}
+          HOSTINGER_SSH_PRIVATE_KEY: ${{ secrets.HOSTINGER_SSH_PRIVATE_KEY }}
+          HOSTINGER_SSH_KNOWN_HOSTS: ${{ secrets.HOSTINGER_SSH_KNOWN_HOSTS }}
+        run: |
+          bash scripts/ci/hostinger-deploy.sh prune-backups \
+            --target "${{ needs.build-and-verify.outputs.target }}"
+
+      - name: Publish Live Deployment Summary
+        if: ${{ !inputs.dry_run && steps.live_deploy.outcome == 'success' && steps.smoke.outcome == 'success' }}
+        run: |
+          {
+            echo "### Hostinger Live Deployment Succeeded (\`${{ needs.build-and-verify.outputs.target }}\`)"
+            echo "- **Live URL:** ${{ needs.build-and-verify.outputs.site_url }}"
+            echo "- **Deployed Commit:** \`${{ needs.build-and-verify.outputs.commit_sha }}\`"
+            echo "- **Entry Asset:** \`${{ needs.build-and-verify.outputs.entry_script }}\`"
+            echo "- **Backup Created:** \`${{ steps.live_deploy.outputs.backup_dir }}\`"
+            echo "- **Post-Deploy Smoke Test:** Passed"
+          } >> "$GITHUB_STEP_SUMMARY"

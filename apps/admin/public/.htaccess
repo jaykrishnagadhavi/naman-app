@@ -85,7 +85,7 @@ Options -Indexes -MultiViews
     Header set Cache-Control "public, max-age=31536000, immutable"
   </FilesMatch>
 
-  <FilesMatch "^(index\.html|site\.webmanifest|manifest\.webmanifest|robots\.txt)$">
+  <FilesMatch "^(index\.html|version\.json|site\.webmanifest|manifest\.webmanifest|robots\.txt)$">
     Header set Cache-Control "no-cache, no-store, must-revalidate"
     Header set Pragma "no-cache"
     Header set Expires "0"
