@@ -15,6 +15,7 @@ import {
   formatDateIST,
   slugify,
   evaluatePublishChecklist,
+  extractYouTubeVideoId,
   ProgramType,
   ProgramStatus,
   ImageSrcSetMap,
@@ -1166,20 +1167,25 @@ export const AdminProgramEditorPage: React.FC = () => {
                 {/* Embed Preview if valid */}
                 {formData.promo_video_url && (
                   <div className="mt-3 aspect-video w-full max-w-md overflow-hidden rounded-xl border border-[#1A373E] bg-black">
-                    {formData.promo_video_url.includes('youtube.com') ||
-                    formData.promo_video_url.includes('youtu.be') ? (
-                      <iframe
-                        title="Promo Preview"
-                        className="h-full w-full"
-                        src={formData.promo_video_url.replace('watch?v=', 'embed/')}
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        allowFullScreen
-                      />
-                    ) : (
-                      <div className="flex h-full w-full items-center justify-center text-xs text-[#8D9FA4]">
-                        External Video Preview
-                      </div>
-                    )}
+                    {(() => {
+                      const ytId = extractYouTubeVideoId(formData.promo_video_url);
+                      if (ytId) {
+                        return (
+                          <iframe
+                            title="Promo Preview"
+                            className="h-full w-full"
+                            src={`https://www.youtube-nocookie.com/embed/${ytId}`}
+                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                            allowFullScreen
+                          />
+                        );
+                      }
+                      return (
+                        <div className="flex h-full w-full items-center justify-center text-xs text-[#8D9FA4]">
+                          Enter a valid YouTube URL to preview embed
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>

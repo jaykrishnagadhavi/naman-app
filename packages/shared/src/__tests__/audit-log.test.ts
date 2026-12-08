@@ -132,6 +132,10 @@ describe('Audit Log & Enrollment Lifecycle Helpers', () => {
       onboarding_completed_at: null,
       terms_accepted_at: null,
       referral_source: null,
+      must_change_password: false,
+      temp_password_issued_at: null,
+      password_changed_at: null,
+      invited_at: null,
     };
 
     expect(sampleProfile.email).toBe('student@example.com');

@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Check, X } from 'lucide-react';
+import { PASSWORD_MIN_LENGTH } from '@abrainoconscious/shared';
 
 export interface PasswordStrengthMeterProps {
   password: string;
@@ -12,10 +13,11 @@ export function computePasswordScore(password: string): {
   requirements: Array<{ label: string; met: boolean }>;
 } {
   const reqs = [
-    { label: 'At least 8 characters', met: password.length >= 8 },
-    { label: 'Contains lowercase & uppercase letters', met: /[a-z]/.test(password) && /[A-Z]/.test(password) },
-    { label: 'Contains a number (0-9)', met: /\d/.test(password) },
-    { label: 'Contains a symbol or special character', met: /[^a-zA-Z0-9]/.test(password) },
+    { label: `At least ${PASSWORD_MIN_LENGTH} characters`, met: password.length >= PASSWORD_MIN_LENGTH },
+    { label: 'Contains an uppercase letter (A–Z)', met: /[A-Z]/.test(password) },
+    { label: 'Contains a lowercase letter (a–z)', met: /[a-z]/.test(password) },
+    { label: 'Contains a number (0–9)', met: /\d/.test(password) },
+    { label: 'Contains a special character (!@#$...)', met: /[^a-zA-Z0-9]/.test(password) },
   ];
 
   const metCount = reqs.filter((r) => r.met).length;
@@ -27,10 +29,10 @@ export function computePasswordScore(password: string): {
     if (metCount <= 1) {
       label = 'Weak';
       color = 'bg-red-500';
-    } else if (metCount === 2) {
+    } else if (metCount <= 3) {
       label = 'Fair';
       color = 'bg-amber-500';
-    } else if (metCount === 3) {
+    } else if (metCount === 4) {
       label = 'Good';
       color = 'bg-sky-500';
     } else {
@@ -55,12 +57,12 @@ export const PasswordStrengthMeter: React.FC<PasswordStrengthMeterProps> = ({ pa
   return (
     <div className="space-y-2 pt-1 animate-in fade-in duration-200">
       <div className="flex items-center justify-between text-[11px]">
-        <span className="text-[#8D9FA4]">Password strength:</span>
+        <span className="text-[#98AAB0]">Password strength:</span>
         <span className="font-semibold text-white">{label}</span>
       </div>
 
-      <div className="grid grid-cols-4 gap-1.5 h-1">
-        {[1, 2, 3, 4].map((step) => (
+      <div className="grid grid-cols-5 gap-1.5 h-1">
+        {[1, 2, 3, 4, 5].map((step) => (
           <div
             key={step}
             className={`h-full rounded-full transition-colors duration-300 ${
@@ -70,18 +72,100 @@ export const PasswordStrengthMeter: React.FC<PasswordStrengthMeterProps> = ({ pa
         ))}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 pt-1 text-[10px] text-[#8D9FA4]">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 pt-1 text-[10px] text-[#98AAB0]">
         {requirements.map((req, idx) => (
           <div key={idx} className="flex items-center gap-1.5">
             {req.met ? (
               <Check className="h-3 w-3 text-emerald-400 shrink-0" />
             ) : (
-              <X className="h-3 w-3 text-zinc-600 shrink-0" />
+              <X className="h-3 w-3 text-zinc-500 shrink-0" />
             )}
-            <span className={req.met ? 'text-[#E1E8EA]' : 'text-zinc-500'}>{req.label}</span>
+            <span className={req.met ? 'text-[#E1E8EA]' : 'text-[#98AAB0]'}>{req.label}</span>
           </div>
         ))}
       </div>
+    </div>
+  );
+};
+
+export interface TurnstileCaptchaProps {
+  siteKey?: string;
+  onToken: (token: string | null) => void;
+}
+
+/**
+ * Optional Cloudflare Turnstile CAPTCHA widget.
+ * Renders only when VITE_TURNSTILE_SITE_KEY is configured in environment.
+ */
+export const TurnstileCaptcha: React.FC<TurnstileCaptchaProps> = ({ siteKey, onToken }) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const widgetIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const cleanKey = (siteKey || '').trim();
+    if (!cleanKey || typeof window === 'undefined') {
+      onToken(null);
+      return;
+    }
+
+    let cancelled = false;
+    const renderWidget = () => {
+      if (cancelled || !containerRef.current) return;
+      const ts = (window as unknown as {
+        turnstile?: {
+          render: (el: HTMLElement, opts: Record<string, unknown>) => string;
+          remove: (id: string) => void;
+        };
+      }).turnstile;
+      if (!ts) return;
+      if (widgetIdRef.current) {
+        try {
+          ts.remove(widgetIdRef.current);
+        } catch {}
+      }
+      widgetIdRef.current = ts.render(containerRef.current, {
+        sitekey: cleanKey,
+        theme: 'dark',
+        callback: (token: string) => onToken(token),
+        'expired-callback': () => onToken(null),
+        'error-callback': () => onToken(null),
+      });
+    };
+
+    const existingScript = document.querySelector<HTMLScriptElement>(
+      'script[data-abraino-turnstile="1"]'
+    );
+    if ((window as unknown as { turnstile?: unknown }).turnstile) {
+      renderWidget();
+    } else if (!existingScript) {
+      const s = document.createElement('script');
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      s.async = true;
+      s.defer = true;
+      s.dataset.abrainoTurnstile = '1';
+      s.onload = renderWidget;
+      document.head.appendChild(s);
+    } else {
+      existingScript.addEventListener('load', renderWidget, { once: true });
+    }
+
+    return () => {
+      cancelled = true;
+      const ts = (window as unknown as { turnstile?: { remove: (id: string) => void } }).turnstile;
+      if (ts && widgetIdRef.current) {
+        try {
+          ts.remove(widgetIdRef.current);
+        } catch {}
+        widgetIdRef.current = null;
+      }
+    };
+  }, [siteKey, onToken]);
+
+  if (!(siteKey || '').trim()) return null;
+
+  return (
+    <div className="flex justify-center pt-1">
+      <div ref={containerRef} />
     </div>
   );
 };

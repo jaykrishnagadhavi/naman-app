@@ -13,8 +13,9 @@ export const SectionBand = React.forwardRef<HTMLElement, SectionBandProps>(
     return (
       <section
         ref={ref}
+        data-nav-surface={isPaper ? 'paper' : 'dark'}
         className={cn(
-          'w-full py-16 sm:py-24 transition-colors',
+          'w-full py-16 sm:py-24 scroll-mt-20 transition-colors',
           isPaper
             ? 'bg-[#F7F4EB] text-[#142225]'
             : 'bg-[#040C0E] text-[#E1E8EA]',

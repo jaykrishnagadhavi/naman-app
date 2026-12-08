@@ -208,7 +208,7 @@ export const StudentSessionCard: React.FC<StudentSessionCardProps> = ({
                     {formatIST(scheduledAt, true)}
                   </span>
                 </div>
-                <span className="text-[10px] text-[#556B71] block">
+                <span className="text-[10px] text-[#98AAB0] block">
                   Link opens 60 mins before call
                 </span>
               </div>

@@ -12,6 +12,25 @@ import { checkFileMagic } from './magic.js';
 import { deleteVideoCompletely, getDiskUsage, reprocessVideo } from './ops.js';
 import { getRedisConnection, getTranscodeQueue } from './queue.js';
 
+const SAFE_VIDEO_ID_RE = /^[a-zA-Z0-9_-]{1,128}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function resolveContainedPath(baseDir: string, ...segments: string[]): string {
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedTarget = path.resolve(resolvedBase, ...segments);
+  if (resolvedTarget !== resolvedBase && !resolvedTarget.startsWith(resolvedBase + path.sep)) {
+    throw new Error('Path resolves outside allowed storage root');
+  }
+  return resolvedTarget;
+}
+
+function timingSafeTokenMatch(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
 export function createServer(): FastifyInstance {
   const config = getConfig();
   const paths = getDataPaths(config.DATA_DIR);
@@ -159,10 +178,11 @@ export function createServer(): FastifyInstance {
           alert: disk.alert,
         },
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
+      console.error('[Video-API] Health check failed:', err instanceof Error ? err.message : err);
       return reply.status(503).send({
         status: 'degraded',
-        error: err.message,
+        error: 'Video service storage check failed',
       });
     }
   });
@@ -251,17 +271,27 @@ export function createServer(): FastifyInstance {
       // Verify HMAC token (handles sanitizeToken: strips Bearer, trims, splits comma duplication)
       const payload = verifyUploadToken(rawToken, config.VIDEO_TOKEN_SECRET);
 
-      // Check size limit
+      // Check size limit against both server max and signed token allowance
       const headers = body?.Event?.HTTPRequest?.Header || body?.HTTPRequest?.Header || req.headers || {};
       const upload = body?.Event?.Upload || body?.Upload || {};
       const uploadSize = parseInt(upload.Size || extractHeaderValue(headers, 'Upload-Length') || '0', 10);
-      if (uploadSize > config.MAX_UPLOAD_BYTES) {
+      if (!Number.isFinite(uploadSize) || uploadSize <= 0 || uploadSize > config.MAX_UPLOAD_BYTES) {
         return {
           StatusCode: 400,
           Headers: { 'Content-Type': 'application/json' },
           Body: JSON.stringify({
             code: 'file_too_large',
             error: `File size exceeds allowed maximum limit of ${Math.round(config.MAX_UPLOAD_BYTES / (1024 * 1024 * 1024))} GB`,
+          }),
+        };
+      }
+      if (uploadSize > payload.allowed_size) {
+        return {
+          StatusCode: 403,
+          Headers: { 'Content-Type': 'application/json' },
+          Body: JSON.stringify({
+            code: 'size_exceeded',
+            error: 'Upload size exceeds signed upload token allowance',
           }),
         };
       }
@@ -280,6 +310,17 @@ export function createServer(): FastifyInstance {
           Body: JSON.stringify({
             code: 'video_not_found',
             error: 'Video record not found',
+          }),
+        };
+      }
+
+      if (video.status !== 'uploading') {
+        return {
+          StatusCode: 409,
+          Headers: { 'Content-Type': 'application/json' },
+          Body: JSON.stringify({
+            code: 'video_not_uploading',
+            error: 'Video record is no longer accepting uploads',
           }),
         };
       }
@@ -339,38 +380,51 @@ export function createServer(): FastifyInstance {
   async function handlePostFinish(_req: FastifyRequest, reply: FastifyReply, body: any) {
     try {
       const upload = body?.Event?.Upload || body?.Upload || {};
-      const uploadId = upload.ID || upload.Id || upload.id || body?.Event?.ID || body?.ID;
+      const uploadId = String(upload.ID || upload.Id || upload.id || body?.Event?.ID || body?.ID || '');
       const metadata = upload.MetaData || upload.Metadata || upload.metadata || {};
       const rawToken = extractUploadToken(_req, body);
-      const filename = metadata['filename'] || 'upload.mp4';
+      const rawFilename = typeof metadata['filename'] === 'string' ? metadata['filename'] : 'upload.mp4';
+      const filename = path.basename(rawFilename) || 'upload.mp4';
 
-      let videoId = metadata['video_id'];
-
-      if (rawToken) {
-        try {
-          const payload = verifyUploadToken(rawToken, config.VIDEO_TOKEN_SECRET);
-          videoId = payload.video_id;
-        } catch (tokenErr) {
-          console.warn('[Video-API] Token verification failed in post-finish hook:', tokenErr);
-        }
+      if (!rawToken) {
+        return reply.status(403).send({ error: 'Upload authorization token is required' });
       }
 
-      if (!videoId) {
-        console.error('[Video-API] Missing video_id in metadata during post-finish hook');
-        return reply.status(200).send({ error: 'Missing video_id in metadata' });
+      let videoId: string;
+      try {
+        const payload = verifyUploadToken(rawToken, config.VIDEO_TOKEN_SECRET);
+        videoId = payload.video_id;
+      } catch (tokenErr) {
+        console.warn('[Video-API] Token verification failed in post-finish hook:', tokenErr);
+        return reply.status(403).send({ error: 'Invalid or expired upload authorization token' });
       }
 
-      // Locate uploaded file on disk
-      const storagePath = upload.Storage?.Path || body?.Upload?.Storage?.Path || path.join(paths.incoming, `${uploadId}`);
-      console.log(`[Video-API] Post-finish: uploadId=${uploadId}, videoId=${videoId}, storagePath=${storagePath}`);
+      if (!SAFE_VIDEO_ID_RE.test(videoId)) {
+        return reply.status(400).send({ error: 'Invalid video_id in signed token' });
+      }
+
+      // Locate uploaded file strictly confined to paths.incoming
+      const rawStoragePath = upload.Storage?.Path || body?.Upload?.Storage?.Path;
+      const incomingBase = path.resolve(paths.incoming);
+      const candidatePath = rawStoragePath
+        ? path.resolve(String(rawStoragePath))
+        : resolveContainedPath(incomingBase, path.basename(uploadId));
+      if (candidatePath !== incomingBase && !candidatePath.startsWith(incomingBase + path.sep)) {
+        console.error('[Video-API] Rejected post-finish path outside incoming directory');
+        return reply.status(400).send({ error: 'Invalid incoming storage path' });
+      }
+
+      const storagePath = candidatePath;
+      console.log(`[Video-API] Post-finish: uploadId=${uploadId}, videoId=${videoId}`);
       if (!fs.existsSync(storagePath)) {
         console.error(`[Video-API] Uploaded file not found on disk: ${storagePath}`);
-        return reply.status(200).send({ error: 'Uploaded file not found on disk' });
+        return reply.status(404).send({ error: 'Uploaded file not found on disk' });
       }
 
       // Move file to originals folder
-      const ext = path.extname(filename) || '.mp4';
-      const destinationOriginal = path.join(paths.originals, `${videoId}${ext}`);
+      const rawExt = path.extname(filename);
+      const ext = /^\.[a-zA-Z0-9]{1,8}$/.test(rawExt) ? rawExt : '.mp4';
+      const destinationOriginal = resolveContainedPath(paths.originals, `${videoId}${ext}`);
       fs.copyFileSync(storagePath, destinationOriginal);
 
       // Clean up incoming temp file
@@ -419,9 +473,9 @@ export function createServer(): FastifyInstance {
 
       console.log(`[Video-API] Enqueued transcoding job for video ${videoId}`);
       return reply.status(200).send({ success: true, videoId, status: 'queued' });
-    } catch (err: any) {
-      console.error('[Video-API] Error in post-finish hook:', err);
-      return reply.status(200).send({ error: err.message });
+    } catch (err: unknown) {
+      console.error('[Video-API] Error in post-finish hook:', err instanceof Error ? err.message : err);
+      return reply.status(500).send({ error: 'Failed to finalize uploaded video' });
     }
   }
 
@@ -450,11 +504,11 @@ export function createServer(): FastifyInstance {
 
     try {
       const payload = verifyPreviewToken(token, config.VIDEO_TOKEN_SECRET);
-      if (payload.video_id !== videoId) {
+      if (!SAFE_VIDEO_ID_RE.test(videoId) || payload.video_id !== videoId) {
         return reply.status(403).send({ error: 'Token not valid for this video' });
       }
 
-      const playlistPath = path.join(paths.hls, videoId, 'master.m3u8');
+      const playlistPath = resolveContainedPath(paths.hls, videoId, 'master.m3u8');
       if (!fs.existsSync(playlistPath)) {
         return reply.status(404).send({ error: 'Video playlist not found or transcoding pending' });
       }
@@ -506,7 +560,7 @@ export function createServer(): FastifyInstance {
 
     try {
       const payload = verifyPreviewToken(token, config.VIDEO_TOKEN_SECRET);
-      if (payload.video_id !== videoId) {
+      if (!SAFE_VIDEO_ID_RE.test(videoId) || payload.video_id !== videoId) {
         return reply.status(403).send({ error: 'Token not valid for this video' });
       }
 
@@ -515,7 +569,7 @@ export function createServer(): FastifyInstance {
         return reply.status(400).send({ error: 'Invalid resolution parameter' });
       }
 
-      const playlistPath = path.join(paths.hls, videoId, `stream_${resolution}.m3u8`);
+      const playlistPath = resolveContainedPath(paths.hls, videoId, `stream_${resolution}.m3u8`);
       if (!fs.existsSync(playlistPath)) {
         return reply.status(404).send({ error: 'Rendition playlist not found' });
       }
@@ -564,7 +618,7 @@ export function createServer(): FastifyInstance {
 
     try {
       const payload = verifyPreviewToken(token, config.VIDEO_TOKEN_SECRET);
-      if (payload.video_id !== videoId) {
+      if (!SAFE_VIDEO_ID_RE.test(videoId) || payload.video_id !== videoId) {
         return reply.status(403).send({ error: 'Token not valid for this video' });
       }
 
@@ -573,7 +627,7 @@ export function createServer(): FastifyInstance {
         return reply.status(400).send({ error: 'Invalid segment filename' });
       }
 
-      const segmentPath = path.join(paths.hls, videoId, segment);
+      const segmentPath = resolveContainedPath(paths.hls, videoId, segment);
       if (!fs.existsSync(segmentPath)) {
         return reply.status(404).send({ error: 'Segment not found' });
       }
@@ -717,11 +771,11 @@ export function createServer(): FastifyInstance {
 
       try {
         const payload = verifyStudentToken(token, config.VIDEO_TOKEN_SECRET);
-        if (payload.video_id !== videoId) {
+        if (!SAFE_VIDEO_ID_RE.test(videoId) || payload.video_id !== videoId) {
           return reply.status(403).send({ error: 'Token not valid for this video' });
         }
 
-        const playlistPath = path.join(paths.hls, videoId, 'master.m3u8');
+        const playlistPath = resolveContainedPath(paths.hls, videoId, 'master.m3u8');
         if (!fs.existsSync(playlistPath)) {
           return reply.status(404).send({ error: 'Video playlist not found or transcoding pending' });
         }
@@ -770,7 +824,7 @@ export function createServer(): FastifyInstance {
 
       try {
         const payload = verifyStudentToken(token, config.VIDEO_TOKEN_SECRET);
-        if (payload.video_id !== videoId) {
+        if (!SAFE_VIDEO_ID_RE.test(videoId) || payload.video_id !== videoId) {
           return reply.status(403).send({ error: 'Token not valid for this video' });
         }
 
@@ -778,7 +832,7 @@ export function createServer(): FastifyInstance {
           return reply.status(400).send({ error: 'Invalid resolution parameter' });
         }
 
-        const playlistPath = path.join(paths.hls, videoId, `stream_${resolution}.m3u8`);
+        const playlistPath = resolveContainedPath(paths.hls, videoId, `stream_${resolution}.m3u8`);
         if (!fs.existsSync(playlistPath)) {
           return reply.status(404).send({ error: 'Rendition playlist not found' });
         }
@@ -850,7 +904,7 @@ export function createServer(): FastifyInstance {
           });
         }
 
-        const segmentPath = path.join(paths.hls, videoId, segment);
+        const segmentPath = resolveContainedPath(paths.hls, videoId, segment);
         if (!fs.existsSync(segmentPath)) {
           return reply.status(404).send({ error: 'Segment not found' });
         }
@@ -876,7 +930,7 @@ export function createServer(): FastifyInstance {
 
       try {
         const payload = verifyStudentToken(token, config.VIDEO_TOKEN_SECRET);
-        if (payload.video_id !== videoId) {
+        if (!SAFE_VIDEO_ID_RE.test(videoId) || payload.video_id !== videoId) {
           return reply.status(403).send({ error: 'Token not valid for this video' });
         }
 
@@ -884,7 +938,7 @@ export function createServer(): FastifyInstance {
           return reply.status(400).send({ error: 'Invalid subtitle filename' });
         }
 
-        const subPath = path.join(paths.hls, videoId, filename);
+        const subPath = resolveContainedPath(paths.hls, videoId, filename);
         if (!fs.existsSync(subPath)) {
           return reply.status(404).send({ error: 'Subtitle track not found' });
         }
@@ -960,12 +1014,16 @@ export function createServer(): FastifyInstance {
       return false;
     }
 
-    // 1. Direct match with configured SERVICE_ROLE_TOKEN (for server-to-server calls)
-    if (config.SERVICE_ROLE_TOKEN && token === config.SERVICE_ROLE_TOKEN) {
+    // 1. Constant-time match with configured SERVICE_ROLE_TOKEN (for server-to-server calls)
+    if (
+      config.SERVICE_ROLE_TOKEN &&
+      config.SERVICE_ROLE_TOKEN.length >= 16 &&
+      timingSafeTokenMatch(token, config.SERVICE_ROLE_TOKEN)
+    ) {
       return true;
     }
 
-    // 2. Validate Supabase Auth session JWT for admin/staff studio users
+    // 2. Validate Supabase Auth session JWT for non-blocked admin/staff studio users
     try {
       const {
         data: { user },
@@ -979,11 +1037,11 @@ export function createServer(): FastifyInstance {
 
       const { data: profile, error: profErr } = await supabase
         .from('profiles')
-        .select('role')
+        .select('role, is_blocked')
         .eq('id', user.id)
         .single();
 
-      if (profErr || !profile || (profile.role !== 'admin' && profile.role !== 'staff')) {
+      if (profErr || !profile || profile.is_blocked || (profile.role !== 'admin' && profile.role !== 'staff')) {
         reply.status(403).send({ error: 'Forbidden: administrative privileges required' });
         return false;
       }
@@ -999,7 +1057,9 @@ export function createServer(): FastifyInstance {
     if (!(await requireOpsAuth(req, reply))) return;
     const body = (req.body || {}) as { videoId?: string; video_id?: string };
     const videoId = body.videoId || body.video_id;
-    if (!videoId) return reply.status(400).send({ error: 'videoId is required' });
+    if (!videoId || !UUID_RE.test(videoId)) {
+      return reply.status(400).send({ error: 'Valid UUID videoId is required' });
+    }
 
     await deleteVideoCompletely(videoId);
     return reply.send({ success: true, deleted: videoId });
@@ -1009,7 +1069,9 @@ export function createServer(): FastifyInstance {
     if (!(await requireOpsAuth(req, reply))) return;
     const body = (req.body || {}) as { videoId?: string; video_id?: string };
     const videoId = body.videoId || body.video_id;
-    if (!videoId) return reply.status(400).send({ error: 'videoId is required' });
+    if (!videoId || !UUID_RE.test(videoId)) {
+      return reply.status(400).send({ error: 'Valid UUID videoId is required' });
+    }
 
     const result = await reprocessVideo(videoId);
     return reply.send(result);
@@ -1038,8 +1100,9 @@ export function createServer(): FastifyInstance {
         completed,
         failed,
       });
-    } catch (err: any) {
-      return reply.status(500).send({ error: err.message });
+    } catch (err: unknown) {
+      console.error('[Video-API] Failed reading queue status:', err instanceof Error ? err.message : err);
+      return reply.status(500).send({ error: 'Unable to retrieve queue status' });
     }
   });
 

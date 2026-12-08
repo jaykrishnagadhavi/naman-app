@@ -208,7 +208,11 @@ export function verifyToken<T extends { expires_at: number }>(rawToken: string, 
 
   const nowInSeconds = Math.floor(Date.now() / 1000);
 
-  if (payload.expires_at && payload.expires_at < nowInSeconds) {
+  if (typeof payload.expires_at !== 'number' || !Number.isFinite(payload.expires_at) || payload.expires_at <= 0) {
+    throw new TokenError('token_malformed', 'Missing valid expires_at in token payload', 403);
+  }
+
+  if (payload.expires_at < nowInSeconds) {
     throw new TokenError('token_expired', 'Token has expired', 403);
   }
 
@@ -220,9 +224,16 @@ export function signUploadToken(payload: UploadTokenPayload, secret: string): st
 }
 
 export function verifyUploadToken(token: string, secret: string, expectedVideoId?: string): UploadTokenPayload {
-  const payload = verifyToken<UploadTokenPayload>(token, secret);
-  if (!payload.video_id) {
-    throw new TokenError('token_malformed', 'Missing video_id in token payload', 403);
+  const payload = verifyToken<UploadTokenPayload & { role?: unknown }>(token, secret);
+  if (
+    !payload.video_id ||
+    !payload.user_id ||
+    typeof payload.allowed_size !== 'number' ||
+    !Number.isFinite(payload.allowed_size) ||
+    payload.allowed_size <= 0 ||
+    payload.role !== undefined
+  ) {
+    throw new TokenError('token_malformed', 'Invalid upload token claims', 403);
   }
   if (expectedVideoId && payload.video_id !== expectedVideoId) {
     throw new TokenError('token_video_mismatch', 'Token not valid for this video', 403);

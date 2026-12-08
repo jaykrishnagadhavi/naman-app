@@ -26,8 +26,14 @@ export interface AuthContextValue {
   profileLoading: boolean;
   profileError: string | null;
   profileStatus: ProfileStatus;
+  passwordRecoveryPending: boolean;
+  clearPasswordRecovery: () => void;
   supabase: TypedSupabaseClient;
-  signInWithPassword: (email: string, password: string) => Promise<{ error: AuthError | null }>;
+  signInWithPassword: (
+    email: string,
+    password: string,
+    options?: { captchaToken?: string }
+  ) => Promise<{ error: AuthError | null }>;
   signUp: (
     email: string,
     password: string,
@@ -35,13 +41,23 @@ export interface AuthContextValue {
       fullName?: string;
       phone?: string;
       emailRedirectTo?: string;
+      captchaToken?: string;
     }
   ) => Promise<{ error: AuthError | null; user: User | null }>;
   signInWithGoogle: (options?: { redirectTo?: string }) => Promise<{ error: AuthError | null }>;
-  sendMagicLink: (email: string, options?: { emailRedirectTo?: string }) => Promise<{ error: AuthError | null }>;
-  sendPasswordReset: (email: string, options?: { redirectTo?: string }) => Promise<{ error: AuthError | null }>;
+  sendMagicLink: (
+    email: string,
+    options?: { emailRedirectTo?: string; captchaToken?: string }
+  ) => Promise<{ error: AuthError | null }>;
+  sendPasswordReset: (
+    email: string,
+    options?: { redirectTo?: string; captchaToken?: string }
+  ) => Promise<{ error: AuthError | null }>;
   updatePassword: (newPassword: string) => Promise<{ error: AuthError | null }>;
-  resendVerification: (email: string, options?: { emailRedirectTo?: string }) => Promise<{ error: AuthError | null }>;
+  resendVerification: (
+    email: string,
+    options?: { emailRedirectTo?: string; captchaToken?: string }
+  ) => Promise<{ error: AuthError | null }>;
   signOut: () => Promise<{ error: AuthError | null }>;
   signOutEverywhere: () => Promise<{ error: AuthError | null }>;
   refreshProfile: () => Promise<Profile | null>;
@@ -74,6 +90,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
   const [profile, setProfile] = useState<Profile | null>(null);
   const [profileStatus, setProfileStatus] = useState<ProfileStatus>('idle');
   const [profileError, setProfileError] = useState<string | null>(null);
+  const [passwordRecoveryPending, setPasswordRecoveryPending] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [initError, setInitError] = useState<string | null>(null);
 
@@ -321,9 +338,14 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
     // Auth state listener: strictly synchronous callback, NEVER awaiting Supabase calls inside
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, currentSession) => {
+    } = supabase.auth.onAuthStateChange((event, currentSession) => {
       if (!isMounted) return;
       hasAuthEventFiredRef.current = true;
+      if (event === 'PASSWORD_RECOVERY') {
+        setPasswordRecoveryPending(true);
+      } else if (event === 'SIGNED_OUT' || !currentSession) {
+        setPasswordRecoveryPending(false);
+      }
       applySessionSync(currentSession);
     });
 
@@ -368,15 +390,21 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
     };
   }, [activeUserId, refreshProfileResult]);
 
+  const clearPasswordRecovery = useCallback(() => {
+    setPasswordRecoveryPending(false);
+  }, []);
+
   const signInWithPassword = useCallback(
-    async (email: string, password: string) => {
+    async (email: string, password: string, options?: { captchaToken?: string }) => {
       const { data, error } = await supabase.auth.signInWithPassword({
         email,
         password,
+        options: options?.captchaToken ? { captchaToken: options.captchaToken } : undefined,
       });
       if (!error && data.user) {
         latestUserIdRef.current = data.user.id;
         loadedProfileUserIdRef.current = null;
+        setPasswordRecoveryPending(false);
         setUser(data.user);
         setSession(data.session);
         setActiveUserId(data.user.id);
@@ -395,6 +423,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
         fullName?: string;
         phone?: string;
         emailRedirectTo?: string;
+        captchaToken?: string;
       }
     ) => {
       const { data, error } = await supabase.auth.signUp({
@@ -406,9 +435,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
             phone: options?.phone,
           },
           emailRedirectTo: options?.emailRedirectTo,
+          captchaToken: options?.captchaToken,
         },
       });
-      if (!error && data.user) {
+      if (!error && data.user && data.session) {
         latestUserIdRef.current = data.user.id;
         loadedProfileUserIdRef.current = null;
         setUser(data.user);
@@ -439,11 +469,12 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
   );
 
   const sendMagicLink = useCallback(
-    async (email: string, options?: { emailRedirectTo?: string }) => {
+    async (email: string, options?: { emailRedirectTo?: string; captchaToken?: string }) => {
       const { error } = await supabase.auth.signInWithOtp({
         email,
         options: {
           emailRedirectTo: options?.emailRedirectTo,
+          captchaToken: options?.captchaToken,
         },
       });
       return { error };
@@ -452,9 +483,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
   );
 
   const sendPasswordReset = useCallback(
-    async (email: string, options?: { redirectTo?: string }) => {
+    async (email: string, options?: { redirectTo?: string; captchaToken?: string }) => {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
         redirectTo: options?.redirectTo,
+        captchaToken: options?.captchaToken,
       });
       return { error };
     },
@@ -466,18 +498,22 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
       const { error } = await supabase.auth.updateUser({
         password: newPassword,
       });
+      if (!error) {
+        setPasswordRecoveryPending(false);
+      }
       return { error };
     },
     [supabase]
   );
 
   const resendVerification = useCallback(
-    async (email: string, options?: { emailRedirectTo?: string }) => {
+    async (email: string, options?: { emailRedirectTo?: string; captchaToken?: string }) => {
       const { error } = await supabase.auth.resend({
         type: 'signup',
         email,
         options: {
           emailRedirectTo: options?.emailRedirectTo,
+          captchaToken: options?.captchaToken,
         },
       });
       return { error };
@@ -495,6 +531,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
     setProfile(null);
     setProfileError(null);
     setProfileStatus('idle');
+    setPasswordRecoveryPending(false);
   }, []);
 
   const signOut = useCallback(async () => {
@@ -543,6 +580,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
       profileLoading,
       profileError,
       profileStatus,
+      passwordRecoveryPending,
+      clearPasswordRecovery,
       supabase,
       signInWithPassword,
       signUp,
@@ -564,6 +603,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
       profileLoading,
       profileError,
       profileStatus,
+      passwordRecoveryPending,
+      clearPasswordRecovery,
       supabase,
       signInWithPassword,
       signUp,

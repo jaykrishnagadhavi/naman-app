@@ -12,7 +12,7 @@ const envSchema = z.object({
 
   VIDEO_TOKEN_SECRET: z.string().min(16, 'VIDEO_TOKEN_SECRET must be at least 16 characters long'),
   VIDEO_MASTER_KEY: z.string().min(32, 'VIDEO_MASTER_KEY must be a 32-byte key (at least 32 characters or 64 hex chars)'),
-  SERVICE_ROLE_TOKEN: z.string().default('internal-dev-service-token'),
+  SERVICE_ROLE_TOKEN: z.string().optional().default(''),
 
   SUPABASE_URL: z.string().url('SUPABASE_URL must be a valid URL'),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(20, 'SUPABASE_SERVICE_ROLE_KEY is required'),
@@ -52,6 +52,17 @@ export function getConfig(): VideoServiceConfig {
       .join('\n');
     console.error(`\n❌ Video Service Environment Configuration Error:\n${errorDetails}\n`);
     throw new Error(`Video Service Environment Configuration Error:\n${errorDetails}`);
+  }
+
+  if (
+    process.env.NODE_ENV === 'production' &&
+    (!result.data.SERVICE_ROLE_TOKEN ||
+      result.data.SERVICE_ROLE_TOKEN === 'internal-dev-service-token' ||
+      result.data.SERVICE_ROLE_TOKEN.length < 32)
+  ) {
+    throw new Error(
+      'Video Service Environment Configuration Error: SERVICE_ROLE_TOKEN must be at least 32 non-default characters in production'
+    );
   }
 
   parsedConfig = result.data;

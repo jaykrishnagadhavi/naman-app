@@ -348,25 +348,41 @@ export const SiteSettingsSchema = z.object({
 
 export const IndianPhoneRegex = /^(\+91[\-\s]?)?[6789]\d{9}$/;
 
-export const SignupSchema = z.object({
-  fullName: z
-    .string()
-    .trim()
-    .min(2, 'Please enter your full name (at least 2 characters)')
-    .max(100, 'Full name must be under 100 characters'),
-  email: z
-    .string()
-    .trim()
-    .email('Please enter a valid email address'),
-  password: z
-    .string()
-    .min(8, 'Password must be at least 8 characters long'),
-  termsAccepted: z
-    .boolean()
-    .refine((val) => val === true, {
-      message: 'Please accept the Terms of Service and Privacy Policy to continue',
-    }),
-});
+export const PASSWORD_MIN_LENGTH = 12;
+
+export const StrongPasswordSchema = z
+  .string()
+  .min(PASSWORD_MIN_LENGTH, `Password must be at least ${PASSWORD_MIN_LENGTH} characters long`)
+  .regex(/[A-Z]/, 'Password must include at least one uppercase letter')
+  .regex(/[a-z]/, 'Password must include at least one lowercase letter')
+  .regex(/[0-9]/, 'Password must include at least one number')
+  .regex(/[^a-zA-Z0-9]/, 'Password must include at least one special character');
+
+export const SignupSchema = z
+  .object({
+    fullName: z
+      .string()
+      .trim()
+      .min(2, 'Please enter your full name (at least 2 characters)')
+      .max(100, 'Full name must be under 100 characters'),
+    email: z
+      .string()
+      .trim()
+      .email('Please enter a valid email address'),
+    password: StrongPasswordSchema,
+    confirmPassword: z
+      .string()
+      .min(1, 'Please confirm your password'),
+    termsAccepted: z
+      .boolean()
+      .refine((val) => val === true, {
+        message: 'Please accept the Terms of Service and Privacy Policy to continue',
+      }),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Passwords do not match',
+    path: ['confirmPassword'],
+  });
 
 export type SignupInput = z.infer<typeof SignupSchema>;
 
@@ -402,12 +418,10 @@ export type ForgotPasswordInput = z.infer<typeof ForgotPasswordSchema>;
 
 export const ResetPasswordSchema = z
   .object({
-    password: z
-      .string()
-      .min(8, 'Password must be at least 8 characters long'),
+    password: StrongPasswordSchema,
     confirmPassword: z
       .string()
-      .min(8, 'Please confirm your new password'),
+      .min(1, 'Please confirm your new password'),
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: 'Passwords do not match',
@@ -457,12 +471,10 @@ export type ProfileUpdateInput = z.infer<typeof ProfileUpdateSchema>;
 export const ChangePasswordSchema = z
   .object({
     currentPassword: z.string().optional(),
-    newPassword: z
-      .string()
-      .min(8, 'New password must be at least 8 characters long'),
+    newPassword: StrongPasswordSchema,
     confirmPassword: z
       .string()
-      .min(8, 'Please confirm your new password'),
+      .min(1, 'Please confirm your new password'),
   })
   .refine((data) => data.newPassword === data.confirmPassword, {
     message: 'Passwords do not match',
@@ -470,6 +482,48 @@ export const ChangePasswordSchema = z
   });
 
 export type ChangePasswordInput = z.infer<typeof ChangePasswordSchema>;
+
+export const TeamCreateMemberSchema = z
+  .object({
+    fullName: z
+      .string()
+      .trim()
+      .min(2, 'Please enter the team member full name')
+      .max(100, 'Full name must be under 100 characters'),
+    email: z
+      .string()
+      .trim()
+      .email('Please enter a valid work email address'),
+    role: z.enum(['admin', 'staff']),
+    creationMode: z.enum(['invite', 'temp_password']),
+    temporaryPassword: z.string().optional(),
+    requirePasswordChange: z.boolean().default(true),
+    sendSetupNotification: z.boolean().default(true),
+  })
+  .superRefine((data, ctx) => {
+    if (data.creationMode === 'temp_password') {
+      const check = StrongPasswordSchema.safeParse(data.temporaryPassword || '');
+      if (!check.success) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['temporaryPassword'],
+          message:
+            check.error.issues[0]?.message ||
+            'Temporary password must meet minimum complexity requirements',
+        });
+      }
+    }
+  });
+
+export type TeamCreateMemberInput = z.infer<typeof TeamCreateMemberSchema>;
+
+export const TeamResetTempPasswordSchema = z.object({
+  userId: z.string().uuid('Invalid member identifier'),
+  temporaryPassword: StrongPasswordSchema,
+  requirePasswordChange: z.boolean().default(true),
+});
+
+export type TeamResetTempPasswordInput = z.infer<typeof TeamResetTempPasswordSchema>;
 
 export const AccountDeletionRequestSchema = z.object({
   reason: z.string().trim().max(500, 'Reason must be under 500 characters').optional(),

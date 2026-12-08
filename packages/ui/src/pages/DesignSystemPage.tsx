@@ -98,15 +98,15 @@ export const DesignSystemPage: React.FC = () => {
           {/* Cards & Badges */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4">
             <Card variant="default">
-              <h4 className="text-sm font-bold text-white">Default Card</h4>
+              <h3 className="text-sm font-bold text-white">Default Card</h3>
               <p className="text-xs text-[#8D9FA4] mt-1">Standard dark container.</p>
             </Card>
             <Card variant="interactive">
-              <h4 className="text-sm font-bold text-white">Interactive Card</h4>
+              <h3 className="text-sm font-bold text-white">Interactive Card</h3>
               <p className="text-xs text-[#8D9FA4] mt-1">Hover lift and border glow.</p>
             </Card>
             <Card variant="paper">
-              <h4 className="text-sm font-bold text-[#142225]">Warm Paper Card</h4>
+              <h3 className="text-sm font-bold text-[#142225]">Warm Paper Card</h3>
               <p className="text-xs text-[#52676B] mt-1">Cream paper surface for storytelling.</p>
             </Card>
           </div>
@@ -116,9 +116,9 @@ export const DesignSystemPage: React.FC = () => {
             <Input label="Student Name" placeholder="e.g. Priya Sharma" />
             <Input label="Email Address" type="email" placeholder="priya@example.com" error="Please enter a valid email" />
             <div className="space-y-1.5">
-              <label className="block text-xs font-medium text-[#E1E8EA]">Target Pillar</label>
+              <label htmlFor="ds-target-pillar" className="block text-xs font-medium text-[#E1E8EA]">Target Pillar</label>
               <Select>
-                <SelectTrigger>
+                <SelectTrigger id="ds-target-pillar" aria-label="Target Pillar">
                   <SelectValue placeholder="Choose Pillar" />
                 </SelectTrigger>
                 <SelectContent>

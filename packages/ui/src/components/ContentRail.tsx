@@ -29,9 +29,9 @@ export const ContentRail: React.FC<ContentRailProps> = ({
     <section className={cn('relative py-6 space-y-4', className)}>
       <div className="flex items-end justify-between px-4 sm:px-6 lg:px-8">
         <div>
-          <h3 className="font-serif text-xl sm:text-2xl font-bold text-[#F8FAFA] tracking-tight">
+          <h2 className="font-serif text-xl sm:text-2xl font-bold text-[#F8FAFA] tracking-tight">
             {title}
-          </h3>
+          </h2>
           {subtitle && <p className="text-xs text-[#8D9FA4] mt-0.5">{subtitle}</p>}
         </div>
 

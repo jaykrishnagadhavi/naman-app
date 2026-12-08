@@ -5,5 +5,6 @@ export * from './catalog';
 export * from './urls';
 export * from './redirects';
 export * from './errors';
+export { isDev } from './env';
 export { cn, formatPaise, buildSrcSetString } from './utils';
 export { createLandingRestClient } from './postgrest-landing';

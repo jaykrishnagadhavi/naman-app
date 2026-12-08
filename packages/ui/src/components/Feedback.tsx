@@ -147,7 +147,12 @@ export const Toast: React.FC<ToastNotificationProps> = ({
         {description && <p className="text-[11px] text-[#8D9FA4]">{description}</p>}
       </div>
       {onClose && (
-        <button type="button" onClick={onClose} className="text-[#8D9FA4] hover:text-white text-xs">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Dismiss notification"
+          className="min-h-[28px] min-w-[28px] inline-flex items-center justify-center rounded text-[#98AAB0] hover:text-white text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+        >
           ✕
         </button>
       )}

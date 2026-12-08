@@ -136,16 +136,18 @@ export function resetBrowserClientsForTesting(): void {
 
 export interface ParsedAuthCallbackParams {
   code: string | null;
+  tokenHash: string | null;
   accessToken: string | null;
   refreshToken: string | null;
   error: string | null;
   errorDescription: string | null;
   type: string | null;
+  hasAuthParams: boolean;
 }
 
 /**
  * Extracts auth parameters from both search query and hash fragments.
- * Handles ?code=..., #access_token=..., #code=..., and error parameters.
+ * Handles ?code=..., ?token_hash=...&type=..., #access_token=..., #code=..., and error parameters.
  */
 export function parseAuthCallbackParams(search?: string, hash?: string): ParsedAuthCallbackParams {
   const s = search ?? (typeof window !== 'undefined' ? window.location.search : '');
@@ -155,23 +157,40 @@ export function parseAuthCallbackParams(search?: string, hash?: string): ParsedA
   const cleanHash = h.startsWith('#') ? h.slice(1) : h;
   const hashParams = new URLSearchParams(cleanHash);
 
+  const code = searchParams.get('code') || hashParams.get('code') || null;
+  const tokenHash = searchParams.get('token_hash') || hashParams.get('token_hash') || null;
+  const accessToken = searchParams.get('access_token') || hashParams.get('access_token') || null;
+  const refreshToken = searchParams.get('refresh_token') || hashParams.get('refresh_token') || null;
+  const error = searchParams.get('error') || hashParams.get('error') || null;
+  const errorDescription = searchParams.get('error_description') || hashParams.get('error_description') || null;
+  const type = searchParams.get('type') || hashParams.get('type') || null;
+
   return {
-    code: searchParams.get('code') || hashParams.get('code') || null,
-    accessToken: searchParams.get('access_token') || hashParams.get('access_token') || null,
-    refreshToken: searchParams.get('refresh_token') || hashParams.get('refresh_token') || null,
-    error: searchParams.get('error') || hashParams.get('error') || null,
-    errorDescription: searchParams.get('error_description') || hashParams.get('error_description') || null,
-    type: searchParams.get('type') || hashParams.get('type') || null,
+    code,
+    tokenHash,
+    accessToken,
+    refreshToken,
+    error,
+    errorDescription,
+    type,
+    hasAuthParams: Boolean(code || tokenHash || (accessToken && refreshToken)),
   };
 }
 
-// Module-level map of in-flight and completed exchange promises keyed by code.
+export function isRecoveryOrInviteAuthType(type: string | null | undefined): boolean {
+  const normalized = (type || '').trim().toLowerCase();
+  return normalized === 'recovery' || normalized === 'invite';
+}
+
+// Module-level map of in-flight and completed exchange promises keyed by code / tokenHash.
 // Guarantees that even across React Strict Mode double-mounts, only one network request is made.
 const exchangePromises = new Map<string, Promise<{ session: Session | null; error: AuthError | Error | null }>>();
 
 export interface ProcessOAuthCallbackOptions {
   supabase: TypedSupabaseClient;
   code?: string | null;
+  tokenHash?: string | null;
+  type?: string | null;
   accessToken?: string | null;
   refreshToken?: string | null;
   timeoutMs?: number;
@@ -186,12 +205,14 @@ export interface ProcessOAuthCallbackResult {
 }
 
 /**
- * Deterministically processes an OAuth PKCE code or token callback with single-exchange enforcement,
- * session polling for up to timeoutMs (default 10s), and resilient recovery.
+ * Deterministically processes an OAuth PKCE code, email OTP token_hash, or token fragment callback
+ * with single-exchange enforcement, session polling for up to timeoutMs (default 10s), and resilient recovery.
  */
 export async function processOAuthCallback({
   supabase,
   code = null,
+  tokenHash = null,
+  type = null,
   accessToken = null,
   refreshToken = null,
   timeoutMs = 10000,
@@ -204,7 +225,9 @@ export async function processOAuthCallback({
     onStage?.(stage);
   };
 
-  recordStage(`1_Init: code=${code ? 'present' : 'none'}, hash_tokens=${accessToken ? 'present' : 'none'}`);
+  recordStage(
+    `1_Init: code=${code ? 'present' : 'none'}, token_hash=${tokenHash ? 'present' : 'none'}, type=${type || 'none'}, hash_tokens=${accessToken ? 'present' : 'none'}`
+  );
 
   // CRITICAL: Synchronously register the in-flight exchange promise BEFORE any await
   // so that concurrent effects or React Strict Mode remounts immediately share the exact same promise.
@@ -244,24 +267,78 @@ export async function processOAuthCallback({
     } else {
       recordStage('2_RegisterExchange: synchronously reusing existing in-flight exchange promise');
     }
+  } else if (tokenHash && type) {
+    const validOtpTypes = ['signup', 'invite', 'magiclink', 'recovery', 'email_change', 'email'] as const;
+    const normalizedType = type.trim().toLowerCase();
+    const otpType = (validOtpTypes.includes(normalizedType as (typeof validOtpTypes)[number])
+      ? normalizedType
+      : 'recovery') as (typeof validOtpTypes)[number];
+    const otpKey = `${otpType}:${tokenHash}`;
+    inFlightPromise = exchangePromises.get(otpKey) || null;
+    if (!inFlightPromise) {
+      recordStage(`2_RegisterOtpVerify: verifying token_hash for type=${otpType}`);
+      inFlightPromise = (async () => {
+        try {
+          const res = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: otpType });
+          if (res.error) {
+            recordStage(`2_RegisterOtpVerify: response warning=${res.error.message}`);
+            const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+            if (session?.user) {
+              recordStage('2_RegisterOtpVerify: recovered active session despite warning');
+              return { session, error: null };
+            }
+            return { session: null, error: res.error };
+          }
+          recordStage('2_RegisterOtpVerify: response success');
+          return { session: res.data.session, error: null };
+        } catch (err) {
+          const errorObj = err instanceof Error ? err : new Error(String(err));
+          recordStage(`2_RegisterOtpVerify: exception=${errorObj.message}`);
+          return { session: null, error: errorObj };
+        }
+      })();
+      exchangePromises.set(otpKey, inFlightPromise);
+    } else {
+      recordStage('2_RegisterOtpVerify: reusing existing in-flight verifyOtp promise');
+    }
   }
 
-  // 1. If access_token and refresh_token were passed (e.g. from hash fragment), hydrate session
+  // 1. If access_token and refresh_token were passed (e.g. from hash fragment), hydrate session once
   if (accessToken && refreshToken) {
-    recordStage('3_SetSessionFromTokens: started');
-    try {
-      const { data, error } = await supabase.auth.setSession({
-        access_token: accessToken,
-        refresh_token: refreshToken,
-      });
-      if (error) {
-        recordStage(`3_SetSessionFromTokens: warning=${error.message}`);
-      } else if (data?.session) {
-        recordStage('3_SetSessionFromTokens: success');
-        return { success: true, session: data.session, error: null, stages };
-      }
-    } catch (err) {
-      recordStage(`3_SetSessionFromTokens: exception=${err instanceof Error ? err.message : String(err)}`);
+    const tokenKey = `hash:${accessToken.slice(0, 24)}:${refreshToken.slice(0, 12)}`;
+    let sessionPromise = exchangePromises.get(tokenKey);
+    if (!sessionPromise) {
+      recordStage('3_SetSessionFromTokens: initiating single setSession promise');
+      sessionPromise = (async () => {
+        try {
+          const { data, error } = await supabase.auth.setSession({
+            access_token: accessToken,
+            refresh_token: refreshToken,
+          });
+          if (error) {
+            recordStage(`3_SetSessionFromTokens: warning=${error.message}`);
+            const { data: { session } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+            if (session?.user) {
+              return { session, error: null };
+            }
+            return { session: null, error };
+          }
+          return { session: data?.session || null, error: null };
+        } catch (err) {
+          const errorObj = err instanceof Error ? err : new Error(String(err));
+          recordStage(`3_SetSessionFromTokens: exception=${errorObj.message}`);
+          return { session: null, error: errorObj };
+        }
+      })();
+      exchangePromises.set(tokenKey, sessionPromise);
+    } else {
+      recordStage('3_SetSessionFromTokens: reusing existing in-flight setSession promise');
+    }
+
+    const sessionResult = await sessionPromise;
+    if (sessionResult.session?.user) {
+      recordStage('3_SetSessionFromTokens: success');
+      return { success: true, session: sessionResult.session, error: null, stages };
     }
   }
 
@@ -343,8 +420,8 @@ export function stripAuthParamsFromUrl(): void {
     const url = new URL(window.location.href);
     let searchChanged = false;
 
-    // Remove OAuth query parameters
-    const queryParamsToRemove = ['code', 'error', 'error_description', 'error_code'];
+    // Remove OAuth / OTP / recovery query parameters
+    const queryParamsToRemove = ['code', 'token_hash', 'type', 'error', 'error_description', 'error_code'];
     for (const param of queryParamsToRemove) {
       if (url.searchParams.has(param)) {
         url.searchParams.delete(param);
@@ -357,7 +434,7 @@ export function stripAuthParamsFromUrl(): void {
     if (url.hash) {
       const cleanHash = url.hash.replace(/^#/, '');
       const hashParams = new URLSearchParams(cleanHash);
-      const hashParamsToRemove = ['access_token', 'refresh_token', 'code', 'error', 'error_description', 'type'];
+      const hashParamsToRemove = ['access_token', 'refresh_token', 'expires_at', 'expires_in', 'token_type', 'code', 'token_hash', 'error', 'error_description', 'type'];
       for (const param of hashParamsToRemove) {
         if (hashParams.has(param)) {
           hashParams.delete(param);

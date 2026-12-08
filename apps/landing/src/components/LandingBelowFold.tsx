@@ -115,7 +115,7 @@ export const LandingBelowFold: React.FC<LandingBelowFoldProps> = ({
 
       {/* 7. FEATURED & TRENDING CATALOG RAIL (Live DB Programs Only) */}
       {railPrograms.length > 0 && (
-        <section id="programs" className="py-16 border-b border-[var(--color-border,#1A373E)]">
+        <section id="programs" data-nav-surface="dark" className="scroll-mt-20 py-16 border-b border-[var(--color-border,#1A373E)]">
           <div className="max-w-7xl mx-auto">
             <ContentRail
               title="Featured Cohorts & Courses"
@@ -123,7 +123,7 @@ export const LandingBelowFold: React.FC<LandingBelowFoldProps> = ({
               action={
                 <a
                   href={getAppUrl('/explore')}
-                  className="rounded-lg border border-[var(--color-border,#1A373E)] px-3 py-1.5 text-xs font-semibold text-amber-500 hover:border-amber-500 transition-colors"
+                  className="rounded-lg border border-[var(--color-border,#1A373E)] px-3 py-1.5 text-xs font-semibold text-amber-400 hover:border-amber-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                 >
                   Browse Full Library &rarr;
                 </a>
@@ -418,7 +418,7 @@ export const LandingBelowFold: React.FC<LandingBelowFoldProps> = ({
 
       {/* 14. FAQ ACCORDION & FINAL CLOSING CTA */}
       {faqs.length > 0 && (
-        <section id="faq" className="py-20 bg-[var(--color-bg-base,#040C0E)] border-b border-[var(--color-border,#1A373E)]">
+        <section id="faq" data-nav-surface="dark" className="scroll-mt-20 py-20 bg-[var(--color-bg-base,#040C0E)] border-b border-[var(--color-border,#1A373E)]">
           <div className="max-w-3xl mx-auto px-4 sm:px-6 space-y-8">
             <div className="text-center space-y-2">
               <span className="text-xs font-semibold uppercase tracking-wider text-amber-500">

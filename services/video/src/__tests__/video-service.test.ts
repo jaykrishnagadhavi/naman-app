@@ -220,5 +220,19 @@ describe('Video Service: Security & Path Traversal Protections', () => {
     expect(segmentRegex.test('segment_001.ts\0.exe')).toBe(false);
     expect(segmentRegex.test('segment_001.mp4')).toBe(false);
   });
+
+  it('rejects tokens with expires_at = 0', () => {
+    const token = signUploadToken(
+      {
+        video_id: '00000000-0000-0000-0000-000000000001',
+        user_id: '11111111-1111-1111-1111-111111111111',
+        allowed_size: 10000,
+        expires_at: 0,
+      },
+      TOKEN_SECRET
+    );
+
+    expect(() => verifyUploadToken(token, TOKEN_SECRET)).toThrow('Missing valid expires_at');
+  });
 });
 

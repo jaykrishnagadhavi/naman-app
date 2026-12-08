@@ -105,6 +105,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             editor.isActive('heading', { level: 2 }) && 'bg-[#0E2024] text-amber-400 font-bold'
           )}
           title="Heading 2"
+          aria-label="Heading 2"
         >
           <Heading2 className="h-4 w-4" />
         </button>
@@ -116,6 +117,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             editor.isActive('heading', { level: 3 }) && 'bg-[#0E2024] text-amber-400 font-bold'
           )}
           title="Heading 3"
+          aria-label="Heading 3"
         >
           <Heading3 className="h-4 w-4" />
         </button>
@@ -130,6 +132,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             editor.isActive('bold') && 'bg-[#0E2024] text-amber-400 font-bold'
           )}
           title="Bold"
+          aria-label="Bold"
         >
           <Bold className="h-4 w-4" />
         </button>
@@ -141,6 +144,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             editor.isActive('italic') && 'bg-[#0E2024] text-amber-400 font-bold'
           )}
           title="Italic"
+          aria-label="Italic"
         >
           <Italic className="h-4 w-4" />
         </button>
@@ -155,6 +159,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             editor.isActive('bulletList') && 'bg-[#0E2024] text-amber-400'
           )}
           title="Bullet List"
+          aria-label="Bullet List"
         >
           <List className="h-4 w-4" />
         </button>
@@ -166,6 +171,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             editor.isActive('orderedList') && 'bg-[#0E2024] text-amber-400'
           )}
           title="Numbered List"
+          aria-label="Numbered List"
         >
           <ListOrdered className="h-4 w-4" />
         </button>
@@ -177,6 +183,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             editor.isActive('blockquote') && 'bg-[#0E2024] text-amber-400'
           )}
           title="Quote"
+          aria-label="Quote"
         >
           <Quote className="h-4 w-4" />
         </button>
@@ -191,6 +198,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             editor.isActive('link') && 'bg-[#0E2024] text-amber-400'
           )}
           title="Insert Link"
+          aria-label="Insert Link"
         >
           <LinkIcon className="h-4 w-4" />
         </button>
@@ -200,6 +208,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             onClick={() => editor.chain().focus().unsetLink().run()}
             className="rounded p-1.5 hover:bg-[#0E2024] text-red-400 hover:text-red-300 transition-colors"
             title="Remove Link"
+            aria-label="Remove Link"
           >
             <Unlink className="h-4 w-4" />
           </button>
@@ -212,6 +221,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             disabled={!editor.can().undo()}
             className="rounded p-1.5 hover:bg-[#0E2024] hover:text-white disabled:opacity-30 transition-colors"
             title="Undo"
+            aria-label="Undo"
           >
             <Undo className="h-4 w-4" />
           </button>
@@ -221,6 +231,7 @@ export const RichTextEditor: React.FC<RichTextEditorProps> = ({
             disabled={!editor.can().redo()}
             className="rounded p-1.5 hover:bg-[#0E2024] hover:text-white disabled:opacity-30 transition-colors"
             title="Redo"
+            aria-label="Redo"
           >
             <Redo className="h-4 w-4" />
           </button>

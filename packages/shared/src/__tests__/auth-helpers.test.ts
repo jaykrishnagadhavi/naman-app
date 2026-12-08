@@ -20,6 +20,8 @@ import {
   resetOAuthCallbackStateForTesting,
   stripAuthParamsFromUrl,
   evaluatePrivilegedAccess,
+  sanitizePostgrestSearch,
+  extractYouTubeVideoId,
   WEB_AUTH_STORAGE_KEY,
   ADMIN_AUTH_STORAGE_KEY,
   type TypedSupabaseClient,
@@ -211,6 +213,7 @@ describe('Zod Validation Schemas', () => {
       fullName: 'Aarav Patel',
       email: 'aarav@example.com',
       password: 'StrongPassword123!',
+      confirmPassword: 'StrongPassword123!',
       termsAccepted: true,
     });
     expect(valid.success).toBe(true);
@@ -219,6 +222,7 @@ describe('Zod Validation Schemas', () => {
       fullName: 'Aarav Patel',
       email: 'aarav@example.com',
       password: 'StrongPassword123!',
+      confirmPassword: 'StrongPassword123!',
       termsAccepted: false,
     });
     expect(missingTerms.success).toBe(false);
@@ -227,6 +231,7 @@ describe('Zod Validation Schemas', () => {
       fullName: 'Aarav Patel',
       email: 'aarav@example.com',
       password: 'short',
+      confirmPassword: 'short',
       termsAccepted: true,
     });
     expect(weakPassword.success).toBe(false);
@@ -886,6 +891,23 @@ describe('Admin Authorization Lifecycle Evaluator (evaluatePrivilegedAccess)', (
         allowedRoles: ['admin', 'staff'],
       })
     ).toBe('authorized');
+  });
+});
+
+describe('Security Input Sanitization Helpers', () => {
+  it('strips PostgREST filter operators and wildcards from search inputs', () => {
+    expect(sanitizePostgrestSearch('mindfulness')).toBe('mindfulness');
+    expect(sanitizePostgrestSearch('foo,status.eq.draft),title.ilike.%*_;("bar")')).toBe(
+      'foo status.eq.draft title.ilike. bar'
+    );
+    expect(sanitizePostgrestSearch('   ')).toBe('');
+  });
+
+  it('extracts valid 11-char YouTube video IDs and rejects spoofed host URLs', () => {
+    expect(extractYouTubeVideoId('https://www.youtube.com/watch?v=dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ');
+    expect(extractYouTubeVideoId('https://youtu.be/dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ');
+    expect(extractYouTubeVideoId('https://evil.youtube.com.example.com/watch?v=dQw4w9WgXcQ')).toBeNull();
+    expect(extractYouTubeVideoId('javascript:alert(1)')).toBeNull();
   });
 });
 

@@ -40,11 +40,25 @@ export const PosterCard: React.FC<PosterCardProps> = ({
 }) => {
   const isPoster = aspectRatio === '2:3';
 
+  const interactiveProps = onSelect
+    ? {
+        role: 'button' as const,
+        tabIndex: 0,
+        onClick: onSelect,
+        onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onSelect();
+          }
+        },
+      }
+    : {};
+
   return (
     <div
-      onClick={onSelect}
+      {...interactiveProps}
       className={cn(
-        'group relative flex flex-col overflow-hidden rounded-xl border border-[#1A373E] bg-[#0E2024] transition-all duration-300 hover:border-amber-500/50 hover:shadow-lift hover:-translate-y-1.5 cursor-pointer select-none',
+        'group relative flex flex-col overflow-hidden rounded-xl border border-[#1A373E] bg-[#0E2024] motion-safe:transition-all duration-300 hover:border-amber-500/50 hover:shadow-lift motion-safe:hover:-translate-y-1.5 cursor-pointer select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500',
         isPoster ? 'w-48 sm:w-56' : 'w-64 sm:w-72',
         className
       )}
@@ -108,9 +122,9 @@ export const PosterCard: React.FC<PosterCardProps> = ({
               {category}
             </span>
           )}
-          <h4 className="font-serif text-sm font-semibold text-[#F8FAFA] line-clamp-2 group-hover:text-amber-400 transition-colors">
+          <h3 className="font-serif text-sm font-semibold text-[#F8FAFA] line-clamp-2 group-hover:text-amber-400 transition-colors">
             {title}
-          </h4>
+          </h3>
         </div>
 
         <div className="flex items-center justify-between pt-1 border-t border-[#1A373E]/60 text-xs">

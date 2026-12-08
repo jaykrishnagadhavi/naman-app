@@ -4,7 +4,10 @@ import {
   Badge,
   Button,
   ErrorDetailsAlert,
+  TotpEnrollmentManager,
+  sanitizeRichText,
 } from '@abrainoconscious/ui';
+import { AdminPasswordSecurityCard } from '../components/AdminPasswordSecurityCard';
 import {
   fetchSiteSettings,
   updateSiteSettings,
@@ -119,32 +122,32 @@ export const AdminSettingsPage: React.FC = () => {
     logo_url: '',
     favicon_url: '',
     support_email: `support@${getRootDomain()}`,
-    support_whatsapp: '+919876543210',
+    support_whatsapp: '',
     social_links: {
       youtube: 'https://youtube.com/@abrainoconscious',
       instagram: 'https://instagram.com/abrainoconscious',
       twitter: 'https://x.com/abrainoconscious',
       linkedin: 'https://linkedin.com/company/abrainoconscious',
     },
-    channel_subscriber_count: 12500,
+    channel_subscriber_count: 0,
 
     gst_enabled: false,
     gst_number: '',
     gst_rate_percent: 18,
     invoice_details: {
-      company_name: 'ABrainoConscious Media Pvt Ltd',
-      address: '108 Mindful Way, Koramangala',
-      city: 'Bengaluru',
-      state: 'Karnataka',
-      pincode: '560034',
-      pan: 'ABCDE1234F',
+      company_name: '',
+      address: '',
+      city: '',
+      state: '',
+      pincode: '',
+      pan: '',
     },
     currency_display: 'INR',
 
-    terms_html: `<h2>Terms of Service</h2><p>Welcome to ABrainoConscious. By accessing or enrolling in any program, challenge, or digital course on this platform, you agree to comply with and be bound by the following terms.</p><h3>1. Intellectual Property & Anti-Piracy</h3><p>All video sessions, daily challenge frameworks, and guided practices are proprietary to ABrainoConscious. Any redistribution, unauthorized recording, screen capture, or commercial broadcasting will lead to immediate account termination and legal action under the Indian Copyright Act, 1957.</p><h3>2. Conduct & Cohort Etiquette</h3><p>Participants are expected to treat peers and facilitators with dignity. Harassment, spamming, or disruptive behavior during live sessions will result in permanent removal without refund.</p>`,
-    privacy_html: `<h2>Privacy Policy</h2><p>At ABrainoConscious, protecting your personal wellness journey and personal identity is paramount. This policy outlines how we collect, store, and process your data.</p><h3>1. Information We Collect</h3><p>We collect your name, email address, WhatsApp number for session reminders, and progress logs. We do not sell your personal data to any third-party advertisers or brokers.</p><h3>2. Right to Erasure</h3><p>Under our student privacy charter, you have the right to request full account and data deletion at any time via your account settings.</p>`,
-    refund_policy_html: `<h2>Refund & Cancellation Policy</h2><p>All live cohorts and daily challenges are high-commitment transformational experiences with limited batch sizes.</p><h3>1. Cohort Programs</h3><p>Refund requests submitted at least 48 hours prior to Day 1 of the cohort are eligible for a 100% refund (minus payment processing fees). Once the cohort commences, no refunds will be issued.</p><h3>2. Technical Difficulties</h3><p>If you experience verified platform disruptions preventing live participation, our team will provide alternate recording access or cohort rollover options.</p>`,
-    medical_disclaimer_html: `<div class="p-4 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200"><strong>Important Medical & Health Notice:</strong> All programs, challenges, mental clarity protocols, and audio/video resources provided by ABrainoConscious are strictly educational and for personal wellness enhancement. They are not intended as medical therapy, psychiatric treatment, clinical diagnosis, or a substitute for professional mental healthcare. If you are experiencing acute psychological distress, please consult a licensed psychiatrist or call a verified mental health helpline immediately.</div>`,
+    terms_html: `<p><strong>Status: DRAFT — To be reviewed by Naman and legal counsel before paid launch.</strong></p><h2>Terms of Service</h2><p>All programs and challenges on ABrainoConscious are strictly educational and do not provide therapy, diagnosis, medical advice, or guaranteed academic/income outcomes.</p>`,
+    privacy_html: `<p><strong>Status: DRAFT — To be reviewed by Naman and legal counsel before paid launch.</strong></p><h2>Privacy Policy</h2><p>We collect your name, email address, optional phone number for session reminders, and course progress. We do not run third-party advertising trackers or sell personal data. You may request account deletion at any time via Profile settings or support email.</p>`,
+    refund_policy_html: `<p><strong>Status: DRAFT — To be reviewed by Naman and legal counsel before paid launch.</strong></p><h2>Refund &amp; Cancellation Policy</h2><p>Online paid checkout is currently paused while only free introductory challenges are open. Verified refund terms will be published prior to enabling paid enrolment.</p>`,
+    medical_disclaimer_html: `<p><strong>Important Educational &amp; Health Notice:</strong> All programs, challenges, and resources provided by ABrainoConscious are strictly educational and for personal self-growth. They are not medical therapy, psychiatric treatment, clinical diagnosis, or a substitute for professional healthcare.</p>`,
 
     support_helplines: [
       {
@@ -152,21 +155,21 @@ export const AdminSettingsPage: React.FC = () => {
         number: '14416',
         hours: '24/7',
         region: 'India (National Toll-Free)',
-        verified: true,
+        verified: false,
       },
       {
         name: 'KIRAN National Helpline',
         number: '1800-599-0019',
         hours: '24/7',
         region: 'India (13 Languages)',
-        verified: true,
+        verified: false,
       },
       {
         name: 'Vandrevala Foundation',
         number: '+91 9999 666 555',
         hours: '24/7',
         region: 'Pan-India',
-        verified: true,
+        verified: false,
       },
     ],
 
@@ -336,6 +339,10 @@ export const AdminSettingsPage: React.FC = () => {
 
       const payload: SiteSettingsFormValues = {
         ...form,
+        terms_html: sanitizeRichText(form.terms_html),
+        privacy_html: sanitizeRichText(form.privacy_html),
+        refund_policy_html: sanitizeRichText(form.refund_policy_html),
+        medical_disclaimer_html: sanitizeRichText(form.medical_disclaimer_html),
         allowed_live_link_hosts: hostsArray,
       };
 
@@ -366,7 +373,7 @@ export const AdminSettingsPage: React.FC = () => {
       number: '1800-000-0000',
       hours: '24/7',
       region: 'India',
-      verified: true,
+      verified: false,
     };
     setForm((prev) => ({
       ...prev,
@@ -542,8 +549,9 @@ export const AdminSettingsPage: React.FC = () => {
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                   <div>
-                    <label className="block text-[#8D9FA4] font-medium mb-1">Brand Name *</label>
+                    <label htmlFor="settings-brand-name" className="block text-[#8D9FA4] font-medium mb-1">Brand Name *</label>
                     <input
+                      id="settings-brand-name"
                       type="text"
                       value={form.brand_name}
                       onChange={(e) => setForm({ ...form, brand_name: e.target.value })}
@@ -552,11 +560,13 @@ export const AdminSettingsPage: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="block text-[#8D9FA4] font-medium mb-1">
-                      YouTube Subscriber Count
+                    <label htmlFor="settings-subscriber-count" className="block text-[#8D9FA4] font-medium mb-1">
+                      YouTube Subscriber Count (shown only if &gt; 0)
                     </label>
                     <input
+                      id="settings-subscriber-count"
                       type="number"
+                      min={0}
                       value={form.channel_subscriber_count}
                       onChange={(e) =>
                         setForm({ ...form, channel_subscriber_count: parseInt(e.target.value, 10) || 0 })
@@ -565,8 +575,9 @@ export const AdminSettingsPage: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label className="block text-[#8D9FA4] font-medium mb-1">Logo URL</label>
+                    <label htmlFor="settings-logo-url" className="block text-[#8D9FA4] font-medium mb-1">Logo URL</label>
                     <input
+                      id="settings-logo-url"
                       type="url"
                       placeholder="https://..."
                       value={form.logo_url || ''}
@@ -1199,11 +1210,14 @@ export const AdminSettingsPage: React.FC = () => {
                       Admins will see a 2-minute countdown warning before being automatically signed out.
                     </span>
                   </div>
-                  <div>
-                    <label className="block text-[#8D9FA4] font-medium mb-1">Multi-Factor Authentication</label>
+                  <div className="space-y-4">
+                    <label className="block text-[#8D9FA4] font-medium mb-1">
+                      Multi-Factor Authentication & Password Security
+                    </label>
+                    <TotpEnrollmentManager />
+                    <AdminPasswordSecurityCard />
                     <div className="p-3 rounded-xl border border-[#1A373E] bg-[#040C0E] text-xs text-[#8D9FA4]">
-                      TOTP 2-Step Verification is strongly recommended for all super administrators. Check your
-                      Supabase Auth dashboard to enforce MFA globally.
+                      Two-Step Verification (TOTP 2FA) is strongly recommended for administrators. Enrollment is optional and never locks out accounts that authenticate with Google OAuth.
                     </div>
                   </div>
                 </div>

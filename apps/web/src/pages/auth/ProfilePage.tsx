@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   useAuth,
+  PasswordStrengthMeter,
   Button,
   Dialog,
   DialogContent,
@@ -15,6 +16,8 @@ import {
   ProfileUpdateSchema,
   ChangePasswordSchema,
   AccountDeletionRequestSchema,
+  PASSWORD_MIN_LENGTH,
+  mapAuthError,
   type GrowthPillar,
   listStudentDevices,
   removeStudentDevice,
@@ -35,14 +38,30 @@ import {
   HeartHandshake,
   Brain,
   GraduationCap,
-  Laptop
+  Laptop,
+  Eye,
+  EyeOff
 } from 'lucide-react';
-import { isWebVideoCoursesEnabled } from '../../lib/env';
+import { isWebEmailAuthEnabled, isWebVideoCoursesEnabled } from '../../lib/env';
 
 export const ProfilePage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { user, profile, supabase, refreshProfile, signOut, signOutEverywhere, updatePassword } = useAuth();
   const videoCoursesEnabled = isWebVideoCoursesEnabled();
+  const emailAuthEnabled = isWebEmailAuthEnabled();
+  const [emailChangedNotice, setEmailChangedNotice] = useState(
+    () => searchParams.get('email_changed') === '1'
+  );
+
+  useEffect(() => {
+    if (searchParams.get('email_changed') === '1') {
+      setEmailChangedNotice(true);
+      const next = new URLSearchParams(searchParams);
+      next.delete('email_changed');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   // Basic Profile Edit
   const [fullName, setFullName] = useState('');
@@ -57,11 +76,15 @@ export const ProfilePage: React.FC = () => {
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
 
-  // Change Password
+  // Change / Set Password
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
-  const [passwordSuccess, setPasswordSuccess] = useState(false);
+  const [passwordSuccess, setPasswordSuccess] = useState<string | null>(null);
   const [passwordError, setPasswordError] = useState<string | null>(null);
 
   // Account Deletion Request
@@ -222,16 +245,21 @@ export const ProfilePage: React.FC = () => {
       return;
     }
 
-    // Validate type
-    const validMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
-    if (!validMimes.includes(file.type)) {
+    // Validate type via strict MIME-to-extension map (never trust file.name suffix)
+    const MIME_TO_EXT: Record<string, string> = {
+      'image/jpeg': 'jpg',
+      'image/png': 'png',
+      'image/webp': 'webp',
+      'image/avif': 'avif',
+    };
+    const ext = MIME_TO_EXT[file.type];
+    if (!ext) {
       setAvatarError('Avatar must be a JPEG, PNG, WebP, or AVIF image.');
       return;
     }
 
     setUploadingAvatar(true);
     try {
-      const ext = file.name.split('.').pop() || 'jpg';
       const filePath = `${user.id}/${Date.now()}.${ext}`;
 
       const { error: uploadError } = await supabase.storage
@@ -273,30 +301,71 @@ export const ProfilePage: React.FC = () => {
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPasswordError(null);
-    setPasswordSuccess(false);
+    setPasswordSuccess(null);
 
-    const validation = ChangePasswordSchema.safeParse({ newPassword, confirmPassword });
+    if (!isGoogleOnly && !currentPassword) {
+      setPasswordError('Please enter your current password to verify this change.');
+      return;
+    }
+
+    const validation = ChangePasswordSchema.safeParse({
+      currentPassword: isGoogleOnly ? undefined : currentPassword,
+      newPassword,
+      confirmPassword,
+    });
     if (!validation.success) {
-      setPasswordError(validation.error.issues[0]?.message || 'Please verify passwords.');
+      setPasswordError(validation.error.issues[0]?.message || 'Please verify your password inputs.');
+      return;
+    }
+
+    if (!isGoogleOnly && currentPassword === newPassword) {
+      setPasswordError('Your new password must be different from your current password.');
       return;
     }
 
     setSavingPassword(true);
     try {
+      // Existing email/password holders must confirm their current password before changing it.
+      if (!isGoogleOnly) {
+        const accountEmail = user?.email?.trim();
+        if (!accountEmail) {
+          setPasswordError('No verified email address was found on your account.');
+          setSavingPassword(false);
+          return;
+        }
+        const { error: verifyErr } = await supabase.auth.signInWithPassword({
+          email: accountEmail,
+          password: currentPassword,
+        });
+        if (verifyErr) {
+          setPasswordError('Current password is incorrect.');
+          setSavingPassword(false);
+          return;
+        }
+      }
+
       const { error } = await updatePassword(newPassword);
       if (error) {
-        setPasswordError(error.message);
+        setPasswordError(mapAuthError(error));
         setSavingPassword(false);
         return;
       }
 
-      setPasswordSuccess(true);
+      await refreshProfile();
+      setPasswordSuccess(
+        isGoogleOnly
+          ? 'Password added to your account. You can now sign in with either Google or your email and password.'
+          : 'Password successfully updated.'
+      );
+      setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      setShowCurrentPassword(false);
+      setShowNewPassword(false);
+      setShowConfirmPassword(false);
       setSavingPassword(false);
-      setTimeout(() => setPasswordSuccess(false), 3000);
     } catch (err) {
-      setPasswordError(err instanceof Error ? err.message : 'Failed to update password.');
+      setPasswordError(mapAuthError(err as Error));
       setSavingPassword(false);
     }
   };
@@ -362,6 +431,22 @@ export const ProfilePage: React.FC = () => {
           Manage your personal details, learning pillar focus, security credentials, and session controls.
         </p>
       </div>
+
+      {emailChangedNotice && (
+        <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-300 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
+            <span>Your account email address has been updated and verified.</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setEmailChangedNotice(false)}
+            className="text-emerald-200 hover:text-white underline underline-offset-2 shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {/* 1. Profile & Avatar Card */}
       <div className="rounded-2xl border border-[#1A373E] bg-[#081619] p-6 sm:p-8 space-y-6">
@@ -532,21 +617,23 @@ export const ProfilePage: React.FC = () => {
         </div>
       </div>
 
-      {/* 3. Password Management (Hidden for Google-only users) */}
-      {!isGoogleOnly && (
+      {/* 3. Password Management (Supports password update AND attaching a password for Google-only students) */}
+      {(!isGoogleOnly || emailAuthEnabled) && (
         <div className="rounded-2xl border border-[#1A373E] bg-[#081619] p-6 sm:p-8 space-y-4">
           <h2 className="font-serif text-lg font-bold text-white flex items-center gap-2">
             <KeyRound className="h-5 w-5 text-amber-500" />
-            <span>Change Password</span>
+            <span>{isGoogleOnly ? 'Set Account Password' : 'Change Password'}</span>
           </h2>
-          <p className="text-xs text-[#8D9FA4]">
-            Update your account password. Must be at least 8 characters.
+          <p className="text-xs text-[#8D9FA4] leading-relaxed">
+            {isGoogleOnly
+              ? `You currently sign in with Google. Add a password (minimum ${PASSWORD_MIN_LENGTH} characters with upper, lower, number, and symbol) to enable email sign-in on this same account without creating a duplicate profile.`
+              : `Update your account password. Verify your current password and choose a new password with at least ${PASSWORD_MIN_LENGTH} characters, including uppercase, lowercase, number, and special character.`}
           </p>
 
           {passwordSuccess && (
             <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 text-xs text-emerald-300 flex items-center gap-2">
               <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0" />
-              <span>Password successfully updated.</span>
+              <span>{passwordSuccess}</span>
             </div>
           )}
 
@@ -557,25 +644,82 @@ export const ProfilePage: React.FC = () => {
             </div>
           )}
 
-          <form onSubmit={handleChangePassword} className="space-y-4 max-w-md">
+          <form onSubmit={handleChangePassword} noValidate className="space-y-4 max-w-md">
+            {!isGoogleOnly && (
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label htmlFor="profile-current-password" className="block text-xs font-semibold text-white">
+                    Current Password
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPassword((prev) => !prev)}
+                    className="text-[11px] text-[#8D9FA4] hover:text-white flex items-center gap-1"
+                  >
+                    {showCurrentPassword ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                    <span>{showCurrentPassword ? 'Hide' : 'Show'}</span>
+                  </button>
+                </div>
+                <input
+                  id="profile-current-password"
+                  type={showCurrentPassword ? 'text' : 'password'}
+                  required
+                  autoComplete="current-password"
+                  placeholder="Enter current password"
+                  value={currentPassword}
+                  onChange={(e) => setCurrentPassword(e.target.value)}
+                  className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#556B71] focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+            )}
+
             <div className="space-y-1">
-              <label className="block text-xs font-semibold text-white">New Password</label>
+              <div className="flex items-center justify-between">
+                <label htmlFor="profile-new-password" className="block text-xs font-semibold text-white">
+                  {isGoogleOnly ? 'Account Password' : 'New Password'}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowNewPassword((prev) => !prev)}
+                  className="text-[11px] text-[#8D9FA4] hover:text-white flex items-center gap-1"
+                >
+                  {showNewPassword ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                  <span>{showNewPassword ? 'Hide' : 'Show'}</span>
+                </button>
+              </div>
               <input
-                type="password"
+                id="profile-new-password"
+                type={showNewPassword ? 'text' : 'password'}
                 required
-                placeholder="At least 8 characters"
+                autoComplete="new-password"
+                placeholder={`Minimum ${PASSWORD_MIN_LENGTH} characters`}
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#556B71] focus:border-amber-500 focus:outline-none"
               />
+              <PasswordStrengthMeter password={newPassword} />
             </div>
 
             <div className="space-y-1">
-              <label className="block text-xs font-semibold text-white">Confirm New Password</label>
+              <div className="flex items-center justify-between">
+                <label htmlFor="profile-confirm-password" className="block text-xs font-semibold text-white">
+                  {isGoogleOnly ? 'Confirm Account Password' : 'Confirm New Password'}
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword((prev) => !prev)}
+                  className="text-[11px] text-[#8D9FA4] hover:text-white flex items-center gap-1"
+                >
+                  {showConfirmPassword ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                  <span>{showConfirmPassword ? 'Hide' : 'Show'}</span>
+                </button>
+              </div>
               <input
-                type="password"
+                id="profile-confirm-password"
+                type={showConfirmPassword ? 'text' : 'password'}
                 required
-                placeholder="Re-enter new password"
+                autoComplete="new-password"
+                placeholder="Re-enter password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#556B71] focus:border-amber-500 focus:outline-none"
@@ -583,7 +727,11 @@ export const ProfilePage: React.FC = () => {
             </div>
 
             <Button type="submit" variant="primary" size="sm" disabled={savingPassword}>
-              {savingPassword ? 'Updating...' : 'Update Password'}
+              {savingPassword
+                ? 'Saving...'
+                : isGoogleOnly
+                  ? 'Set Password'
+                  : 'Update Password'}
             </Button>
           </form>
         </div>

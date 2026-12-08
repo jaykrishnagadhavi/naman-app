@@ -1,26 +1,22 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
 import { z } from "https://esm.sh/zod@3.22.4";
+import { buildCorsHeaders, isOriginAllowed } from "../_shared/video-tokens.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 const VIDEO_DOMAIN = Deno.env.get("VITE_VIDEO_DOMAIN") || Deno.env.get("VIDEO_DOMAIN") || "http://localhost:8090";
-const SERVICE_ROLE_TOKEN = Deno.env.get("SERVICE_ROLE_TOKEN") || "internal-dev-service-token";
-const ROOT_DOMAIN = Deno.env.get("VITE_ROOT_DOMAIN") || "abrainoconscious.com";
+const SERVICE_ROLE_TOKEN = Deno.env.get("SERVICE_ROLE_TOKEN") || "";
+const ROOT_DOMAIN =
+  Deno.env.get("ROOT_DOMAIN") ||
+  Deno.env.get("VITE_ROOT_DOMAIN") ||
+  "abrainoconscious.com";
 
-function getCorsHeaders(origin: string | null): HeadersInit {
-  const isAllowed =
-    !origin ||
-    origin.includes("localhost") ||
-    origin.includes("127.0.0.1") ||
-    (ROOT_DOMAIN && origin.endsWith(ROOT_DOMAIN));
-
-  return {
-    "Access-Control-Allow-Origin": isAllowed && origin ? origin : "*",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Content-Type": "application/json",
-  };
+function jsonResponse(body: unknown, status: number, corsHeaders: Record<string, string>) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
 }
 
 const RequestSchema = z.object({
@@ -30,17 +26,25 @@ const RequestSchema = z.object({
 
 serve(async (req) => {
   const origin = req.headers.get("origin");
-  const corsHeaders = getCorsHeaders(origin);
+  const corsHeaders = buildCorsHeaders(origin, ROOT_DOMAIN);
 
   if (req.method === "OPTIONS") {
+    if (origin && !isOriginAllowed(origin, ROOT_DOMAIN)) {
+      return new Response("Forbidden origin", { status: 403, headers: corsHeaders });
+    }
     return new Response("ok", { headers: corsHeaders });
   }
 
+  if (origin && !isOriginAllowed(origin, ROOT_DOMAIN)) {
+    return jsonResponse({ error: "Origin not allowed" }, 403, corsHeaders);
+  }
+
   if (req.method !== "POST") {
-    return new Response(JSON.stringify({ error: "Method not allowed" }), {
-      status: 405,
-      headers: corsHeaders,
-    });
+    return jsonResponse({ error: "Method not allowed" }, 405, corsHeaders);
+  }
+
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !SERVICE_ROLE_TOKEN) {
+    return jsonResponse({ error: "Service misconfigured" }, 500, corsHeaders);
   }
 
   try {
@@ -56,31 +60,37 @@ serve(async (req) => {
       auth: { persistSession: false },
     });
 
-    const jwt = authHeader.replace("Bearer ", "").trim();
+    const jwt = authHeader.replace(/^Bearer\s+/i, "").trim();
+    if (!jwt) {
+      return jsonResponse({ error: "Invalid session token" }, 401, corsHeaders);
+    }
     const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(jwt);
 
     if (authError || !user) {
-      return new Response(JSON.stringify({ error: "Invalid session token" }), {
-        status: 401,
-        headers: corsHeaders,
-      });
+      return jsonResponse({ error: "Invalid session token" }, 401, corsHeaders);
     }
 
-    // Role verification
+    // Role verification: permanent video & HLS purge requires administrator privileges
     const { data: profile, error: profileError } = await supabaseAdmin
       .from("profiles")
       .select("role, is_blocked")
       .eq("id", user.id)
       .single();
 
-    if (profileError || !profile || profile.is_blocked || (profile.role !== "admin" && profile.role !== "staff")) {
-      return new Response(
-        JSON.stringify({ error: "Unauthorized: administrator or staff role required" }),
-        { status: 403, headers: corsHeaders }
+    if (profileError || !profile || profile.is_blocked || profile.role !== "admin") {
+      return jsonResponse(
+        { error: "Unauthorized: administrator role required" },
+        403,
+        corsHeaders
       );
     }
 
-    const rawBody = await req.json();
+    let rawBody: unknown;
+    try {
+      rawBody = await req.json();
+    } catch {
+      return jsonResponse({ error: "Invalid JSON payload" }, 400, corsHeaders);
+    }
     const parseResult = RequestSchema.safeParse(rawBody);
 
     if (!parseResult.success) {
@@ -125,9 +135,9 @@ serve(async (req) => {
       }
     }
 
-    // Call video-api ops endpoint to delete files from disk
+    // Call video-api ops endpoint to delete files from disk before purging DB records
     try {
-      const opsUrl = `${VIDEO_DOMAIN}/ops/delete-video`;
+      const opsUrl = `${VIDEO_DOMAIN.replace(/\/+$/, "")}/ops/delete-video`;
       const opsRes = await fetch(opsUrl, {
         method: "POST",
         headers: {
@@ -138,10 +148,20 @@ serve(async (req) => {
       });
 
       if (!opsRes.ok) {
-        console.warn(`[delete-video] Ops endpoint responded with status ${opsRes.status}`);
+        console.error(`[delete-video] Ops endpoint rejected deletion with status ${opsRes.status}`);
+        return jsonResponse(
+          { error: "Video storage deletion failed; database record preserved" },
+          502,
+          corsHeaders
+        );
       }
-    } catch (err) {
-      console.warn(`[delete-video] Warning connecting to video-api ops endpoint:`, err);
+    } catch (err: unknown) {
+      console.error("[delete-video] Failed connecting to video-api ops endpoint:", err instanceof Error ? err.message : err);
+      return jsonResponse(
+        { error: "Video storage service unavailable; database record preserved" },
+        502,
+        corsHeaders
+      );
     }
 
     // Remove DB references & keys
@@ -169,18 +189,21 @@ serve(async (req) => {
       console.error("Failed to record delete_video audit log:", auditErr);
     }
 
-    return new Response(
-      JSON.stringify({
+    return jsonResponse(
+      {
         success: true,
         video_id,
         message: "Video deleted successfully",
-      }),
-      { status: 200, headers: corsHeaders }
+      },
+      200,
+      corsHeaders
     );
-  } catch (err: any) {
-    return new Response(
-      JSON.stringify({ error: err.message || "Internal server error" }),
-      { status: 500, headers: corsHeaders }
+  } catch (err: unknown) {
+    console.error("[delete-video] Internal error:", err instanceof Error ? err.message : err);
+    return jsonResponse(
+      { error: "Internal server error" },
+      500,
+      corsHeaders
     );
   }
 });

@@ -5,6 +5,7 @@ import {
   sanitizeRedirectPath,
   mapAuthError,
   parseAuthCallbackParams,
+  isRecoveryOrInviteAuthType,
   processOAuthCallback,
   stripAuthParamsFromUrl,
   evaluatePrivilegedAccess,
@@ -16,7 +17,7 @@ import { Sparkles, AlertCircle, ShieldAlert, ArrowRight, LogOut, Clock, ChevronD
 export const AdminAuthCallbackPage: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { supabase, signOut, refreshProfileResult } = useAuth();
+  const { supabase, signOut, refreshProfileResult, passwordRecoveryPending } = useAuth();
 
   const [searchParams] = useState(() => new URLSearchParams(location.search));
   const nextParam = sanitizeRedirectPath(searchParams.get('next'), '/');
@@ -36,12 +37,13 @@ export const AdminAuthCallbackPage: React.FC = () => {
     async (
       userId: string,
       options: {
+        authType?: string | null;
         isCancelledCheck: () => boolean;
         logStage: (stage: string) => void;
         performNavigation: (target: string) => void;
       }
     ) => {
-      const { isCancelledCheck, logStage, performNavigation } = options;
+      const { authType = null, isCancelledCheck, logStage, performNavigation } = options;
 
       logStage('Stage 5: Retrieving authenticated user profile and waiting for completion');
       const profileOutcome = await refreshProfileResult(userId);
@@ -90,24 +92,59 @@ export const AdminAuthCallbackPage: React.FC = () => {
         return;
       }
 
-      // Stage 6: Check MFA authenticator assurance level
+      const mustChangePassword = Boolean(
+        (profileOutcome.profile as { must_change_password?: boolean }).must_change_password
+      );
+      if (
+        isRecoveryOrInviteAuthType(authType) ||
+        searchParams.get('mode') === 'recovery' ||
+        searchParams.get('mode') === 'invite' ||
+        passwordRecoveryPending ||
+        mustChangePassword
+      ) {
+        const modeQuery =
+          authType === 'invite'
+            ? '?mode=invite'
+            : mustChangePassword
+            ? '?required=1'
+            : '?mode=recovery';
+        logStage(`Stage 6: Routing authorized ${profileOutcome.profile.role} to /reset-password${modeQuery}`);
+        performNavigation(`/reset-password${modeQuery}`);
+        return;
+      }
+
+      // Stage 6: Check MFA authenticator assurance level (fail closed on error)
       logStage('Stage 6: Checking MFA AAL status');
       try {
-        const { data: mfaData } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-        if (mfaData && mfaData.nextLevel === 'aal2' && mfaData.currentLevel === 'aal1') {
+        const { data: mfaData, error: mfaErr } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (mfaErr || !mfaData) {
+          logStage(`Stage 6 MFA check failed: ${mfaErr?.message || 'missing data'}`);
+          setErrorMessage(mfaErr?.message || 'Could not verify MFA assurance status.');
+          if (!isCancelledCheck()) {
+            setOutcome('profile_error');
+          }
+          return;
+        }
+        if (mfaData.nextLevel === 'aal2' && mfaData.currentLevel === 'aal1') {
           const mfaTarget = `/login?next=${encodeURIComponent(nextParam)}&mfa=required`;
           logStage(`Redirecting to MFA prompt -> ${mfaTarget}`);
           performNavigation(mfaTarget);
           return;
         }
       } catch (mfaErr) {
-        logStage(`MFA check notice: ${mfaErr instanceof Error ? mfaErr.message : String(mfaErr)}`);
+        const msg = mfaErr instanceof Error ? mfaErr.message : String(mfaErr);
+        logStage(`MFA check error: ${msg}`);
+        setErrorMessage(msg);
+        if (!isCancelledCheck()) {
+          setOutcome('profile_error');
+        }
+        return;
       }
 
       logStage(`Stage 7: Authorized ${profileOutcome.profile.role}; redirecting to -> ${nextParam}`);
       performNavigation(nextParam);
     },
-    [refreshProfileResult, signOut, supabase, nextParam]
+    [refreshProfileResult, signOut, supabase, nextParam, passwordRecoveryPending, searchParams]
   );
 
   useEffect(() => {
@@ -149,11 +186,13 @@ export const AdminAuthCallbackPage: React.FC = () => {
           }
         }
 
-        // Deterministically process OAuth code with 12s maximum window
+        // Deterministically process OAuth code, OTP token_hash, or token fragment with 12s window
         logStage('Stage 2: Initiating processOAuthCallback with single-exchange guard');
         const result = await processOAuthCallback({
           supabase,
           code: parsed.code,
+          tokenHash: parsed.tokenHash,
+          type: parsed.type,
           accessToken: parsed.accessToken,
           refreshToken: parsed.refreshToken,
           timeoutMs: 12000,
@@ -198,6 +237,7 @@ export const AdminAuthCallbackPage: React.FC = () => {
         logStage(`Stage 4: Session confirmed for admin user ID: ${currentSession.user.id}`);
 
         await verifyProfileAndProceed(currentSession.user.id, {
+          authType: parsed.type,
           isCancelledCheck: () => isCancelled,
           logStage,
           performNavigation,
@@ -209,7 +249,9 @@ export const AdminAuthCallbackPage: React.FC = () => {
         try {
           const { data: { session: recoverySession } } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
           if (recoverySession?.user && !isCancelled) {
+            const parsed = parseAuthCallbackParams(location.search, location.hash);
             await verifyProfileAndProceed(recoverySession.user.id, {
+              authType: parsed.type,
               isCancelledCheck: () => isCancelled,
               logStage,
               performNavigation,
@@ -246,6 +288,7 @@ export const AdminAuthCallbackPage: React.FC = () => {
       }
 
       await verifyProfileAndProceed(activeSession.user.id, {
+        authType: parseAuthCallbackParams(location.search, location.hash).type,
         isCancelledCheck: () => false,
         logStage: (stage) => setStages((prev) => [...prev, `[${new Date().toISOString().slice(11, 19)}] ${stage}`]),
         performNavigation: (target) => {
@@ -301,7 +344,7 @@ export const AdminAuthCallbackPage: React.FC = () => {
             </p>
           </div>
 
-          {errorMessage && (
+          {errorMessage && isDev() && (
             <details className="text-left border border-[#1A373E] bg-[#040C0E] rounded-xl p-3 text-[11px] text-[#8D9FA4]">
               <summary className="cursor-pointer font-semibold text-amber-400 select-none">
                 Technical error details

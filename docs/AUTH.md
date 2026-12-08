@@ -187,3 +187,14 @@ Run through this manual verification checklist before going live:
 ### 3. "Invalid Redirect URL" from Supabase
 - **Cause:** The `redirectTo` parameter passed from `getAppUrl('/auth/callback')` or `getAdminUrl('/auth/callback')` is not in the Supabase Redirect URLs allow-list.
 - **Fix:** Add wildcard patterns (`http://localhost:5173/**`, `http://localhost:5174/**`, `https://*.abrainoconscious.com/**`) to Supabase Dashboard -> Authentication -> URL Configuration -> Redirect URLs.
+
+
+---
+
+## 8. Password Policy, Recovery Routing, Resend SMTP & Team Lifecycle Updates
+
+- **Transactional Email & Redirects**: Production emails send via Resend custom SMTP (`smtp.resend.com:465`, sender `noreply@mail.abrainoconscious.com`). See [EMAIL-SETUP.md](file:///d:/codebase/naman-app/docs/EMAIL-SETUP.md) for redirect URLs, feature flag rollout, and Mailpit testing.
+- **Password Policy (`StrongPasswordSchema`)**: Minimum `12` characters requiring uppercase, lowercase, number, and special character across signup, password reset, settings password change (requiring current password verification for existing password holders), Google-to-password account linking, and team temporary passwords.
+- **Recovery & Invite Token Routing**: `AuthProvider` tracks `PASSWORD_RECOVERY` state cleanly; root `/` interceptors and `AuthCallbackPage` / `AdminAuthCallbackPage` route `?token_hash=`, `#access_token=...type=recovery|invite`, and `?code=` recovery links straight to `/reset-password` even while `VITE_EMAIL_AUTH_ENABLED=false`.
+- **Mandatory First-Login Password Reset & Team Controls**: New columns (`must_change_password`, `temp_password_issued_at`, `password_changed_at`, `invited_at`) enforced inside `is_admin()`, `is_staff_or_admin()`, `assert_active_staff_or_admin()`, `protect_profile_fields()`, and cleared automatically by `trg_sync_user_password_change` upon password update. Administrators manage team invites, temporary passwords (with mandatory verification), edits, role changes, suspension across email + OAuth, password reset links, and session revocation via `AdminTeamPage` + `manage-team`.
+- **MFA Management**: Administrators enroll or unenroll TOTP 2FA anytime in **Admin Settings -> Security** (`TotpEnrollmentManager`) without locking out un-enrolled or Google OAuth accounts.

@@ -28,9 +28,9 @@ export const EmpathyList: React.FC<EmpathyListProps> = ({
   return (
     <div className={cn('space-y-8 max-w-4xl mx-auto', className)}>
       <div className="text-center space-y-2">
-        <h3 className="font-serif text-3xl sm:text-4xl font-bold text-[#142225]">
+        <h2 className="font-serif text-3xl sm:text-4xl font-bold text-[#142225]">
           {heading}
-        </h3>
+        </h2>
         <p className="text-sm text-[#3E5256] max-w-xl mx-auto">
           {subheading}
         </p>
@@ -46,9 +46,9 @@ export const EmpathyList: React.FC<EmpathyListProps> = ({
               <CheckCircle2 className="h-4 w-4" />
             </div>
             <div className="space-y-1">
-              <h4 className="text-sm font-semibold text-[#142225] leading-snug">
+              <h3 className="text-sm font-semibold text-[#142225] leading-snug">
                 {item.question}
-              </h4>
+              </h3>
               <p className="text-xs text-[#3E5256] leading-relaxed">
                 {item.subtext}
               </p>

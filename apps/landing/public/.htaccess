@@ -43,15 +43,19 @@ Options -Indexes -MultiViews
   RewriteRule ^(assets|img)/ - [R=404,L]
   RewriteRule \.(js|mjs|css|map|png|jpe?g|webp|avif|gif|svg|ico|woff2?|ttf|json|txt|xml|webmanifest)$ - [R=404,L]
 
-  # Mark internal preview/design-system routes while falling back to SPA index.html
-  RewriteRule ^(preview|design-system)(/|$) /index.html [L,E=NOINDEX_ROUTE:1]
+  # Strict landing page routes (return real HTTP 404 for unknown paths rather than Soft-404)
+  RewriteRule ^/?$ /index.html [L]
+  RewriteRule ^(privacy|terms|refund-policy|support)/?$ /index.html [L]
+  RewriteRule ^(preview|design-system)/?$ /index.html [L,E=NOINDEX_ROUTE:1]
 
-  # SPA history fallback
-  RewriteRule ^ /index.html [L]
+  # Return real HTTP 404 + branded static 404.html for unknown routes
+  RewriteRule ^ - [R=404,L]
 </IfModule>
 
-# Block sensitive dotfiles, source maps, manifests, logs, backups, and SQL files directly
-<FilesMatch "(^\.env|\.env\.|\.map$|package\.json$|pnpm-lock\.yaml$|\.(log|sql|bak|example)$)">
+ErrorDocument 404 /404.html
+
+# Block sensitive dotfiles, source maps, manifests, logs, backups, archives, and SQL/DB files directly
+<FilesMatch "(^\.env|\.env\.|^\.ht|\.map$|package\.json$|pnpm-lock\.yaml$|\.(log|sql|bak|example|zip|tar\.gz|tgz|sh|db|sqlite)$)">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>
@@ -82,7 +86,7 @@ Options -Indexes -MultiViews
   # Detect TLS whether terminated at Apache or Hostinger reverse proxy
   SetEnvIf X-Forwarded-Proto "https" IS_HTTPS=1
   SetEnvIf HTTPS "on" IS_HTTPS=1
-  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=IS_HTTPS
+  Header always set Strict-Transport-Security "max-age=31536000" env=IS_HTTPS
 
   # Mark internal preview & design system routes noindex (handles both direct and internal rewrite env)
   SetEnvIf Request_URI "^/(preview|design-system)(/|$)" NOINDEX_ROUTE=1
@@ -91,11 +95,11 @@ Options -Indexes -MultiViews
 
   Header always set X-Content-Type-Options "nosniff"
   Header always set X-Frame-Options "DENY"
-  Header always set X-XSS-Protection "1; mode=block"
+  Header always set X-XSS-Protection "0"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
   Header always set Cross-Origin-Opener-Policy "same-origin-allow-popups"
-  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co https://i.ytimg.com; frame-src https://www.youtube-nocookie.com https://www.youtube.com; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests;"
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://*.supabase.co https://i.ytimg.com; frame-src https://www.youtube-nocookie.com https://www.youtube.com; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests;"
 
   # Long-lived immutable caching for hashed bundles and static media
   <FilesMatch "\.(js|mjs|css|woff2?|png|jpe?g|webp|avif|svg|ico)$">

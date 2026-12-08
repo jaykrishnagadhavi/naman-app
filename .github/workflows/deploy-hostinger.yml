@@ -159,6 +159,7 @@ jobs:
           VITE_EMAIL_AUTH_ENABLED: ${{ vars.VITE_EMAIL_AUTH_ENABLED }}
           VITE_PAYMENTS_ENABLED: ${{ vars.VITE_PAYMENTS_ENABLED }}
           VITE_VIDEO_COURSES_ENABLED: ${{ vars.VITE_VIDEO_COURSES_ENABLED }}
+          VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
           VITE_RAZORPAY_KEY_ID: ""
           VITE_VIDEO_DOMAIN: ""
         run: pnpm release:hostinger -- --skip-tests

@@ -209,12 +209,12 @@ test.describe('Step 8 Enrolled Student Experience & Admin Students QA', () => {
     // Go to enrolled challenge
     await studentPage.goto('http://127.0.0.1:5173/programs/21-day-mind-emotion-mastery');
 
-    // Verify Enrolled View Elements (SPEC Section 9)
-    await expect(studentPage.getByText('Your Daily Growth Checklist')).toBeVisible();
-    await expect(studentPage.getByText('1. Watch')).toBeVisible();
-    await expect(studentPage.getByText("2. Do Today's Task")).toBeVisible();
-    await expect(studentPage.getByText('3. Attend Live Call')).toBeVisible();
-    await expect(studentPage.getByText('4. Community Circle')).toBeVisible();
+    // Verify hardcoded static Daily Growth Checklist was removed while admin daily tasks & schedule remain
+    await expect(studentPage.getByText('Your Daily Growth Checklist')).toHaveCount(0);
+    await expect(studentPage.getByText('1. Watch')).toHaveCount(0);
+    await expect(studentPage.getByText("2. Do Today's Task")).toHaveCount(0);
+    await expect(studentPage.getByText('3. Attend Live Call')).toHaveCount(0);
+    await expect(studentPage.getByText('4. Community Circle')).toHaveCount(0);
 
     // Verify Today's Focus Card & Task Toggle
     const taskToggleBtn = studentPage.locator('button', { hasText: /Mark Complete|Task Completed/ }).first();

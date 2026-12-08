@@ -5,6 +5,7 @@ import {
   OnboardingSchema,
   sanitizeProgramSlug,
   sanitizeRedirectPath,
+  isDev,
   type GrowthPillar,
   PILLARS
 } from '@abrainoconscious/shared';
@@ -106,7 +107,7 @@ export const OnboardingPage: React.FC = () => {
         .eq('id', user.id);
 
       if (updateError) {
-        setErrorMessage(updateError.message);
+        setErrorMessage(isDev() ? updateError.message : 'Unable to save onboarding details right now. Please try again.');
         setLoading(false);
         return;
       }
@@ -115,7 +116,7 @@ export const OnboardingPage: React.FC = () => {
 
       // If program intent was preserved, land directly on that program's page
       if (programParam) {
-        navigate(`/programs/${programParam}`, { replace: true });
+        navigate(`/programs/${encodeURIComponent(programParam)}`, { replace: true });
         return;
       }
 
@@ -170,7 +171,7 @@ export const OnboardingPage: React.FC = () => {
 
             <div className="space-y-1">
               <label className="block text-xs font-semibold text-white">
-                Phone Number <span className="text-[#8D9FA4] font-normal">(for SMS / WhatsApp live link alerts)</span>
+                Phone Number <span className="text-[#8D9FA4] font-normal">(SMS / WhatsApp)</span>
               </label>
               <input
                 type="tel"
@@ -178,9 +179,9 @@ export const OnboardingPage: React.FC = () => {
                 placeholder="+91 9876543210"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#556B71] focus:border-amber-500 focus:outline-none"
+                className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#98AAB0]/60 focus:border-amber-500 focus:outline-none"
               />
-              <p className="text-[10px] text-[#556B71]">
+              <p className="text-[10px] text-[#98AAB0]">
                 {paymentsEnabled
                   ? 'Required for payment receipt & session reminders'
                   : 'Used for WhatsApp / SMS live session reminders'}

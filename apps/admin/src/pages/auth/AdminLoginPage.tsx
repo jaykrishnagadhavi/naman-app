@@ -5,6 +5,7 @@ import {
   GoogleButton,
   useAuth,
   TotpChallengeModal,
+  TurnstileCaptcha,
   Button
 } from '@abrainoconscious/ui';
 import {
@@ -14,12 +15,14 @@ import {
   sanitizeRedirectPath,
   evaluatePrivilegedAccess,
   getAdminUrl,
-  getAppUrl
+  getAppUrl,
+  isDev
 } from '@abrainoconscious/shared';
-import { isAdminEmailAuthEnabled } from '../../lib/env';
+import { getAdminTurnstileSiteKey, isAdminEmailAuthEnabled } from '../../lib/env';
 import { Eye, EyeOff, AlertCircle, Mail, ShieldAlert, CheckCircle2, Clock, ArrowRight, LogOut } from 'lucide-react';
 
 const THROTTLE_STORAGE_KEY = 'sb_admin_failed_attempts';
+const MAGIC_COOLDOWN_KEY = 'sb_admin_magic_cooldown_until';
 const MAX_FAILED_ATTEMPTS = 5;
 const COOLDOWN_SECONDS = 60;
 
@@ -28,6 +31,7 @@ export const AdminLoginPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const { signInWithPassword, signInWithGoogle, sendMagicLink, supabase, signOut, refreshProfileResult } = useAuth();
   const emailAuthEnabled = isAdminEmailAuthEnabled();
+  const turnstileSiteKey = getAdminTurnstileSiteKey();
 
   const nextParam = sanitizeRedirectPath(searchParams.get('next'), '/');
   const timeoutReason = searchParams.get('reason') === 'idle_timeout';
@@ -39,11 +43,13 @@ export const AdminLoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [magicLinkSent, setMagicLinkSent] = useState(false);
+  const [magicCooldown, setMagicCooldown] = useState(0);
 
   // Client-side throttling
   const [failedAttempts, setFailedAttempts] = useState(0);
@@ -83,6 +89,9 @@ export const AdminLoginPage: React.FC = () => {
         const count = parseInt(stored, 10);
         if (!isNaN(count)) setFailedAttempts(count);
       }
+      const magicUntil = Number(sessionStorage.getItem(MAGIC_COOLDOWN_KEY) || '0');
+      const remaining = Math.ceil((magicUntil - Date.now()) / 1000);
+      if (remaining > 0) setMagicCooldown(remaining);
     } catch {}
   }, []);
 
@@ -93,6 +102,14 @@ export const AdminLoginPage: React.FC = () => {
     }, 1000);
     return () => clearInterval(interval);
   }, [cooldownRemaining]);
+
+  useEffect(() => {
+    if (magicCooldown <= 0) return;
+    const interval = setInterval(() => {
+      setMagicCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [magicCooldown]);
 
   const recordFailedAttempt = () => {
     const nextCount = failedAttempts + 1;
@@ -117,18 +134,22 @@ export const AdminLoginPage: React.FC = () => {
     resetFailedAttempts();
     try {
       const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-      if (!error && data) {
-        if (data.nextLevel === 'aal2' && data.currentLevel === 'aal1') {
-          // TOTP is enrolled on this account: challenge the user
-          setShowTotpChallenge(true);
-          return;
-        }
+      if (error || !data) {
+        setErrorMessage('Could not verify your MFA assurance level. Please sign in again.');
+        setLoading(false);
+        return;
       }
-    } catch (err) {
-      console.warn('Error evaluating authenticator assurance level:', err);
+      if (data.nextLevel === 'aal2' && data.currentLevel === 'aal1') {
+        // TOTP is enrolled on this account: challenge the user
+        setShowTotpChallenge(true);
+        setLoading(false);
+        return;
+      }
+      navigate(nextParam, { replace: true });
+    } catch {
+      setErrorMessage('Could not verify your MFA assurance level. Please sign in again.');
+      setLoading(false);
     }
-
-    navigate(nextParam, { replace: true });
   };
 
   const handleGoogleLogin = async () => {
@@ -168,7 +189,9 @@ export const AdminLoginPage: React.FC = () => {
 
     setLoading(true);
     try {
-      const { error } = await signInWithPassword(email.trim(), password);
+      const { error } = await signInWithPassword(email.trim(), password, {
+        captchaToken: captchaToken || undefined,
+      });
       if (error) {
         recordFailedAttempt();
         setErrorMessage(mapAuthError(error));
@@ -178,38 +201,55 @@ export const AdminLoginPage: React.FC = () => {
 
       // Verify role directly via shared retry-capable profile hydration before proceeding
       const { data: { user: currentUser } } = await supabase.auth.getUser();
-      if (currentUser) {
-        const profileOutcome = await refreshProfileResult(currentUser.id);
-        const verdict = evaluatePrivilegedAccess({
-          sessionLoading: false,
-          hasUser: true,
-          profileLoading: false,
-          profileError: profileOutcome.error,
-          profile: profileOutcome.profile,
-          allowedRoles: ['admin', 'staff'],
-        });
+      if (!currentUser) {
+        await signOut();
+        setErrorMessage('Could not confirm your active session. Please try again.');
+        setLoading(false);
+        return;
+      }
 
-        if (verdict === 'profile_error') {
-          setErrorMessage(
-            profileOutcome.error || 'Could not verify your studio profile right now. Please try again.'
-          );
-          setLoading(false);
-          return;
-        }
+      const profileOutcome = await refreshProfileResult(currentUser.id);
+      const verdict = evaluatePrivilegedAccess({
+        sessionLoading: false,
+        hasUser: true,
+        profileLoading: false,
+        profileError: profileOutcome.error,
+        profile: profileOutcome.profile,
+        allowedRoles: ['admin', 'staff'],
+      });
 
-        if (verdict === 'blocked') {
-          await signOut();
-          setErrorMessage('This administrative account is currently suspended.');
-          setLoading(false);
-          return;
-        }
+      if (verdict === 'profile_error') {
+        setErrorMessage(
+          isDev() && profileOutcome.error
+            ? profileOutcome.error
+            : 'Could not verify your studio profile right now. Please try again.'
+        );
+        setLoading(false);
+        return;
+      }
 
-        if (verdict === 'denied') {
-          await signOut();
-          setAccessDenied(true);
-          setLoading(false);
-          return;
-        }
+      if (verdict === 'blocked') {
+        await signOut();
+        setErrorMessage('This administrative account has been suspended or revoked. Contact the workspace administrator.');
+        setLoading(false);
+        return;
+      }
+
+      if (verdict === 'denied') {
+        await signOut();
+        setAccessDenied(true);
+        setLoading(false);
+        return;
+      }
+
+      const mustChangePassword = Boolean(
+        (profileOutcome.profile as { must_change_password?: boolean } | null)?.must_change_password
+      );
+      if (mustChangePassword) {
+        resetFailedAttempts();
+        setLoading(false);
+        navigate('/reset-password?required=1', { replace: true });
+        return;
       }
 
       await checkAalAndProceed();
@@ -222,7 +262,7 @@ export const AdminLoginPage: React.FC = () => {
 
   const handleMagicLinkSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (cooldownRemaining > 0) return;
+    if (cooldownRemaining > 0 || magicCooldown > 0) return;
 
     setErrorMessage(null);
 
@@ -238,7 +278,10 @@ export const AdminLoginPage: React.FC = () => {
         nextParam && nextParam !== '/' ? `?next=${encodeURIComponent(nextParam)}` : ''
       }`;
 
-      const { error } = await sendMagicLink(email.trim(), { emailRedirectTo });
+      const { error } = await sendMagicLink(email.trim(), {
+        emailRedirectTo,
+        captchaToken: captchaToken || undefined,
+      });
       if (error) {
         recordFailedAttempt();
         setErrorMessage(mapAuthError(error));
@@ -247,6 +290,10 @@ export const AdminLoginPage: React.FC = () => {
       }
 
       setMagicLinkSent(true);
+      setMagicCooldown(COOLDOWN_SECONDS);
+      try {
+        sessionStorage.setItem(MAGIC_COOLDOWN_KEY, String(Date.now() + COOLDOWN_SECONDS * 1000));
+      } catch {}
       setLoading(false);
     } catch (err) {
       recordFailedAttempt();
@@ -356,7 +403,7 @@ export const AdminLoginPage: React.FC = () => {
 
           <div className="relative flex items-center justify-center">
             <div className="w-full border-t border-[#1A373E]" />
-            <span className="absolute bg-[#081619] px-3 text-[11px] uppercase tracking-wider text-[#556B71]">
+            <span className="absolute bg-[#081619] px-3 text-[11px] uppercase tracking-wider text-[#98AAB0]">
               or administrative email
             </span>
           </div>
@@ -396,8 +443,9 @@ export const AdminLoginPage: React.FC = () => {
           ) : mode === 'password' ? (
             <form onSubmit={handlePasswordSubmit} noValidate className="space-y-4">
               <div className="space-y-1">
-                <label className="block text-xs font-semibold text-white">Administrator Email</label>
+                <label htmlFor="admin-login-email" className="block text-xs font-semibold text-white">Administrator Email</label>
                 <input
+                  id="admin-login-email"
                   type="email"
                   required
                   autoComplete="email"
@@ -405,13 +453,13 @@ export const AdminLoginPage: React.FC = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   disabled={cooldownRemaining > 0}
-                  className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#556B71] focus:border-amber-500 focus:outline-none disabled:opacity-50"
+                  className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#98AAB0]/60 focus:border-amber-500 focus:outline-none disabled:opacity-50"
                 />
               </div>
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <label className="block text-xs font-semibold text-white">Password</label>
+                  <label htmlFor="admin-login-password" className="block text-xs font-semibold text-white">Password</label>
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
@@ -422,6 +470,7 @@ export const AdminLoginPage: React.FC = () => {
                   </button>
                 </div>
                 <input
+                  id="admin-login-password"
                   type={showPassword ? 'text' : 'password'}
                   required
                   autoComplete="current-password"
@@ -429,7 +478,7 @@ export const AdminLoginPage: React.FC = () => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   disabled={cooldownRemaining > 0}
-                  className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#556B71] focus:border-amber-500 focus:outline-none disabled:opacity-50"
+                  className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#98AAB0]/60 focus:border-amber-500 focus:outline-none disabled:opacity-50"
                 />
               </div>
 
@@ -449,6 +498,8 @@ export const AdminLoginPage: React.FC = () => {
                 </div>
               )}
 
+              <TurnstileCaptcha siteKey={turnstileSiteKey} onToken={setCaptchaToken} />
+
               <div className="pt-2">
                 <Button
                   type="submit"
@@ -463,8 +514,9 @@ export const AdminLoginPage: React.FC = () => {
           ) : (
             <form onSubmit={handleMagicLinkSubmit} className="space-y-4">
               <div className="space-y-1">
-                <label className="block text-xs font-semibold text-white">Administrator Email</label>
+                <label htmlFor="admin-magic-email" className="block text-xs font-semibold text-white">Administrator Email</label>
                 <input
+                  id="admin-magic-email"
                   type="email"
                   required
                   autoComplete="email"
@@ -472,7 +524,7 @@ export const AdminLoginPage: React.FC = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   disabled={cooldownRemaining > 0}
-                  className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#556B71] focus:border-amber-500 focus:outline-none disabled:opacity-50"
+                  className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#98AAB0]/60 focus:border-amber-500 focus:outline-none disabled:opacity-50"
                 />
               </div>
 
@@ -486,20 +538,26 @@ export const AdminLoginPage: React.FC = () => {
                 </button>
               </div>
 
+              <TurnstileCaptcha siteKey={turnstileSiteKey} onToken={setCaptchaToken} />
+
               <div className="pt-2">
                 <Button
                   type="submit"
                   variant="primary"
-                  disabled={loading || cooldownRemaining > 0}
+                  disabled={loading || cooldownRemaining > 0 || magicCooldown > 0}
                   className="w-full font-bold"
                 >
-                  {loading ? 'Dispatching Link...' : 'Send Magic Sign-In Link'}
+                  {loading
+                    ? 'Dispatching Link...'
+                    : magicCooldown > 0
+                      ? `Wait ${magicCooldown}s`
+                      : 'Send Magic Sign-In Link'}
                 </Button>
               </div>
             </form>
           )}
 
-          <div className="text-center pt-2 text-[11px] text-[#556B71]">
+          <div className="text-center pt-2 text-[11px] text-[#98AAB0]">
             ABrainoConscious Management Dashboard • Staff & Admin Access Only
           </div>
         </div>

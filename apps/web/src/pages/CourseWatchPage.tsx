@@ -9,6 +9,7 @@ import {
   DrawerContent,
   DrawerHeader,
   DrawerTitle,
+  sanitizeHref,
 } from '@abrainoconscious/ui';
 import {
   fetchPlaybackAccess,
@@ -17,6 +18,8 @@ import {
   sendEndPlaybackBeacon,
   reportVideoPiracyFlag,
   computeLessonUnlockStatus,
+  fetchProgramPublicDetail,
+  sanitizeRedirectPath,
   type PlaybackSessionData,
   type SubtitleTrackData,
   type LessonUnlockStatus,
@@ -259,39 +262,44 @@ export const CourseWatchPage: React.FC = () => {
       }
       setIsEnrolled(enrolledActive);
 
-      const { data: sectionsData, error: secErr } = await supabase
-        .from('course_sections')
-        .select(`
-          id,
-          title,
-          sort_order,
-          release_mode,
-          release_at,
-          release_offset_days,
-          lessons (
+      const [publicDetail, { data: sectionsData, error: secErr }] = await Promise.all([
+        fetchProgramPublicDetail(supabase, slug),
+        supabase
+          .from('course_sections')
+          .select(`
             id,
             title,
-            duration_seconds,
             sort_order,
-            is_free_preview,
-            is_published,
             release_mode,
             release_at,
             release_offset_days,
-            body,
-            description,
-            attachments,
-            subtitles
-          )
-        `)
-        .eq('program_id', program.id)
-        .order('sort_order', { ascending: true });
+            lessons (
+              id,
+              title,
+              duration_seconds,
+              sort_order,
+              is_free_preview,
+              is_published,
+              release_mode,
+              release_at,
+              release_offset_days,
+              body,
+              description,
+              attachments,
+              subtitles
+            )
+          `)
+          .eq('program_id', program.id)
+          .order('sort_order', { ascending: true }),
+      ]);
 
-      if (secErr) throw secErr;
+      if (secErr && (!publicDetail || !publicDetail.modules)) throw secErr;
 
       let progressMap = new Map<string, boolean>();
       if (user?.id) {
-        const allIds = (sectionsData || []).flatMap((s: any) => (s.lessons || []).map((l: any) => l.id));
+        const allIds = (publicDetail?.modules || sectionsData || []).flatMap((s: any) =>
+          (s.lessons || []).map((l: any) => l.id)
+        );
         if (allIds.length > 0) {
           const { data: progressData } = await supabase
             .from('lesson_progress')
@@ -302,27 +310,41 @@ export const CourseWatchPage: React.FC = () => {
         }
       }
 
-      const mappedSections: SectionItem[] = (sectionsData || []).map((sec: any) => {
+      const unlockedLessonsById = new Map<string, any>();
+      for (const sec of sectionsData || []) {
+        for (const l of (sec.lessons || []) as any[]) {
+          unlockedLessonsById.set(l.id, l);
+        }
+      }
+
+      const outlineSections = (publicDetail?.modules && publicDetail.modules.length > 0)
+        ? publicDetail.modules
+        : (sectionsData || []);
+
+      const mappedSections: SectionItem[] = outlineSections.map((sec: any) => {
         const lessons: LessonItem[] = ((sec.lessons || []) as any[])
-          .filter((l) => l.is_published)
+          .filter((l) => l.is_published !== false)
           .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
-          .map((l) => ({
-            id: l.id,
-            title: l.title,
-            duration_seconds: l.duration_seconds || 0,
-            sort_order: l.sort_order || 0,
-            is_free_preview: Boolean(l.is_free_preview),
-            is_published: Boolean(l.is_published),
-            release_mode: l.release_mode || 'immediate',
-            release_at: l.release_at || null,
-            release_offset_days: l.release_offset_days || 0,
-            body: l.body || null,
-            description: l.description || null,
-            attachments: Array.isArray(l.attachments) ? l.attachments : [],
-            subtitles: Array.isArray(l.subtitles) ? l.subtitles : [],
-            completed: progressMap.get(l.id) || false,
-            unlock: computeLessonUnlockStatus(sec, l, enrolledAt),
-          }));
+          .map((l) => {
+            const full = unlockedLessonsById.get(l.id) || l;
+            return {
+              id: l.id,
+              title: l.title,
+              duration_seconds: l.duration_seconds || 0,
+              sort_order: l.sort_order || 0,
+              is_free_preview: Boolean(l.is_free_preview),
+              is_published: l.is_published !== false,
+              release_mode: full.release_mode || l.release_mode || 'immediate',
+              release_at: full.release_at || l.release_at || null,
+              release_offset_days: full.release_offset_days ?? l.release_offset_days ?? 0,
+              body: full.body || null,
+              description: l.description || full.description || null,
+              attachments: Array.isArray(full.attachments) ? full.attachments : [],
+              subtitles: Array.isArray(full.subtitles) ? full.subtitles : [],
+              completed: progressMap.get(l.id) || false,
+              unlock: computeLessonUnlockStatus(sec, l, enrolledAt),
+            };
+          });
 
         return {
           id: sec.id,
@@ -1080,7 +1102,16 @@ export const CourseWatchPage: React.FC = () => {
           targetUrl = data.signedUrl;
         }
       }
-      window.open(targetUrl, '_blank', 'noopener,noreferrer');
+      const safeTargetUrl = sanitizeHref(targetUrl);
+      if (safeTargetUrl === '#') {
+        setAttachmentError('Invalid attachment download URL.');
+        return;
+      }
+      if (/^https?:\/\//i.test(safeTargetUrl)) {
+        window.open(safeTargetUrl, '_blank', 'noopener,noreferrer');
+      } else {
+        navigate(sanitizeRedirectPath(safeTargetUrl, '/'));
+      }
     } catch (err: unknown) {
       setAttachmentError(err instanceof Error ? err.message : 'Unable to download attachment.');
     } finally {

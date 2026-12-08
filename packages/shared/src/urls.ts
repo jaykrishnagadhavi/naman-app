@@ -58,6 +58,13 @@ export function isDevEnvironment(): boolean {
   return false;
 }
 
+function getDevLoopbackHost(): string {
+  if (typeof window !== 'undefined' && window.location?.hostname === '127.0.0.1') {
+    return '127.0.0.1';
+  }
+  return 'localhost';
+}
+
 function normalizePath(path = ''): string {
   if (!path) return '';
   return path.startsWith('/') ? path : `/${path}`;
@@ -69,7 +76,7 @@ function normalizePath(path = ''): string {
 export function getAppUrl(path = ''): string {
   const cleanPath = normalizePath(path);
   if (isDevEnvironment()) {
-    return `http://localhost:5173${cleanPath}`;
+    return `http://${getDevLoopbackHost()}:5173${cleanPath}`;
   }
   return `https://app.${getRootDomain()}${cleanPath}`;
 }
@@ -80,7 +87,7 @@ export function getAppUrl(path = ''): string {
 export function getAdminUrl(path = ''): string {
   const cleanPath = normalizePath(path);
   if (isDevEnvironment()) {
-    return `http://localhost:5174${cleanPath}`;
+    return `http://${getDevLoopbackHost()}:5174${cleanPath}`;
   }
   return `https://admin.${getRootDomain()}${cleanPath}`;
 }
@@ -91,7 +98,7 @@ export function getAdminUrl(path = ''): string {
 export function getLandingUrl(path = ''): string {
   const cleanPath = normalizePath(path);
   if (isDevEnvironment()) {
-    return `http://localhost:5175${cleanPath}`;
+    return `http://${getDevLoopbackHost()}:5175${cleanPath}`;
   }
   return `https://${getRootDomain()}${cleanPath}`;
 }

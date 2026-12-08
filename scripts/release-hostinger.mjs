@@ -31,7 +31,7 @@ const APPS = [
     zipName: 'landing.zip',
     versionedPrefix: 'abrainoconscious-landing',
     targetUrl: `https://${EXPECTED_ROOT_DOMAIN}`,
-    requiredFiles: ['.htaccess', 'index.html', 'version.json', 'robots.txt', 'sitemap.xml', 'site.webmanifest', 'favicon.ico'],
+    requiredFiles: ['.htaccess', 'index.html', '404.html', 'version.json', 'robots.txt', 'sitemap.xml', 'site.webmanifest', 'favicon.ico'],
     mustHaveRobotsDisallowAll: false,
   },
   {
@@ -41,7 +41,7 @@ const APPS = [
     zipName: 'student.zip',
     versionedPrefix: 'abrainoconscious-student',
     targetUrl: `https://app.${EXPECTED_ROOT_DOMAIN}`,
-    requiredFiles: ['.htaccess', 'index.html', 'version.json', 'robots.txt', 'site.webmanifest', 'favicon.ico'],
+    requiredFiles: ['.htaccess', 'index.html', '404.html', 'version.json', 'robots.txt', 'site.webmanifest', 'favicon.ico'],
     mustHaveRobotsDisallowAll: true,
   },
   {
@@ -51,7 +51,7 @@ const APPS = [
     zipName: 'admin.zip',
     versionedPrefix: 'abrainoconscious-admin',
     targetUrl: `https://admin.${EXPECTED_ROOT_DOMAIN}`,
-    requiredFiles: ['.htaccess', 'index.html', 'version.json', 'robots.txt', 'site.webmanifest', 'favicon.ico'],
+    requiredFiles: ['.htaccess', 'index.html', '404.html', 'version.json', 'robots.txt', 'site.webmanifest', 'favicon.ico'],
     mustHaveRobotsDisallowAll: true,
   },
 ];
@@ -157,8 +157,9 @@ function validateProdEnvMap(appId, envMap) {
   }
 
   const boolTrue = (val) => ['true', '1', 'yes'].includes(val.toLowerCase());
-  if (boolTrue(str('VITE_EMAIL_AUTH_ENABLED'))) {
-    errors.push('VITE_EMAIL_AUTH_ENABLED must be false for launch without verified SMTP');
+  const boolKnown = (val) => ['true', 'false', '1', '0', 'yes', 'no', ''].includes(val.toLowerCase());
+  if (!boolKnown(str('VITE_EMAIL_AUTH_ENABLED'))) {
+    errors.push('VITE_EMAIL_AUTH_ENABLED must be a valid boolean string ("true" or "false")');
   }
   if (boolTrue(str('VITE_PAYMENTS_ENABLED'))) {
     errors.push('VITE_PAYMENTS_ENABLED must be false while checkout is paused');

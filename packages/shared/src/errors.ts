@@ -74,13 +74,40 @@ export function mapAuthError(
     return "That sign-in link has expired or was already used. Request a fresh link below and we'll send it right away.";
   }
 
+  // 5a. PKCE verifier missing (link opened in a different browser/origin)
+  if (
+    lowerCode === 'pkce_verifier_not_found' ||
+    lowerMsg.includes('code verifier')
+  ) {
+    return 'Please open the email link in the same browser where you requested it, or request a fresh link below.';
+  }
+
+  // 5b. Same password reused on reset/change
+  if (
+    lowerCode === 'same_password' ||
+    lowerMsg.includes('same_password') ||
+    lowerMsg.includes('should be different from the old password') ||
+    lowerMsg.includes('same password')
+  ) {
+    return 'Please choose a new password that is different from your previous password.';
+  }
+
+  // 5c. Reauthentication required
+  if (
+    lowerCode === 'reauthentication_needed' ||
+    lowerMsg.includes('reauthentication')
+  ) {
+    return 'For your security, please verify your current password before changing it.';
+  }
+
   // 6. Weak password
   if (
     lowerCode === 'weak_password' ||
     lowerMsg.includes('password should be at least') ||
-    lowerMsg.includes('weak password')
+    lowerMsg.includes('weak password') ||
+    lowerMsg.includes('password is known to be weak')
   ) {
-    return "Please choose a password with at least 8 characters to keep your account safe.";
+    return 'Please choose a strong password with at least 12 characters, including uppercase, lowercase, a number, and a special character.';
   }
 
   // 7. Session expired
@@ -92,17 +119,38 @@ export function mapAuthError(
     return "Your session has ended. Please sign in again to continue.";
   }
 
-  // 8. Blocked or disabled account
+  // 8. Blocked or suspended account
   if (
+    lowerMsg.includes('account_suspended') ||
+    lowerMsg.includes('account_blocked') ||
+    lowerMsg.includes('suspended') ||
     lowerMsg.includes('blocked') ||
+    lowerMsg.includes('banned') ||
     lowerMsg.includes('disabled') ||
     lowerMsg.includes('access denied')
   ) {
-    return `Your account access has been restricted. Please reach out to our team at support@${getRootDomain()} for assistance.`;
+    return `Your account access has been suspended. Please contact the platform owner at support@${getRootDomain()} for assistance.`;
+  }
+
+  // 9. Password change required
+  if (lowerMsg.includes('password_change_required')) {
+    return 'You must set a new permanent password before accessing administrative features.';
   }
 
   // Default calm fallback
   return 'Something unexpected happened on our side. Please give it another moment and try again.';
+}
+
+export function isAccountSuspendedError(err: unknown): boolean {
+  if (!err) return false;
+  const text =
+    typeof err === 'string'
+      ? err
+      : typeof err === 'object' && err !== null
+      ? `${(err as { message?: string }).message || ''} ${(err as { details?: string }).details || ''} ${(err as { hint?: string }).hint || ''}`
+      : '';
+  const lower = text.toLowerCase();
+  return lower.includes('account_suspended') || lower.includes('account_blocked') || lower.includes('is currently suspended');
 }
 
 export interface AppErrorDetails {

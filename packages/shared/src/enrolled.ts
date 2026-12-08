@@ -489,86 +489,16 @@ export async function requestSessionLiveLink(
     return { ok: false, reason: 'unauthenticated' };
   }
 
-  // Try RPC first
+  // Session links must always go through get_session_link RPC (never direct table queries)
   try {
     const { data, error } = await supabase.rpc('get_session_link', { p_session_id: sessionId });
     if (!error && data) {
       return data as SessionLinkResult;
     }
+    return { ok: false, reason: 'not_published' };
   } catch {
-    // Proceed to fallback
-  }
-
-  // Fallback: Verify window and fetch from session_links
-  const { data: session, error: sessErr } = await supabase
-    .from('program_sessions')
-    .select('id, program_id, scheduled_at, live_platform, status, title')
-    .eq('id', sessionId)
-    .single();
-
-  if (sessErr || !session) {
-    return { ok: false, reason: 'not_found' };
-  }
-
-  // Check enrollment
-  const { data: enrollment } = await supabase
-    .from('enrollments')
-    .select('id, status')
-    .eq('user_id', user.id)
-    .eq('program_id', session.program_id)
-    .eq('status', 'active')
-    .maybeSingle();
-
-  if (!enrollment) {
-    return { ok: false, reason: 'not_enrolled' };
-  }
-
-  // Window check
-  const now = Date.now();
-  const scheduledTime = new Date(session.scheduled_at).getTime();
-  const windowStart = scheduledTime - 60 * 60 * 1000;
-  const windowEnd = scheduledTime + 6 * 3600 * 1000;
-
-  if (session.status !== 'live') {
-    if (now < windowStart) {
-      return {
-        ok: false,
-        reason: 'too_early',
-        opens_at: new Date(windowStart).toISOString(),
-        scheduled_at: session.scheduled_at,
-      };
-    }
-    if (session.status === 'ended' || now > windowEnd) {
-      return { ok: false, reason: 'ended' };
-    }
-  }
-
-  // Fetch link (protected by session_links_select_enrolled RLS)
-  const { data: link, error: linkErr } = await supabase
-    .from('session_links')
-    .select('live_url')
-    .eq('session_id', sessionId)
-    .single();
-
-  if (linkErr || !link || !link.live_url || !link.live_url.trim()) {
     return { ok: false, reason: 'not_published' };
   }
-
-  // Log attendance
-  try {
-    await supabase
-      .from('session_attendance')
-      .upsert({ user_id: user.id, session_id: sessionId, attended_at: new Date().toISOString() });
-  } catch {
-    // ignore duplicate
-  }
-
-  return {
-    ok: true,
-    live_url: link.live_url,
-    platform: session.live_platform,
-    title: session.title,
-  };
 }
 
 /**
@@ -583,31 +513,16 @@ export async function requestSessionRecording(
     return { ok: false, reason: 'unauthenticated' };
   }
 
-  // Try RPC
+  // Recordings must always go through get_session_recording RPC
   try {
     const { data, error } = await supabase.rpc('get_session_recording', { p_session_id: sessionId });
     if (!error && data) {
       return data as SessionRecordingResult;
     }
+    return { ok: false, reason: 'no_recording' };
   } catch {
-    // Proceed to fallback
-  }
-
-  // Fallback direct query
-  const { data: link } = await supabase
-    .from('session_links')
-    .select('recording_url')
-    .eq('session_id', sessionId)
-    .single();
-
-  if (!link || !link.recording_url || !link.recording_url.trim()) {
     return { ok: false, reason: 'no_recording' };
   }
-
-  return {
-    ok: true,
-    recording_url: link.recording_url,
-  };
 }
 
 /**

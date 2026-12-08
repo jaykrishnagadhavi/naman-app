@@ -15,7 +15,7 @@ import {
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_ANON_KEY = Deno.env.get("SUPABASE_ANON_KEY") || "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-const VIDEO_TOKEN_SECRET = Deno.env.get("VIDEO_TOKEN_SECRET") || "fallback-secret";
+const VIDEO_TOKEN_SECRET = Deno.env.get("VIDEO_TOKEN_SECRET") || "";
 const ROOT_DOMAIN =
   Deno.env.get("ROOT_DOMAIN") ||
   Deno.env.get("VITE_ROOT_DOMAIN") ||
@@ -47,7 +47,7 @@ serve(async (req: Request) => {
     return jsonResponse({ error: "method_not_allowed" }, 405, corsHeaders);
   }
 
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !VIDEO_TOKEN_SECRET) {
     return jsonResponse({ error: "server_misconfigured" }, 500, corsHeaders);
   }
 
@@ -127,12 +127,13 @@ serve(async (req: Request) => {
     });
 
     if (error) {
-      return jsonResponse({ error: "report_flag_failed", message: error.message }, 500, corsHeaders);
+      console.error("[report-flag] report_piracy_flag failed:", error.message);
+      return jsonResponse({ error: "report_flag_failed" }, 500, corsHeaders);
     }
 
     return jsonResponse({ ok: true, flag: data }, 200, corsHeaders);
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Unexpected error";
-    return jsonResponse({ error: "internal_error", message }, 500, corsHeaders);
+    console.error("[report-flag] Unexpected error:", err instanceof Error ? err.message : err);
+    return jsonResponse({ error: "internal_error" }, 500, corsHeaders);
   }
 });

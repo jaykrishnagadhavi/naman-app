@@ -83,13 +83,15 @@ Injected only into build jobs (`VITE_*` variables are public client configuratio
 | `VITE_SUPABASE_URL` | `https://qwzmonsevvpbxvclnlhw.supabase.co` | Verified Supabase Cloud API endpoint |
 | `VITE_SUPABASE_ANON_KEY` | Public `sb_publishable_*` key | Public client publishable key (enforced by Postgres RLS; **never** put `service_role` here) |
 | `VITE_ROOT_DOMAIN` | `abrainoconscious.com` | Bare root domain (`https://` and `www` omitted) |
-| `VITE_EMAIL_AUTH_ENABLED` | `false` | Keeps student email auth disabled until custom SMTP is verified |
+| `VITE_EMAIL_AUTH_ENABLED` | `false` (flip to `true` after DB/Edge deploy) | Feature flag exposing student email signup/login and admin password/magic-link forms; set to `true` once [EMAIL-SETUP.md](file:///d:/codebase/naman-app/docs/EMAIL-SETUP.md) cutover is approved |
 | `VITE_PAYMENTS_ENABLED` | `false` | Keeps paid Razorpay checkout paused |
 | `VITE_VIDEO_COURSES_ENABLED` | `false` | Keeps self-hosted video courses paused |
+| `VITE_TURNSTILE_SITE_KEY` | *(Optional)* | Optional Cloudflare Turnstile public site key passed automatically to CI/Deploy builds if set |
 
 Configured explicitly in workflow `env:` (no repository variable needed while `false`):
 - `VITE_RAZORPAY_KEY_ID=""`
 - `VITE_VIDEO_DOMAIN=""`
+- `VITE_TURNSTILE_SITE_KEY=${{ vars.VITE_TURNSTILE_SITE_KEY }}` (blank if unconfigured)
 
 Do **not** commit `.env`, `.env.local`, or `.env.production` files. Only `.env.example` placeholder templates and `.env.test` local-emulator configs remain tracked; TypeScript incremental build caches (`*.tsbuildinfo`) are also excluded from Git tracking via `.gitignore`.
 

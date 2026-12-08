@@ -8,11 +8,13 @@ import {
   ErrorDetailsAlert,
   AnnouncementBanner,
   AnnouncementInboxCard,
+  sanitizeHref,
 } from '@abrainoconscious/ui';
 import {
   fetchInbox,
   markItemAsRead,
   markAllItemsAsRead,
+  sanitizeRedirectPath,
   type InboxItem,
 } from '@abrainoconscious/shared';
 import {
@@ -119,10 +121,13 @@ export const InboxPage: React.FC = () => {
       readItemMutation.mutate(item);
     }
     if (item.cta_url) {
-      if (item.cta_url.startsWith('http')) {
-        window.open(item.cta_url, '_blank', 'noopener,noreferrer');
+      if (/^https?:\/\//i.test(item.cta_url)) {
+        const safeUrl = sanitizeHref(item.cta_url);
+        if (safeUrl !== '#') {
+          window.open(safeUrl, '_blank', 'noopener,noreferrer');
+        }
       } else {
-        navigate(item.cta_url);
+        navigate(sanitizeRedirectPath(item.cta_url, '/'));
       }
     }
   };

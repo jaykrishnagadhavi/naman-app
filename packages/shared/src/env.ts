@@ -48,12 +48,20 @@ export const ClientEnvSchema = z.object({
   VITE_ROOT_DOMAIN: z.string().min(1, 'VITE_ROOT_DOMAIN is required (default: abrainoconscious.com)'),
   VITE_RAZORPAY_KEY_ID: z.string(),
   VITE_VIDEO_DOMAIN: z.string(),
+  VITE_TURNSTILE_SITE_KEY: z.string().default(''),
   VITE_EMAIL_AUTH_ENABLED: z.boolean().default(false),
   VITE_PAYMENTS_ENABLED: z.boolean().default(false),
   VITE_VIDEO_COURSES_ENABLED: z.boolean().default(false),
 });
 
 export type ClientEnv = z.infer<typeof ClientEnvSchema>;
+
+export function getTurnstileSiteKey(rawEnv?: Record<string, unknown>): string {
+  const source = resolveEnvSource(rawEnv);
+  return typeof source.VITE_TURNSTILE_SITE_KEY === 'string'
+    ? source.VITE_TURNSTILE_SITE_KEY.trim()
+    : '';
+}
 
 export function loadClientEnv(rawEnv?: Record<string, unknown>): ClientEnv {
   const envSource = resolveEnvSource(rawEnv);
@@ -74,6 +82,8 @@ export function loadClientEnv(rawEnv?: Record<string, unknown>): ClientEnv {
       typeof envSource.VITE_RAZORPAY_KEY_ID === 'string' ? envSource.VITE_RAZORPAY_KEY_ID : '',
     VITE_VIDEO_DOMAIN:
       typeof envSource.VITE_VIDEO_DOMAIN === 'string' ? envSource.VITE_VIDEO_DOMAIN : '',
+    VITE_TURNSTILE_SITE_KEY:
+      typeof envSource.VITE_TURNSTILE_SITE_KEY === 'string' ? envSource.VITE_TURNSTILE_SITE_KEY.trim() : '',
     VITE_EMAIL_AUTH_ENABLED: parseEnvBoolean(envSource.VITE_EMAIL_AUTH_ENABLED, false),
     VITE_PAYMENTS_ENABLED: parseEnvBoolean(envSource.VITE_PAYMENTS_ENABLED, false),
     VITE_VIDEO_COURSES_ENABLED: parseEnvBoolean(envSource.VITE_VIDEO_COURSES_ENABLED, false),
@@ -216,7 +226,7 @@ export function validateProductionClientEnv(
   const paymentsOn = parseEnvBoolean(rawEnv.VITE_PAYMENTS_ENABLED, false);
   const videoOn = parseEnvBoolean(rawEnv.VITE_VIDEO_COURSES_ENABLED, false);
 
-  if (options.requireEmailAuthDisabled !== false && emailAuth) {
+  if (options.requireEmailAuthDisabled === true && emailAuth) {
     errors.push('VITE_EMAIL_AUTH_ENABLED must stay false until Resend custom SMTP is verified');
   }
 

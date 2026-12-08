@@ -1,10 +1,17 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400;1,600&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root {
+  --font-family-base: Verdana, Geneva, Tahoma, sans-serif;
+  --font-sans: var(--font-family-base);
+  --font-serif: var(--font-family-base);
+  --font-display: var(--font-family-base);
+  --font-heading: var(--font-family-base);
+  --font-body: var(--font-family-base);
+  --font-ui: var(--font-family-base);
+  --font-mono: var(--font-family-base);
+
   --color-bg-base: #040C0E;
   --color-surface-1: #081619;
   --color-surface-2: #0E2024;
@@ -31,10 +38,10 @@
   --color-surface-2: #F0F4F6;
   --color-surface-3: #E4EBEE;
   --color-border: #D6E1E4;
-  --color-accent: #E0760E;
-  --color-accent-hover: #F5871F;
-  --color-accent-dark: #B85F08;
-  --color-accent-subtle: rgba(224, 118, 14, 0.12);
+  --color-accent: #B45A06;
+  --color-accent-hover: #D9730D;
+  --color-accent-dark: #9A3412;
+  --color-accent-subtle: rgba(180, 90, 6, 0.12);
   --color-text-title: #0C1A1D;
   --color-text-body: #233539;
   --color-text-muted: #5A7075;
@@ -46,11 +53,56 @@
   --color-paper-muted: #52676B;
 }
 
+@layer base {
+  html,
+  body {
+    font-family: var(--font-family-base);
+    line-height: 1.6;
+    letter-spacing: -0.005em;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-heading);
+    letter-spacing: -0.02em;
+    line-height: 1.24;
+  }
+
+  button,
+  input,
+  select,
+  textarea,
+  table,
+  th,
+  td,
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-family-base);
+  }
+}
+
 body {
   background-color: var(--color-bg-base);
   color: var(--color-text-body);
-  font-family: 'Plus Jakarta Sans', Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font-family-base);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 

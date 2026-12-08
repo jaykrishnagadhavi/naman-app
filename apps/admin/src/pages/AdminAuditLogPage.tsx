@@ -108,7 +108,10 @@ export const AdminAuditLogPage: React.FC = () => {
       }
 
       if (search.trim()) {
-        query = query.or(`entity_id.ilike.%${search.trim()}%,action.ilike.%${search.trim()}%,entity_name.ilike.%${search.trim()}%`);
+        const cleanSearch = search.trim().slice(0, 120).replace(/[%*_(),\\'"`;]/g, ' ').replace(/\s+/g, ' ').trim();
+        if (cleanSearch) {
+          query = query.or(`entity_id.ilike.%${cleanSearch}%,action.ilike.%${cleanSearch}%,entity_name.ilike.%${cleanSearch}%`);
+        }
       }
 
       const { data, count, error } = await query;

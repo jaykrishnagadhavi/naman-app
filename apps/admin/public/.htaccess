@@ -39,8 +39,10 @@ Options -Indexes -MultiViews
   RewriteRule ^ /index.html [L]
 </IfModule>
 
-# Block sensitive dotfiles, source maps, manifests, logs, backups, and SQL files directly
-<FilesMatch "(^\.env|\.env\.|\.map$|package\.json$|pnpm-lock\.yaml$|\.(log|sql|bak|example)$)">
+ErrorDocument 404 /404.html
+
+# Block sensitive dotfiles, source maps, manifests, logs, backups, archives, and SQL/DB files directly
+<FilesMatch "(^\.env|\.env\.|^\.ht|\.map$|package\.json$|pnpm-lock\.yaml$|\.(log|sql|bak|example|zip|tar\.gz|tgz|sh|db|sqlite)$)">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>
@@ -69,17 +71,17 @@ Options -Indexes -MultiViews
 <IfModule mod_headers.c>
   SetEnvIf X-Forwarded-Proto "https" IS_HTTPS=1
   SetEnvIf HTTPS "on" IS_HTTPS=1
-  Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains" env=IS_HTTPS
+  Header always set Strict-Transport-Security "max-age=31536000" env=IS_HTTPS
 
   # Admin studio must stay completely unindexed
   Header always set X-Robots-Tag "noindex, nofollow"
   Header always set X-Content-Type-Options "nosniff"
   Header always set X-Frame-Options "DENY"
-  Header always set X-XSS-Protection "1; mode=block"
+  Header always set X-XSS-Protection "0"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
   Header always set Cross-Origin-Opener-Policy "same-origin-allow-popups"
-  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://*.supabase.co https://lh3.googleusercontent.com https://i.ytimg.com; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://www.youtube.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests;"
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https://*.supabase.co https://lh3.googleusercontent.com https://i.ytimg.com; media-src 'self' blob:; frame-src https://www.youtube-nocookie.com https://www.youtube.com; connect-src 'self' https://*.supabase.co wss://*.supabase.co; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'; upgrade-insecure-requests;"
 
   <FilesMatch "\.(js|mjs|css|woff2?|png|jpe?g|webp|avif|svg|ico)$">
     Header set Cache-Control "public, max-age=31536000, immutable"

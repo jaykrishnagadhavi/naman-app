@@ -273,46 +273,62 @@ export const SupportPage: React.FC = () => {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {helplines.map((hl, idx) => (
-              <div
-                key={idx}
-                className="rounded-xl border border-[#1A373E] bg-[#081619] p-5 space-y-3 transition-colors hover:border-[#2C525A]"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h3 className="font-serif text-base font-bold text-white">{hl.name}</h3>
-                    <div className="flex items-center gap-1.5 text-xs text-[#8D9FA4] mt-0.5">
-                      <MapPin className="h-3 w-3 text-amber-400" />
-                      <span>{hl.region}</span>
+            {helplines.map((hl, idx) => {
+              const dialNumbers = hl.number
+                .split('/')
+                .map((part) => part.trim())
+                .filter(Boolean);
+
+              return (
+                <div
+                  key={idx}
+                  className="rounded-xl border border-[#1A373E] bg-[#081619] p-5 space-y-3 transition-colors hover:border-[#2C525A]"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h3 className="font-serif text-base font-bold text-white">{hl.name}</h3>
+                      <div className="flex items-center gap-1.5 text-xs text-[#98AAB0] mt-0.5">
+                        <MapPin className="h-3 w-3 text-amber-400" />
+                        <span>{hl.region}</span>
+                      </div>
+                    </div>
+                    {hl.verified ? (
+                      <Badge variant="teal" className="text-[10px] shrink-0">
+                        Verified
+                      </Badge>
+                    ) : (
+                      <Badge variant="outline" className="text-[10px] shrink-0 text-amber-300 border-amber-500/40">
+                        Unverified
+                      </Badge>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#1A373E]">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {dialNumbers.map((num, nIdx) => {
+                        const sanitizedTel = num.replace(/[^\d+]/g, '');
+                        return (
+                          <a
+                            key={nIdx}
+                            href={`tel:${sanitizedTel}`}
+                            aria-label={`Call ${hl.name} at ${num}`}
+                            className="flex items-center gap-2 rounded-lg bg-amber-500/10 border border-amber-500/30 px-3 py-1.5 font-mono text-sm font-bold text-amber-300 hover:bg-amber-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                          >
+                            <PhoneCall className="h-3.5 w-3.5" />
+                            <span>{num}</span>
+                          </a>
+                        );
+                      })}
+                    </div>
+
+                    <div className="flex items-center gap-1 text-[11px] text-[#98AAB0]">
+                      <Clock className="h-3 w-3" />
+                      <span>{hl.hours}</span>
                     </div>
                   </div>
-                  {hl.verified ? (
-                    <Badge variant="teal" className="text-[10px] shrink-0">
-                      Verified
-                    </Badge>
-                  ) : (
-                    <Badge variant="outline" className="text-[10px] shrink-0 text-amber-300 border-amber-500/40">
-                      Verify before launch
-                    </Badge>
-                  )}
                 </div>
-
-                <div className="flex items-center justify-between pt-2 border-t border-[#1A373E]">
-                  <a
-                    href={`tel:${hl.number.replace(/\s+/g, '')}`}
-                    className="flex items-center gap-2 rounded-lg bg-amber-500/10 border border-amber-500/30 px-3 py-1.5 font-mono text-sm font-bold text-amber-300 hover:bg-amber-500/20"
-                  >
-                    <PhoneCall className="h-3.5 w-3.5" />
-                    <span>{hl.number}</span>
-                  </a>
-
-                  <div className="flex items-center gap-1 text-[11px] text-[#8D9FA4]">
-                    <Clock className="h-3 w-3" />
-                    <span>{hl.hours}</span>
-                  </div>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

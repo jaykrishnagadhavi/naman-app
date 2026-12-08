@@ -5,7 +5,7 @@
 video.{$ROOT_DOMAIN:abrainoconscious.com} {
 	# Hardened Security Headers
 	header {
-		Strict-Transport-Security "max-age=63072000; includeSubDomains; preload"
+		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options "nosniff"
 		X-Frame-Options "DENY"
 		Referrer-Policy "strict-origin-when-cross-origin"
@@ -23,6 +23,11 @@ video.{$ROOT_DOMAIN:abrainoconscious.com} {
 			header_up X-Forwarded-For {remote_host}
 			header_up X-Real-IP {remote_host}
 		}
+	}
+
+	# Block internal tusd webhook paths from external access
+	handle /hooks/* {
+		respond "Forbidden" 403
 	}
 
 	# Reverse proxy video-api

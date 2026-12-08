@@ -96,6 +96,7 @@ export const HomePage: React.FC = () => {
       </Helmet>
 
       {/* Dynamic Streaming Hero Banner (Adapts for enrolled students per SPEC section 9) */}
+      <div className="min-h-[248px]">
       {myPrograms.length > 0 ? (
         (() => {
           const liveEnrolled = myPrograms.find((p) => p.is_live_now && !p.is_expired);
@@ -119,6 +120,7 @@ export const HomePage: React.FC = () => {
                 subtitle="Your cohort live session with Naman is happening right now. Click to join directly."
                 programTitle={`Day ${liveEnrolled.next_session?.day_number || 'Live'} • Interactive Call`}
                 onAction={() => navigate(`/programs/${liveEnrolled.slug}`)}
+                className="min-h-[248px] flex flex-col justify-center"
               />
             );
           }
@@ -132,6 +134,7 @@ export const HomePage: React.FC = () => {
                 programTitle="Your Next Scheduled Cohort Call"
                 targetDate={upcomingEnrolled.next_session.scheduled_at}
                 onAction={() => navigate(`/programs/${upcomingEnrolled.slug}`)}
+                className="min-h-[248px] flex flex-col justify-center"
               />
             );
           }
@@ -146,6 +149,7 @@ export const HomePage: React.FC = () => {
                 subtitle={`Continue "${cl.title}"${resumeMin > 0 ? ` (from ${resumeMin}m)` : ''} • ${courseEnrolled.progress_pct}% complete`}
                 programTitle="Continue Watching"
                 onAction={() => navigate(`/courses/${courseEnrolled.slug}/watch/${cl.id}`)}
+                className="min-h-[248px] flex flex-col justify-center"
               />
             );
           }
@@ -161,6 +165,7 @@ export const HomePage: React.FC = () => {
               }
               programTitle="Continue Learning"
               onAction={() => navigate(`/programs/${activeEnrolled.slug}`)}
+              className="min-h-[248px] flex flex-col justify-center"
             />
           );
         })()
@@ -172,23 +177,25 @@ export const HomePage: React.FC = () => {
           programTitle={heroProgram.type === 'challenge' ? 'Live Cohort Challenge' : 'Masterclass Course'}
           targetDate={heroProgram.starts_at || undefined}
           onAction={() => navigate(`/programs/${heroProgram.slug}`)}
+          className="min-h-[248px] flex flex-col justify-center"
         />
-      ) : catalogLoading ? (
-        <div className="h-48 sm:h-64 w-full rounded-2xl bg-[#0E2024] animate-pulse border border-[#1A373E]" />
+      ) : catalogLoading || trendingLoading ? (
+        <div className="h-[248px] w-full rounded-2xl bg-[#0E2024] animate-pulse border border-[#1A373E]" />
       ) : (
-        <div className="rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-[#0E2024] to-[#081619] p-8 text-white space-y-3">
-          <span className="rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-400">
+        <div className="min-h-[248px] flex flex-col justify-center rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/10 via-[#0E2024] to-[#081619] p-8 text-white space-y-3">
+          <span className="w-fit rounded-full bg-amber-500/20 px-3 py-1 text-xs font-bold text-amber-400">
             Welcome to ABrainoConscious
           </span>
-          <h2 className="font-serif text-3xl font-bold">The Four Pillars of Personal Growth</h2>
-          <p className="text-sm text-[#8D9FA4] max-w-xl">
+          <h1 className="font-serif text-3xl font-bold">The Four Pillars of Personal Growth</h1>
+          <p className="text-sm text-[#98AAB0] max-w-xl">
             Explore live cohorts and structured courses in Emotional Resilience, Mental Clarity, Academic Focus, and Personal Momentum.
           </p>
-          <Button variant="primary" onClick={() => navigate('/explore')}>
+          <Button variant="primary" onClick={() => navigate('/explore')} className="w-fit">
             Browse Library &rarr;
           </Button>
         </div>
       )}
+      </div>
 
       {/* Continue Watching Strip for Enrolled Courses */}
       {videoCoursesEnabled && (() => {
@@ -291,7 +298,7 @@ export const HomePage: React.FC = () => {
             📢
           </span>
           <div>
-            <h4 className="text-xs font-bold text-white">Interactive Live Cohorts Guided Directly by Naman</h4>
+            <h2 className="text-xs font-bold text-white">Interactive Live Cohorts Guided Directly by Naman</h2>
             <p className="text-[11px] text-[#8D9FA4]">
               Daily live calls, structured worksheets, and peer accountability across India.
             </p>
@@ -310,7 +317,7 @@ export const HomePage: React.FC = () => {
         >
           {trendingLoading ? (
             Array.from({ length: 4 }).map((_, i) => (
-              <div key={i} className="h-64 w-48 sm:w-56 rounded-xl bg-[#0E2024] animate-pulse shrink-0 border border-[#1A373E]" />
+              <div key={i} className="h-[440px] w-48 sm:w-56 rounded-xl bg-[#0E2024] animate-pulse shrink-0 border border-[#1A373E]" />
             ))
           ) : trending.length > 0 ? (
             trending.map((prog) => (
@@ -524,14 +531,14 @@ export const HomePage: React.FC = () => {
         </section>
       )}
 
-      {/* Quiet Public Stats Strip */}
+      {/* Quiet Public Stats Strip (real DB counts only; zero fabricated benchmarks) */}
       {stats && stats.students > 0 && (
         <section className="pt-6">
           <StatsStrip
             variant="dark"
             stats={[
               {
-                value: `${stats.students.toLocaleString('en-IN')}+`,
+                value: `${stats.students.toLocaleString('en-IN')}`,
                 label: 'Active Students',
                 detail: 'Growing across 4 pillars',
               },
@@ -540,16 +547,15 @@ export const HomePage: React.FC = () => {
                 label: 'Guided Programs',
                 detail: 'Designed & taught by Naman',
               },
-              {
-                value: `${stats.hours}+`,
-                label: 'Hours of Structured Learning',
-                detail: 'Ad-free in our private player',
-              },
-              {
-                value: '98%',
-                label: 'Completion Benchmark',
-                detail: 'Across live challenge cohorts',
-              },
+              ...(stats.hours > 0
+                ? [
+                    {
+                      value: `${stats.hours}`,
+                      label: 'Hours of Structured Learning',
+                      detail: 'Ad-free in our private player',
+                    },
+                  ]
+                : []),
             ]}
           />
         </section>

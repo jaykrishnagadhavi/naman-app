@@ -55,6 +55,19 @@ export function formatDuration(minutes: number): string {
 }
 
 /**
+ * Escapes PostgREST filter / ilike special characters from user search strings so
+ * inputs containing commas, parentheses, wildcards, or quotes cannot alter `.or()` predicates.
+ */
+export function sanitizePostgrestSearch(input: string, maxLength = 120): string {
+  return input
+    .trim()
+    .slice(0, maxLength)
+    .replace(/[%*_(),\\'"`;]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
  * Converts an arbitrary title into a clean, URL-safe slug.
  * Example: "21-Day Mental Discipline & Focus Sprint!" -> "21-day-mental-discipline-focus-sprint"
  */

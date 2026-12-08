@@ -67,11 +67,11 @@ export const AdminOverviewPage: React.FC = () => {
   return (
     <div className="space-y-6">
       {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#1A373E] pb-6">
-        <div>
-          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-white flex items-center gap-2">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#1A373E] pb-6">
+        <div className="min-w-0">
+          <h1 className="font-serif text-2xl sm:text-3xl font-bold text-white flex flex-wrap items-center gap-2">
             <span>Studio Overview</span>
-            <span className="text-xs font-sans font-normal px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20">
+            <span className="text-xs font-sans font-normal px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 shrink-0 whitespace-nowrap">
               Live Telemetry
             </span>
           </h1>
@@ -81,14 +81,14 @@ export const AdminOverviewPage: React.FC = () => {
         </div>
 
         {/* Date Range Selector & Refresh */}
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 shrink-0">
           <div className="flex rounded-lg border border-[#1A373E] bg-[#0E2024] p-1 text-xs">
             {(['7d', '30d', '90d', 'all'] as const).map((r) => (
               <button
                 key={r}
                 type="button"
                 onClick={() => setDateRange(r)}
-                className={`px-2.5 py-1 rounded font-medium transition-colors uppercase ${
+                className={`px-2.5 py-1 rounded font-medium transition-colors uppercase whitespace-nowrap ${
                   dateRange === r
                     ? 'bg-amber-500 text-black font-semibold'
                     : 'text-[#8D9FA4] hover:text-white'
@@ -104,7 +104,7 @@ export const AdminOverviewPage: React.FC = () => {
             size="sm"
             onClick={() => refetch()}
             disabled={isFetching}
-            className="border-[#1A373E] bg-[#0E2024] text-xs text-[#8D9FA4] hover:text-white"
+            className="border-[#1A373E] bg-[#0E2024] text-xs text-[#8D9FA4] hover:text-white whitespace-nowrap shrink-0"
           >
             <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${isFetching ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
@@ -113,7 +113,7 @@ export const AdminOverviewPage: React.FC = () => {
           <Button
             size="sm"
             onClick={() => navigate('/programs/new')}
-            className="bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs"
+            className="bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs whitespace-nowrap shrink-0"
           >
             <Plus className="h-3.5 w-3.5 mr-1.5" />
             <span>New Program</span>
@@ -215,9 +215,9 @@ export const AdminOverviewPage: React.FC = () => {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Real Zero Revenue Card */}
         <div className="rounded-xl border border-[#1A373E] bg-[#081619] p-5 relative overflow-hidden">
-          <div className="flex items-center justify-between text-[#8D9FA4] text-xs mb-1">
+          <div className="flex items-center justify-between gap-2 text-[#8D9FA4] text-xs mb-1">
             <span>Gross Revenue</span>
-            <CreditCard className="h-4 w-4 text-amber-500" />
+            <CreditCard className="h-4 w-4 text-amber-500 shrink-0" />
           </div>
           <div className="font-serif text-3xl font-bold text-white mt-1">₹0</div>
           <div className="text-[10px] text-amber-400/90 mt-2 flex items-center gap-1 font-medium">
@@ -228,9 +228,9 @@ export const AdminOverviewPage: React.FC = () => {
 
         {/* Active Enrollments */}
         <div className="rounded-xl border border-[#1A373E] bg-[#081619] p-5">
-          <div className="flex items-center justify-between text-[#8D9FA4] text-xs mb-1">
+          <div className="flex items-center justify-between gap-2 text-[#8D9FA4] text-xs mb-1">
             <span>Active Enrollments</span>
-            <Users className="h-4 w-4 text-emerald-400" />
+            <Users className="h-4 w-4 text-emerald-400 shrink-0" />
           </div>
           <div className="font-serif text-3xl font-bold text-emerald-400 mt-1">
             {activeEnrolments}
@@ -240,9 +240,9 @@ export const AdminOverviewPage: React.FC = () => {
 
         {/* Attendance Rate */}
         <div className="rounded-xl border border-[#1A373E] bg-[#081619] p-5">
-          <div className="flex items-center justify-between text-[#8D9FA4] text-xs mb-1">
+          <div className="flex items-center justify-between gap-2 text-[#8D9FA4] text-xs mb-1">
             <span>Live Attendance Rate</span>
-            <CalendarCheck className="h-4 w-4 text-cyan-400" />
+            <CalendarCheck className="h-4 w-4 text-cyan-400 shrink-0" />
           </div>
           <div className="font-serif text-3xl font-bold text-cyan-400 mt-1">
             {attendanceRate}%
@@ -252,9 +252,9 @@ export const AdminOverviewPage: React.FC = () => {
 
         {/* Programs Count */}
         <div className="rounded-xl border border-[#1A373E] bg-[#081619] p-5">
-          <div className="flex items-center justify-between text-[#8D9FA4] text-xs mb-1">
+          <div className="flex items-center justify-between gap-2 text-[#8D9FA4] text-xs mb-1">
             <span>Catalogue Status</span>
-            <BookOpen className="h-4 w-4 text-purple-400" />
+            <BookOpen className="h-4 w-4 text-purple-400 shrink-0" />
           </div>
           <div className="font-serif text-3xl font-bold text-white mt-1">
             {programsStatus.published + programsStatus.live}

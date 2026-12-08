@@ -3,6 +3,7 @@ import {
   isEmailAuthEnabled,
   isPaymentsEnabled,
   isVideoCoursesEnabled,
+  getTurnstileSiteKey,
   type ClientEnv,
 } from '@abrainoconscious/shared';
 
@@ -34,4 +35,11 @@ export function isWebVideoCoursesEnabled(rawEnv?: Record<string, unknown>): bool
     return isVideoCoursesEnabled(rawEnv);
   }
   return getWebEnv().VITE_VIDEO_COURSES_ENABLED;
+}
+
+export function getWebTurnstileSiteKey(rawEnv?: Record<string, unknown>): string {
+  if (rawEnv) {
+    return getTurnstileSiteKey(rawEnv);
+  }
+  return getWebEnv().VITE_TURNSTILE_SITE_KEY;
 }

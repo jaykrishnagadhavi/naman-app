@@ -23,7 +23,10 @@ export const AuthSplitLayout: React.FC<AuthSplitLayoutProps> = ({
   return (
     <div className="min-h-screen w-full bg-[#040C0E] text-[#E1E8EA] flex flex-col lg:grid lg:grid-cols-12">
       {/* Visual / Brand Panel (Desktop Only) */}
-      <div className="hidden lg:relative lg:col-span-5 lg:flex lg:flex-col lg:justify-between overflow-hidden bg-[#081619] border-r border-[#1A373E] p-12">
+      <aside
+        aria-label="ABrainoConscious Mentor Showcase"
+        className="hidden lg:relative lg:col-span-5 lg:flex lg:flex-col lg:justify-between overflow-hidden bg-[#081619] border-r border-[#1A373E] p-12"
+      >
         {/* Background Photograph */}
         <div className="absolute inset-0 z-0">
           <img
@@ -41,10 +44,10 @@ export const AuthSplitLayout: React.FC<AuthSplitLayoutProps> = ({
             <Sparkles className="h-3.5 w-3.5" />
             <span>{badgeText}</span>
           </div>
-          <h2 className="font-serif text-3xl font-bold tracking-tight text-white">
+          <p className="font-serif text-3xl font-bold tracking-tight text-white">
             ABrainoConscious
-          </h2>
-          <p className="text-xs text-[#8D9FA4] max-w-sm leading-relaxed">
+          </p>
+          <p className="text-xs text-[#98AAB0] max-w-sm leading-relaxed">
             Four growth pillars: Emotional, Mental, Academic, and Personal. Guided by Naman.
           </p>
         </div>
@@ -59,10 +62,13 @@ export const AuthSplitLayout: React.FC<AuthSplitLayoutProps> = ({
             <span>{quoteAuthor}</span>
           </div>
         </div>
-      </div>
+      </aside>
 
       {/* Form Surface */}
-      <div className="flex-1 lg:col-span-7 flex flex-col justify-center px-4 sm:px-8 lg:px-16 py-12 sm:py-16 overflow-y-auto">
+      <main
+        id="main-content"
+        className="flex-1 lg:col-span-7 flex flex-col justify-center px-4 sm:px-8 lg:px-16 py-12 sm:py-16 overflow-y-auto"
+      >
         <div className="mx-auto w-full max-w-md space-y-8">
           {/* Header on Mobile and Desktop */}
           <div className="space-y-2 text-center lg:text-left">
@@ -74,7 +80,7 @@ export const AuthSplitLayout: React.FC<AuthSplitLayoutProps> = ({
               {title}
             </h1>
             {subtitle && (
-              <p className="text-xs sm:text-sm text-[#8D9FA4] leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#98AAB0] leading-relaxed">
                 {subtitle}
               </p>
             )}
@@ -85,7 +91,7 @@ export const AuthSplitLayout: React.FC<AuthSplitLayoutProps> = ({
             {children}
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 };

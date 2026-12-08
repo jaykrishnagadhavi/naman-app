@@ -47,6 +47,11 @@ jobs:
       - name: Verify Schema Drift Explicitly
         run: pnpm db:drift
 
+      - name: Run Dependency Vulnerability Audit (Production Dependencies)
+        run: |
+          pnpm audit --prod --audit-level=critical
+          pnpm audit --prod --audit-level=high || echo "::warning::High-severity runtime advisory present (check Zod v3 constraint in SECURITY-AUDIT.md)"
+
       - name: Run Typecheck
         run: pnpm typecheck
 
@@ -78,10 +83,10 @@ jobs:
             pnpm exec playwright install-deps chromium
           fi
 
-      - name: Run Auth Lifecycle Regression Tests (Isolated Local Mock Supabase)
+      - name: Run Auth Lifecycle & Audit Regression Tests (Isolated Local Mock Supabase)
         env:
           CI: 'true'
-        run: pnpm exec playwright test e2e/auth-lifecycle.spec.ts
+        run: pnpm exec playwright test e2e/auth-lifecycle.spec.ts e2e/audit-regression.spec.ts
 
   supabase-and-video-integration:
     name: Local Supabase pgTAP, RLS Security & Video Caddy/TUS Integration
@@ -148,6 +153,7 @@ jobs:
       VITE_EMAIL_AUTH_ENABLED: ${{ vars.VITE_EMAIL_AUTH_ENABLED }}
       VITE_PAYMENTS_ENABLED: ${{ vars.VITE_PAYMENTS_ENABLED }}
       VITE_VIDEO_COURSES_ENABLED: ${{ vars.VITE_VIDEO_COURSES_ENABLED }}
+      VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
       VITE_RAZORPAY_KEY_ID: ""
       VITE_VIDEO_DOMAIN: ""
     steps:
@@ -179,6 +185,20 @@ jobs:
 
       - name: Build & Package Production Bundles (Landing, Student Web, Admin Studio)
         run: pnpm release:hostinger -- --skip-tests
+
+      - name: Verify SEO Assets, Static 404 Pages & Security Headers Config
+        run: |
+          test -f apps/landing/dist/sitemap.xml
+          test -f apps/landing/dist/robots.txt
+          test -f apps/landing/dist/404.html
+          test -f apps/web/dist/404.html
+          test -f apps/admin/dist/404.html
+          grep -q "abrainoconscious" apps/landing/dist/sitemap.xml
+          grep -q "ErrorDocument 404 /404.html" apps/landing/dist/.htaccess
+          ! grep -q "includeSubDomains" apps/landing/dist/.htaccess
+          ! grep -q "includeSubDomains" apps/web/dist/.htaccess
+          ! grep -q "includeSubDomains" apps/admin/dist/.htaccess
+          ! grep -qE "sb_secret_|service_role|AKIA[0-9A-Z]{16}" apps/landing/dist/assets/*.js apps/web/dist/assets/*.js apps/admin/dist/assets/*.js
 
       - name: Upload Verified Release Archives
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

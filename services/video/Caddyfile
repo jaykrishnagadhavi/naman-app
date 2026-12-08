@@ -23,6 +23,11 @@
 		}
 	}
 
+	# Block internal tusd webhook paths from external access
+	handle /hooks/* {
+		respond "Forbidden" 403
+	}
+
 	# Forward API, preview and health requests to video-api
 	handle {
 		reverse_proxy video-api:3000 {

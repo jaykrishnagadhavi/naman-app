@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { useQuery } from '@tanstack/react-query';
 import { LandingLayout, SectionBand, ErrorDetailsAlert } from '@abrainoconscious/ui/landing-hero';
@@ -48,6 +48,26 @@ const LegalPageShell: React.FC<LegalPageWrapperProps> = ({
   const { data, isLoading, error, refetch } = useLandingPublicData();
   const settings = data?.site_settings || DEFAULT_PUBLIC_SITE_SETTINGS;
   const canonical = `https://${getRootDomain()}${routePath}`;
+  const ogImageUrl = `https://${getRootDomain()}/img/brand/logo-960.webp`;
+  const breadcrumbLd = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: settings.brand_name || 'ABrainoConscious', item: `https://${getRootDomain()}/` },
+      { '@type': 'ListItem', position: 2, name: heading, item: canonical },
+    ],
+  };
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (isDark) {
+      root.classList.add('dark');
+      root.classList.remove('light');
+    } else {
+      root.classList.add('light');
+      root.classList.remove('dark');
+    }
+  }, [isDark]);
 
   const handleJoin = () => {
     window.location.href = getAppUrl('/signup');
@@ -72,11 +92,15 @@ const LegalPageShell: React.FC<LegalPageWrapperProps> = ({
         <title>{pageTitle}</title>
         <meta name="description" content={metaDescription} />
         <link rel="canonical" href={canonical} />
+        <meta property="og:site_name" content={settings.brand_name || 'ABrainoConscious'} />
         <meta property="og:title" content={pageTitle} />
         <meta property="og:description" content={metaDescription} />
         <meta property="og:url" content={canonical} />
         <meta property="og:type" content="website" />
-        <meta name="twitter:card" content="summary" />
+        <meta property="og:image" content={ogImageUrl} />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:image" content={ogImageUrl} />
+        <script type="application/ld+json">{JSON.stringify(breadcrumbLd)}</script>
       </Helmet>
 
       <SectionBand variant="dark" className="py-12 sm:py-16">
@@ -202,10 +226,22 @@ export const LandingSupportPage: React.FC = () => {
   const { data, isLoading } = useLandingPublicData();
   const settings = data?.site_settings || DEFAULT_PUBLIC_SITE_SETTINGS;
   const canonical = `https://${getRootDomain()}/support`;
+  const ogImageUrl = `https://${getRootDomain()}/img/brand/logo-960.webp`;
   const helplines =
     settings.support_helplines && settings.support_helplines.length > 0
       ? settings.support_helplines
       : DEFAULT_PUBLIC_SITE_SETTINGS.support_helplines;
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (isDark) {
+      root.classList.add('dark');
+      root.classList.remove('light');
+    } else {
+      root.classList.add('light');
+      root.classList.remove('dark');
+    }
+  }, [isDark]);
 
   return (
     <LandingLayout
@@ -230,8 +266,12 @@ export const LandingSupportPage: React.FC = () => {
           content="Verified crisis helpline numbers (Tele-MANAS 14416), educational scope notice, and student support contact."
         />
         <link rel="canonical" href={canonical} />
+        <meta property="og:site_name" content={settings.brand_name || 'ABrainoConscious'} />
         <meta property="og:title" content={`Support & Crisis Helplines | ${settings.brand_name}`} />
         <meta property="og:url" content={canonical} />
+        <meta property="og:image" content={ogImageUrl} />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:image" content={ogImageUrl} />
       </Helmet>
 
       <SectionBand variant="dark" className="py-12 sm:py-16">
@@ -257,10 +297,10 @@ export const LandingSupportPage: React.FC = () => {
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-serif text-xl font-bold text-[var(--color-text-title,white)]">
-                Crisis & Mental Health Helplines (India)
+                Crisis &amp; Mental Health Helplines (India)
               </h2>
               <span className="text-xs text-[var(--color-text-muted,#8D9FA4)]">
-                Markings: verify numbers before launch
+                Status reflects latest verification record
               </span>
             </div>
 
@@ -271,48 +311,64 @@ export const LandingSupportPage: React.FC = () => {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {helplines.map((hl, idx) => (
-                  <div
-                    key={idx}
-                    className="rounded-xl border border-[var(--color-border,#1A373E)] bg-[var(--color-surface-1,#081619)] p-5 space-y-3"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <h3 className="font-serif text-base font-bold text-[var(--color-text-title,white)]">
-                          {hl.name}
-                        </h3>
-                        <div className="flex items-center gap-1.5 text-xs text-[var(--color-text-muted,#8D9FA4)] mt-0.5">
-                          <MapPin className="h-3 w-3 text-amber-500" />
-                          <span>{hl.region}</span>
+                {helplines.map((hl, idx) => {
+                  const dialNumbers = hl.number
+                    .split('/')
+                    .map((part) => part.trim())
+                    .filter(Boolean);
+
+                  return (
+                    <div
+                      key={idx}
+                      className="rounded-xl border border-[var(--color-border,#1A373E)] bg-[var(--color-surface-1,#081619)] p-5 space-y-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <h3 className="font-serif text-base font-bold text-[var(--color-text-title,white)]">
+                            {hl.name}
+                          </h3>
+                          <div className="flex items-center gap-1.5 text-xs text-[var(--color-text-muted,#8D9FA4)] mt-0.5">
+                            <MapPin className="h-3 w-3 text-amber-500" />
+                            <span>{hl.region}</span>
+                          </div>
+                        </div>
+                        <span
+                          className={
+                            hl.verified
+                              ? 'rounded px-2 py-0.5 text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                              : 'rounded px-2 py-0.5 text-[10px] font-semibold bg-amber-500/10 text-amber-300 border border-amber-500/30'
+                          }
+                        >
+                          {hl.verified ? 'Verified' : 'Unverified'}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--color-border,#1A373E)]">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {dialNumbers.map((num, nIdx) => {
+                            const sanitizedTel = num.replace(/[^\d+]/g, '');
+                            return (
+                              <a
+                                key={nIdx}
+                                href={`tel:${sanitizedTel}`}
+                                aria-label={`Call ${hl.name} at ${num}`}
+                                className="flex items-center gap-2 rounded-lg bg-amber-500/10 border border-amber-500/30 px-3 py-1.5 font-mono text-sm font-bold text-amber-400 hover:bg-amber-500/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
+                              >
+                                <PhoneCall className="h-3.5 w-3.5" />
+                                <span>{num}</span>
+                              </a>
+                            );
+                          })}
+                        </div>
+
+                        <div className="flex items-center gap-1 text-[11px] text-[var(--color-text-muted,#8D9FA4)]">
+                          <Clock className="h-3 w-3" />
+                          <span>{hl.hours}</span>
                         </div>
                       </div>
-                      <span
-                        className={
-                          hl.verified
-                            ? 'rounded px-2 py-0.5 text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                            : 'rounded px-2 py-0.5 text-[10px] font-semibold bg-amber-500/10 text-amber-300 border border-amber-500/30'
-                        }
-                      >
-                        {hl.verified ? 'Verified' : 'Verify before launch'}
-                      </span>
                     </div>
-
-                    <div className="flex items-center justify-between pt-2 border-t border-[var(--color-border,#1A373E)]">
-                      <a
-                        href={`tel:${hl.number.replace(/[^\d+]/g, '')}`}
-                        className="flex items-center gap-2 rounded-lg bg-amber-500/10 border border-amber-500/30 px-3 py-1.5 font-mono text-sm font-bold text-amber-400 hover:bg-amber-500/20"
-                      >
-                        <PhoneCall className="h-3.5 w-3.5" />
-                        <span>{hl.number}</span>
-                      </a>
-
-                      <div className="flex items-center gap-1 text-[11px] text-[var(--color-text-muted,#8D9FA4)]">
-                        <Clock className="h-3 w-3" />
-                        <span>{hl.hours}</span>
-                      </div>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>

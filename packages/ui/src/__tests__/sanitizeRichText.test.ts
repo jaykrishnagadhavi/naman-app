@@ -22,4 +22,21 @@ describe('Step 14 XSS & URL Sanitization Helpers', () => {
     expect(cleaned).not.toContain('evil.com');
     expect(cleaned).toContain('<p>Hello <b>Learner</b></p>');
   });
+
+  it('allows tel: links and youtube-nocookie embeds with sandbox while blocking suffix bypasses', () => {
+    expect(sanitizeHref('tel:+9118008914416')).toBe('tel:+9118008914416');
+    expect(sanitizeHref('tel:14416')).toBe('tel:14416');
+
+    const safeEmbed = sanitizeRichText(
+      '<p>Watch preview:</p><iframe src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"></iframe>'
+    );
+    expect(safeEmbed).toContain('youtube-nocookie.com/embed/dQw4w9WgXcQ');
+    expect(safeEmbed).toContain('sandbox=');
+
+    const suffixSpoof = sanitizeRichText(
+      '<iframe src="https://www.youtube-nocookie.com.evil.example/embed/dQw4w9WgXcQ"></iframe><object data="https://evil.example/x"></object>'
+    );
+    expect(suffixSpoof).not.toContain('<iframe');
+    expect(suffixSpoof).not.toContain('<object');
+  });
 });

@@ -32,6 +32,7 @@ import {
   validateLiveUrl,
   detectLivePlatform,
   isSessionStartingSoonWithoutLink,
+  isAccountSuspendedError,
   type AppErrorDetails,
   extractAppError,
 } from '@abrainoconscious/shared';
@@ -292,7 +293,13 @@ export const AdminTodaySessionWidget: React.FC<AdminTodaySessionWidgetProps> = (
       await fetchTodaySessions();
     } catch (err) {
       console.error('Failed to publish live link:', err);
-      setError(extractAppError(err, 'Could not publish live link'));
+      if (isAccountSuspendedError(err)) {
+        setError(
+          'Authorization Error: Your studio account is suspended or revoked. Sign out and contact an administrator before publishing live links.'
+        );
+      } else {
+        setError(extractAppError(err, 'Could not publish live link'));
+      }
     } finally {
       setPublishing(false);
     }

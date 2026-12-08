@@ -1,5 +1,7 @@
 import type { Config } from 'tailwindcss';
 
+const PLATFORM_FONT_STACK = ['Verdana', 'Geneva', 'Tahoma', 'sans-serif'];
+
 export const abrainoPreset: Partial<Config> = {
   darkMode: ['class'],
   theme: {
@@ -28,9 +30,35 @@ export const abrainoPreset: Partial<Config> = {
         }
       },
       fontFamily: {
-        serif: ['"Playfair Display"', 'Silvana', '"DM Serif Display"', 'Georgia', 'serif'],
-        sans: ['"Plus Jakarta Sans"', 'Inter', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI"', 'Roboto', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'monospace']
+        serif: PLATFORM_FONT_STACK,
+        sans: PLATFORM_FONT_STACK,
+        display: PLATFORM_FONT_STACK,
+        heading: PLATFORM_FONT_STACK,
+        body: PLATFORM_FONT_STACK,
+        mono: PLATFORM_FONT_STACK
+      },
+      // Calibrated for Verdana's taller x-height and wider horizontal character advance
+      fontSize: {
+        xs: ['0.75rem', { lineHeight: '1.5' }],
+        sm: ['0.875rem', { lineHeight: '1.55' }],
+        base: ['0.9375rem', { lineHeight: '1.65' }],
+        lg: ['1.0625rem', { lineHeight: '1.5' }],
+        xl: ['1.1875rem', { lineHeight: '1.35' }],
+        '2xl': ['1.375rem', { lineHeight: '1.28' }],
+        '3xl': ['1.6875rem', { lineHeight: '1.24' }],
+        '4xl': ['2rem', { lineHeight: '1.2' }],
+        '5xl': ['2.4375rem', { lineHeight: '1.16' }],
+        '6xl': ['2.875rem', { lineHeight: '1.14' }],
+        '7xl': ['3.5rem', { lineHeight: '1.1' }],
+        '8xl': ['4.5rem', { lineHeight: '1.05' }]
+      },
+      letterSpacing: {
+        tighter: '-0.03em',
+        tight: '-0.02em',
+        normal: '-0.005em',
+        wide: '0.015em',
+        wider: '0.025em',
+        widest: '0.05em'
       },
       boxShadow: {
         ambient: '0 4px 20px -2px rgba(0, 0, 0, 0.5)',

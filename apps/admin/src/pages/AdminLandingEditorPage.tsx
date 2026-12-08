@@ -898,6 +898,7 @@ export const AdminLandingEditorPage: React.FC = () => {
                   </label>
                   <input
                     type="text"
+                    aria-label={`${item.name} stat label`}
                     value={sections.stats_config.labels[item.labelKey]}
                     onChange={(e) =>
                       setSections((p) => ({
@@ -1769,7 +1770,22 @@ export const AdminLandingEditorPage: React.FC = () => {
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label className="font-semibold text-white">Crisis Helplines (/support)</label>
-              {isAdmin && (
+              <div className="space-y-1 max-w-xs">
+            <label htmlFor="landing-editor-subscriber-count" className="font-semibold text-white">YouTube Subscriber Count (shown only if &gt; 0)</label>
+            <input
+              id="landing-editor-subscriber-count"
+              type="number"
+              min={0}
+              disabled={!isAdmin}
+              value={legalForm.channel_subscriber_count}
+              onChange={(e) =>
+                setLegalForm((p) => ({ ...p, channel_subscriber_count: Number(e.target.value || 0) }))
+              }
+              className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3 py-2 text-white"
+            />
+          </div>
+
+          {isAdmin && (
                 <Button
                   type="button"
                   variant="outline"
@@ -1837,7 +1853,22 @@ export const AdminLandingEditorPage: React.FC = () => {
                     />
                     <span>Verified</span>
                   </label>
-                  {isAdmin && (
+                  <div className="space-y-1 max-w-xs">
+            <label htmlFor="landing-editor-subscriber-count" className="font-semibold text-white">YouTube Subscriber Count (shown only if &gt; 0)</label>
+            <input
+              id="landing-editor-subscriber-count"
+              type="number"
+              min={0}
+              disabled={!isAdmin}
+              value={legalForm.channel_subscriber_count}
+              onChange={(e) =>
+                setLegalForm((p) => ({ ...p, channel_subscriber_count: Number(e.target.value || 0) }))
+              }
+              className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3 py-2 text-white"
+            />
+          </div>
+
+          {isAdmin && (
                     <Button
                       type="button"
                       variant="outline"
@@ -1859,8 +1890,9 @@ export const AdminLandingEditorPage: React.FC = () => {
           </div>
 
           <div className="space-y-1 max-w-xs">
-            <label className="font-semibold text-white">YouTube Subscriber Count (shown only if &gt; 0)</label>
+            <label htmlFor="landing-editor-subscriber-count" className="font-semibold text-white">YouTube Subscriber Count (shown only if &gt; 0)</label>
             <input
+              id="landing-editor-subscriber-count"
               type="number"
               min={0}
               disabled={!isAdmin}

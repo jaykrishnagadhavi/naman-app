@@ -4,48 +4,52 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
 import {
+  buildCorsHeaders,
   createUploadToken,
+  isOriginAllowed,
   isRoleAllowed,
-  MAX_UPLOAD_BYTES,
+  utf8ToBase64,
   validateUploadRequest,
 } from "../_shared/video-tokens.ts";
 
 // Environment Configuration
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-const VIDEO_TOKEN_SECRET = Deno.env.get("VIDEO_TOKEN_SECRET") || "fallback-secret-for-tests-only-min-32-chars";
+const VIDEO_TOKEN_SECRET = Deno.env.get("VIDEO_TOKEN_SECRET") || "";
 const VIDEO_DOMAIN = Deno.env.get("VITE_VIDEO_DOMAIN") || Deno.env.get("VIDEO_DOMAIN") || "http://localhost:8090";
-const ROOT_DOMAIN = Deno.env.get("VITE_ROOT_DOMAIN") || "abrainoconscious.com";
+const ROOT_DOMAIN =
+  Deno.env.get("ROOT_DOMAIN") ||
+  Deno.env.get("VITE_ROOT_DOMAIN") ||
+  "abrainoconscious.com";
 
-// CORS Origin Validation
-function getCorsHeaders(origin: string | null): HeadersInit {
-  const isAllowed =
-    !origin ||
-    origin.includes("localhost") ||
-    origin.includes("127.0.0.1") ||
-    (ROOT_DOMAIN && origin.endsWith(ROOT_DOMAIN));
-
-  return {
-    "Access-Control-Allow-Origin": isAllowed && origin ? origin : "*",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, upload-token",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Content-Type": "application/json",
-  };
+function jsonResponse(body: unknown, status: number, corsHeaders: Record<string, string>) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
 }
 
 serve(async (req) => {
   const origin = req.headers.get("origin");
-  const corsHeaders = getCorsHeaders(origin);
+  const corsHeaders = buildCorsHeaders(origin, ROOT_DOMAIN, ["upload-token"]);
 
   if (req.method === "OPTIONS") {
+    if (origin && !isOriginAllowed(origin, ROOT_DOMAIN)) {
+      return new Response("Forbidden origin", { status: 403, headers: corsHeaders });
+    }
     return new Response("ok", { headers: corsHeaders });
   }
 
+  if (origin && !isOriginAllowed(origin, ROOT_DOMAIN)) {
+    return jsonResponse({ error: "Origin not allowed" }, 403, corsHeaders);
+  }
+
   if (req.method !== "POST") {
-    return new Response(JSON.stringify({ error: "Method not allowed" }), {
-      status: 405,
-      headers: corsHeaders,
-    });
+    return jsonResponse({ error: "Method not allowed" }, 405, corsHeaders);
+  }
+
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !VIDEO_TOKEN_SECRET) {
+    return jsonResponse({ error: "Service misconfigured" }, 500, corsHeaders);
   }
 
   try {
@@ -62,14 +66,14 @@ serve(async (req) => {
       auth: { persistSession: false },
     });
 
-    const jwt = authHeader.replace("Bearer ", "").trim();
+    const jwt = authHeader.replace(/^Bearer\s+/i, "").trim();
+    if (!jwt) {
+      return jsonResponse({ error: "Invalid session token" }, 401, corsHeaders);
+    }
     const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(jwt);
 
     if (authError || !user) {
-      return new Response(JSON.stringify({ error: "Invalid session token" }), {
-        status: 401,
-        headers: corsHeaders,
-      });
+      return jsonResponse({ error: "Invalid session token" }, 401, corsHeaders);
     }
 
     // 2. Verify Role (Admin or Staff)
@@ -80,14 +84,20 @@ serve(async (req) => {
       .single();
 
     if (profileError || !profile || !isRoleAllowed(profile.role, profile.is_blocked)) {
-      return new Response(
-        JSON.stringify({ error: "Unauthorized: administrator or staff role required" }),
-        { status: 403, headers: corsHeaders }
+      return jsonResponse(
+        { error: "Unauthorized: administrator or staff role required" },
+        403,
+        corsHeaders
       );
     }
 
     // 3. Validate Request Payload
-    const rawBody = await req.json();
+    let rawBody: unknown;
+    try {
+      rawBody = await req.json();
+    } catch {
+      return jsonResponse({ error: "Invalid JSON payload" }, 400, corsHeaders);
+    }
     const validation = validateUploadRequest(rawBody);
 
     if (!validation.success) {
@@ -113,9 +123,17 @@ serve(async (req) => {
         .single();
 
       if (videoCheckError || !existingVideo) {
-        return new Response(
-          JSON.stringify({ error: "Video record not found for re-issuing upload token" }),
-          { status: 404, headers: corsHeaders }
+        return jsonResponse(
+          { error: "Video record not found for re-issuing upload token" },
+          404,
+          corsHeaders
+        );
+      }
+      if (existingVideo.status !== "uploading") {
+        return jsonResponse(
+          { error: "Upload token can only be refreshed while video status is uploading" },
+          409,
+          corsHeaders
         );
       }
       targetVideoId = existingVideo.id;
@@ -158,8 +176,8 @@ serve(async (req) => {
     // 6. Build response
     const tusEndpoint = `${VIDEO_DOMAIN}/files/`;
 
-    return new Response(
-      JSON.stringify({
+    return jsonResponse(
+      {
         video_id: targetVideoId,
         upload_url: tusEndpoint,
         token: uploadToken,
@@ -167,16 +185,18 @@ serve(async (req) => {
         headers: {
           "Upload-Token": uploadToken,
           "Upload-Length": String(size),
-          "Upload-Metadata": `filename ${btoa(filename)},video_id ${btoa(targetVideoId)},token ${btoa(uploadToken)}`,
+          "Upload-Metadata": `filename ${utf8ToBase64(filename)},video_id ${utf8ToBase64(targetVideoId)},token ${utf8ToBase64(uploadToken)}`,
         },
-      }),
-      { status: 200, headers: corsHeaders }
+      },
+      200,
+      corsHeaders
     );
-  } catch (err: any) {
-    console.error("Internal Server Error in create-video-upload:", err);
-    return new Response(
-      JSON.stringify({ error: err.message || "Internal server error" }),
-      { status: 500, headers: corsHeaders }
+  } catch (err: unknown) {
+    console.error("Internal Server Error in create-video-upload:", err instanceof Error ? err.message : err);
+    return jsonResponse(
+      { error: "Internal server error" },
+      500,
+      corsHeaders
     );
   }
 });

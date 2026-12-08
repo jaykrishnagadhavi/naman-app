@@ -671,14 +671,14 @@ isOneToOne: false
                   ]
                 },"profiles": {
                   Row: {
-                    "avatar_url": string | null,"blocked_at": string | null,"blocked_reason": string | null,"created_at": string,"email": string | null,"full_name": string | null,"goal_pillars": (string)[] | null,"goal_tag": string | null,"id": string,"is_blocked": boolean,"last_seen_at": string | null,"onboarding_completed_at": string | null,"phone": string | null,"referral_source": string | null,"role": Database["public"]['Enums']["user_role"],"terms_accepted_at": string | null,"updated_at": string
+                    "avatar_url": string | null,"blocked_at": string | null,"blocked_reason": string | null,"created_at": string,"email": string | null,"full_name": string | null,"goal_pillars": (string)[] | null,"goal_tag": string | null,"id": string,"invited_at": string | null,"is_blocked": boolean,"last_seen_at": string | null,"must_change_password": boolean,"onboarding_completed_at": string | null,"password_changed_at": string | null,"phone": string | null,"referral_source": string | null,"role": Database["public"]['Enums']["user_role"],"temp_password_issued_at": string | null,"terms_accepted_at": string | null,"updated_at": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "avatar_url"?: string | null,"blocked_at"?: string | null,"blocked_reason"?: string | null,"created_at"?: string,"email"?: string | null,"full_name"?: string | null,"goal_pillars"?: (string)[] | null,"goal_tag"?: string | null,"id": string,"is_blocked"?: boolean,"last_seen_at"?: string | null,"onboarding_completed_at"?: string | null,"phone"?: string | null,"referral_source"?: string | null,"role"?: Database["public"]['Enums']["user_role"],"terms_accepted_at"?: string | null,"updated_at"?: string
+                    "avatar_url"?: string | null,"blocked_at"?: string | null,"blocked_reason"?: string | null,"created_at"?: string,"email"?: string | null,"full_name"?: string | null,"goal_pillars"?: (string)[] | null,"goal_tag"?: string | null,"id": string,"invited_at"?: string | null,"is_blocked"?: boolean,"last_seen_at"?: string | null,"must_change_password"?: boolean,"onboarding_completed_at"?: string | null,"password_changed_at"?: string | null,"phone"?: string | null,"referral_source"?: string | null,"role"?: Database["public"]['Enums']["user_role"],"temp_password_issued_at"?: string | null,"terms_accepted_at"?: string | null,"updated_at"?: string
                   }
                   Update: {
-                    "avatar_url"?: string | null,"blocked_at"?: string | null,"blocked_reason"?: string | null,"created_at"?: string,"email"?: string | null,"full_name"?: string | null,"goal_pillars"?: (string)[] | null,"goal_tag"?: string | null,"id"?: string,"is_blocked"?: boolean,"last_seen_at"?: string | null,"onboarding_completed_at"?: string | null,"phone"?: string | null,"referral_source"?: string | null,"role"?: Database["public"]['Enums']["user_role"],"terms_accepted_at"?: string | null,"updated_at"?: string
+                    "avatar_url"?: string | null,"blocked_at"?: string | null,"blocked_reason"?: string | null,"created_at"?: string,"email"?: string | null,"full_name"?: string | null,"goal_pillars"?: (string)[] | null,"goal_tag"?: string | null,"id"?: string,"invited_at"?: string | null,"is_blocked"?: boolean,"last_seen_at"?: string | null,"must_change_password"?: boolean,"onboarding_completed_at"?: string | null,"password_changed_at"?: string | null,"phone"?: string | null,"referral_source"?: string | null,"role"?: Database["public"]['Enums']["user_role"],"temp_password_issued_at"?: string | null,"terms_accepted_at"?: string | null,"updated_at"?: string
                   }
                   Relationships: [
                     
@@ -1238,6 +1238,9 @@ isOneToOne: false
 "admin_upsert_testimonial":
 { Args: { "p_id"?: string,"p_image_path"?: string,"p_is_published"?: boolean,"p_is_sample"?: boolean,"p_name"?: string,"p_quote"?: string,"p_role_or_city"?: string,"p_sort_order"?: number }; Returns: Json
                            },
+"assert_active_staff_or_admin":
+{ Args: { "p_action_label"?: string }; Returns: undefined
+                           },
 "assert_user_not_blocked":
 { Args: { "p_user_id"?: string }; Returns: undefined
                            },
@@ -1383,9 +1386,6 @@ isOneToOne: false
                            },
 "show_trgm":
 { Args: { "": string }; Returns: (string)[]
-                           },
-"upsert_session_with_links":
-{ Args: { "p_day_number": number,"p_description"?: string,"p_is_link_published"?: boolean,"p_live_platform"?: Database["public"]['Enums']["live_platform"],"p_live_url"?: string,"p_notify_enrollees"?: boolean,"p_program_id": string,"p_recording_url"?: string,"p_recording_visible"?: boolean,"p_resources"?: Json,"p_scheduled_at": string,"p_session_id"?: string,"p_status"?: Database["public"]['Enums']["session_status"],"p_task_body"?: string,"p_task_title"?: string,"p_title": string }; Returns: Json
                            },
 "validate_coupon":
 { Args: { "p_code": string,"p_program_id": string,"p_user_id"?: string }; Returns: Json

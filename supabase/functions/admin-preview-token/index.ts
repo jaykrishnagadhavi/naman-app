@@ -4,44 +4,49 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
 import {
+  buildCorsHeaders,
   createPreviewToken,
+  isOriginAllowed,
   isRoleAllowed,
   validatePreviewRequest,
 } from "../_shared/video-tokens.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") || "";
 const SUPABASE_SERVICE_ROLE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
-const VIDEO_TOKEN_SECRET = Deno.env.get("VIDEO_TOKEN_SECRET") || "fallback-secret-for-tests-only-min-32-chars";
-const ROOT_DOMAIN = Deno.env.get("VITE_ROOT_DOMAIN") || "abrainoconscious.com";
+const VIDEO_TOKEN_SECRET = Deno.env.get("VIDEO_TOKEN_SECRET") || "";
+const ROOT_DOMAIN =
+  Deno.env.get("ROOT_DOMAIN") ||
+  Deno.env.get("VITE_ROOT_DOMAIN") ||
+  "abrainoconscious.com";
 
-function getCorsHeaders(origin: string | null): HeadersInit {
-  const isAllowed =
-    !origin ||
-    origin.includes("localhost") ||
-    origin.includes("127.0.0.1") ||
-    (ROOT_DOMAIN && origin.endsWith(ROOT_DOMAIN));
-
-  return {
-    "Access-Control-Allow-Origin": isAllowed && origin ? origin : "*",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
-    "Content-Type": "application/json",
-  };
+function jsonResponse(body: unknown, status: number, corsHeaders: Record<string, string>) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
 }
 
 serve(async (req) => {
   const origin = req.headers.get("origin");
-  const corsHeaders = getCorsHeaders(origin);
+  const corsHeaders = buildCorsHeaders(origin, ROOT_DOMAIN);
 
   if (req.method === "OPTIONS") {
+    if (origin && !isOriginAllowed(origin, ROOT_DOMAIN)) {
+      return new Response("Forbidden origin", { status: 403, headers: corsHeaders });
+    }
     return new Response("ok", { headers: corsHeaders });
   }
 
+  if (origin && !isOriginAllowed(origin, ROOT_DOMAIN)) {
+    return jsonResponse({ error: "Origin not allowed" }, 403, corsHeaders);
+  }
+
   if (req.method !== "POST") {
-    return new Response(JSON.stringify({ error: "Method not allowed" }), {
-      status: 405,
-      headers: corsHeaders,
-    });
+    return jsonResponse({ error: "Method not allowed" }, 405, corsHeaders);
+  }
+
+  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY || !VIDEO_TOKEN_SECRET) {
+    return jsonResponse({ error: "Service misconfigured" }, 500, corsHeaders);
   }
 
   try {
@@ -57,14 +62,14 @@ serve(async (req) => {
       auth: { persistSession: false },
     });
 
-    const jwt = authHeader.replace("Bearer ", "").trim();
+    const jwt = authHeader.replace(/^Bearer\s+/i, "").trim();
+    if (!jwt) {
+      return jsonResponse({ error: "Invalid session token" }, 401, corsHeaders);
+    }
     const { data: { user }, error: authError } = await supabaseAdmin.auth.getUser(jwt);
 
     if (authError || !user) {
-      return new Response(JSON.stringify({ error: "Invalid session token" }), {
-        status: 401,
-        headers: corsHeaders,
-      });
+      return jsonResponse({ error: "Invalid session token" }, 401, corsHeaders);
     }
 
     // Role verification
@@ -75,13 +80,19 @@ serve(async (req) => {
       .single();
 
     if (profileError || !profile || !isRoleAllowed(profile.role, profile.is_blocked)) {
-      return new Response(
-        JSON.stringify({ error: "Unauthorized: administrator or staff role required" }),
-        { status: 403, headers: corsHeaders }
+      return jsonResponse(
+        { error: "Unauthorized: administrator or staff role required" },
+        403,
+        corsHeaders
       );
     }
 
-    const rawBody = await req.json();
+    let rawBody: unknown;
+    try {
+      rawBody = await req.json();
+    } catch {
+      return jsonResponse({ error: "Invalid JSON payload" }, 400, corsHeaders);
+    }
     const validation = validatePreviewRequest(rawBody);
 
     if (!validation.success) {
@@ -126,18 +137,21 @@ serve(async (req) => {
       VIDEO_TOKEN_SECRET
     );
 
-    return new Response(
-      JSON.stringify({
+    return jsonResponse(
+      {
         token,
         video_id: video.id,
         expires_at: expiresAt,
-      }),
-      { status: 200, headers: corsHeaders }
+      },
+      200,
+      corsHeaders
     );
-  } catch (err: any) {
-    return new Response(
-      JSON.stringify({ error: err.message || "Internal server error" }),
-      { status: 500, headers: corsHeaders }
+  } catch (err: unknown) {
+    console.error("[admin-preview-token] Internal error:", err instanceof Error ? err.message : err);
+    return jsonResponse(
+      { error: "Internal server error" },
+      500,
+      corsHeaders
     );
   }
 });

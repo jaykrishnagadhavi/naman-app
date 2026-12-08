@@ -1,20 +1,22 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { useNavigate, useSearchParams, Link } from 'react-router-dom';
 import {
   AuthSplitLayout,
   GoogleButton,
   PasswordStrengthMeter,
+  TurnstileCaptcha,
   useAuth,
   Button
 } from '@abrainoconscious/ui';
 import {
   SignupSchema,
+  PASSWORD_MIN_LENGTH,
   mapAuthError,
   sanitizeProgramSlug,
   sanitizeRedirectPath,
   getAppUrl
 } from '@abrainoconscious/shared';
-import { isWebEmailAuthEnabled } from '../../lib/env';
+import { isWebEmailAuthEnabled, getWebTurnstileSiteKey } from '../../lib/env';
 import { Eye, EyeOff, AlertCircle, Sparkles } from 'lucide-react';
 
 export const SignupPage: React.FC = () => {
@@ -22,16 +24,24 @@ export const SignupPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const { signUp, signInWithGoogle } = useAuth();
   const emailAuthEnabled = isWebEmailAuthEnabled();
+  const turnstileSiteKey = getWebTurnstileSiteKey();
 
   const programParam = sanitizeProgramSlug(searchParams.get('program'));
   const rawNext = searchParams.get('next');
   const nextParam = rawNext ? sanitizeRedirectPath(rawNext, '/') : null;
 
+  const fullNameId = useId();
+  const emailId = useId();
+  const passwordId = useId();
+  const confirmPasswordId = useId();
+
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -69,6 +79,7 @@ export const SignupPage: React.FC = () => {
       fullName,
       email,
       password,
+      confirmPassword,
       termsAccepted,
     });
 
@@ -77,13 +88,20 @@ export const SignupPage: React.FC = () => {
       return;
     }
 
+    if (turnstileSiteKey && !captchaToken) {
+      setErrorMessage('Please complete the human verification check before creating your account.');
+      return;
+    }
+
     setLoading(true);
     try {
+      const normalizedEmail = email.trim().toLowerCase();
       const emailRedirectTo = `${getAppUrl('/auth/callback')}${buildAuthQuery()}`;
 
-      const { error } = await signUp(email, password, {
+      const { error, user } = await signUp(normalizedEmail, password, {
         fullName: fullName.trim(),
         emailRedirectTo,
+        captchaToken: captchaToken || undefined,
       });
 
       if (error) {
@@ -92,8 +110,11 @@ export const SignupPage: React.FC = () => {
         return;
       }
 
-      // If user is returned and identities are empty, or confirmation email is required
-      const verifyQp = new URLSearchParams({ email });
+      // Navigate cleanly to verification screen without enumerating existing Google/email accounts
+      const verifyQp = new URLSearchParams({ email: normalizedEmail });
+      if (user && Array.isArray(user.identities) && user.identities.length === 0) {
+        verifyQp.set('existing_hint', '1');
+      }
       if (programParam) verifyQp.set('program', programParam);
       if (nextParam && nextParam !== '/') verifyQp.set('next', nextParam);
       navigate(`/verify-email?${verifyQp.toString()}`);
@@ -128,63 +149,82 @@ export const SignupPage: React.FC = () => {
           <>
             <div className="relative flex items-center justify-center">
               <div className="w-full border-t border-[#1A373E]" />
-              <span className="absolute bg-[#081619] px-3 text-[11px] uppercase tracking-wider text-[#556B71]">
+              <span className="absolute bg-[#081619] px-3 text-[11px] uppercase tracking-wider text-[#98AAB0]">
                 or sign up with email
               </span>
             </div>
 
             <form onSubmit={handleSubmit} noValidate className="space-y-4">
               <div className="space-y-1">
-                <label className="block text-xs font-semibold text-white">Full Name</label>
+                <label htmlFor={fullNameId} className="block text-xs font-semibold text-white">Full Name</label>
                 <input
+                  id={fullNameId}
                   type="text"
                   required
                   autoComplete="name"
                   placeholder="e.g. Priya Sharma"
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
-                  className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#556B71] transition-colors focus:border-amber-500 focus:outline-none"
+                  className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#98AAB0]/60 transition-colors focus:border-amber-500 focus:outline-none"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="block text-xs font-semibold text-white">Email Address</label>
+                <label htmlFor={emailId} className="block text-xs font-semibold text-white">Email Address</label>
                 <input
+                  id={emailId}
                   type="email"
                   required
                   autoComplete="email"
                   placeholder="you@domain.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#556B71] transition-colors focus:border-amber-500 focus:outline-none"
+                  className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#98AAB0]/60 transition-colors focus:border-amber-500 focus:outline-none"
                 />
               </div>
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between">
-                  <label className="block text-xs font-semibold text-white">Create Password</label>
+                  <label htmlFor={passwordId} className="block text-xs font-semibold text-white">Create Password</label>
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="text-[11px] text-[#8D9FA4] hover:text-white flex items-center gap-1"
+                    className="text-[11px] text-[#98AAB0] hover:text-white flex items-center gap-1"
                   >
                     {showPassword ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
                     <span>{showPassword ? 'Hide' : 'Show'}</span>
                   </button>
                 </div>
-                <div className="relative">
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    required
-                    autoComplete="new-password"
-                    placeholder="At least 8 characters"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#556B71] transition-colors focus:border-amber-500 focus:outline-none"
-                  />
-                </div>
+                <input
+                  id={passwordId}
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={PASSWORD_MIN_LENGTH}
+                  autoComplete="new-password"
+                  placeholder={`At least ${PASSWORD_MIN_LENGTH} characters`}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#98AAB0]/60 transition-colors focus:border-amber-500 focus:outline-none"
+                />
                 <PasswordStrengthMeter password={password} />
               </div>
+
+              <div className="space-y-1">
+                <label htmlFor={confirmPasswordId} className="block text-xs font-semibold text-white">Confirm Password</label>
+                <input
+                  id={confirmPasswordId}
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={PASSWORD_MIN_LENGTH}
+                  autoComplete="new-password"
+                  placeholder="Re-enter your password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#98AAB0]/60 transition-colors focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+
+              <TurnstileCaptcha siteKey={turnstileSiteKey} onToken={setCaptchaToken} />
 
               {/* Terms & Privacy Consent */}
               <div className="pt-2">
@@ -195,7 +235,7 @@ export const SignupPage: React.FC = () => {
                     onChange={(e) => setTermsAccepted(e.target.checked)}
                     className="mt-0.5 h-4 w-4 rounded border-[#1A373E] bg-[#040C0E] text-amber-500 focus:ring-amber-500 focus:ring-offset-0"
                   />
-                  <span className="text-[11px] text-[#8D9FA4] leading-relaxed">
+                  <span className="text-[11px] text-[#98AAB0] leading-relaxed">
                     I agree to the{' '}
                     <a href="/terms" target="_blank" rel="noreferrer" className="text-amber-400 hover:underline">
                       Terms of Service
@@ -229,7 +269,7 @@ export const SignupPage: React.FC = () => {
             </form>
           </>
         ) : (
-          <div className="rounded-xl border border-[#1A373E] bg-[#040C0E]/70 p-4 space-y-2 text-[11px] text-[#8D9FA4] leading-relaxed">
+          <div className="rounded-xl border border-[#1A373E] bg-[#040C0E]/70 p-4 space-y-2 text-[11px] text-[#98AAB0] leading-relaxed">
             <p className="text-white/90 font-medium">One-tap Google sign-up</p>
             <p>
               By continuing with Google, you agree to our{' '}
@@ -245,7 +285,7 @@ export const SignupPage: React.FC = () => {
           </div>
         )}
 
-        <p className="text-center text-xs text-[#8D9FA4]">
+        <p className="text-center text-xs text-[#98AAB0]">
           Already have an account?{' '}
           <Link to={loginLink} className="font-semibold text-amber-400 hover:text-amber-300 hover:underline">
             Sign In &rarr;
@@ -255,3 +295,4 @@ export const SignupPage: React.FC = () => {
     </AuthSplitLayout>
   );
 };
+

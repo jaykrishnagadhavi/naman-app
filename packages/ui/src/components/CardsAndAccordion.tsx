@@ -200,17 +200,23 @@ export const YouTubeVideoCard: React.FC<YouTubeVideoCardProps> = ({
             className="h-full w-full border-0"
           />
         ) : (
-          <div
+          <button
+            type="button"
             onClick={() => setIsPlaying(true)}
-            className="relative h-full w-full cursor-pointer group"
+            aria-label={`Play video: ${title}`}
+            className="relative h-full w-full cursor-pointer group block text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
           >
             <img
               src={thumbnailUrl || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`}
               alt={title}
-              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+              width={480}
+              height={360}
+              loading="lazy"
+              decoding="async"
+              className="h-full w-full object-cover motion-safe:transition-transform duration-300 motion-safe:group-hover:scale-105"
             />
             <div className="absolute inset-0 bg-black/40 group-hover:bg-black/20 transition-colors flex items-center justify-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-600 text-white shadow-xl transition-transform group-hover:scale-110">
+              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-red-600 text-white shadow-xl motion-safe:transition-transform motion-safe:group-hover:scale-110">
                 <Play className="h-5 w-5 fill-current ml-0.5" />
               </div>
             </div>
@@ -219,7 +225,7 @@ export const YouTubeVideoCard: React.FC<YouTubeVideoCardProps> = ({
                 {duration}
               </span>
             )}
-          </div>
+          </button>
         )}
       </div>
 
@@ -255,8 +261,9 @@ export const StickyCtaBar: React.FC<StickyCtaBarProps> = ({
 }) => {
   return (
     <div
+      style={{ backgroundColor: 'var(--color-surface-1, #081619)' }}
       className={cn(
-        'fixed bottom-0 left-0 right-0 z-40 block sm:hidden border-t border-[var(--color-border,#1A373E)] bg-[var(--color-surface-1,#081619)]/95 px-4 py-3 backdrop-blur-md text-[var(--color-text-title,white)] shadow-2xl',
+        'fixed bottom-0 left-0 right-0 z-40 block sm:hidden border-t border-[var(--color-border,#1A373E)] px-4 py-3 backdrop-blur-md text-[var(--color-text-title,white)] shadow-2xl',
         className
       )}
     >

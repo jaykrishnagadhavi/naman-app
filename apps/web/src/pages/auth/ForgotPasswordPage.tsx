@@ -1,21 +1,43 @@
-import React, { useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
-import { AuthSplitLayout, useAuth, Button } from '@abrainoconscious/ui';
+import { AuthSplitLayout, TurnstileCaptcha, useAuth, Button } from '@abrainoconscious/ui';
 import { ForgotPasswordSchema, mapAuthError, getAppUrl, sanitizeProgramSlug } from '@abrainoconscious/shared';
-import { isWebEmailAuthEnabled } from '../../lib/env';
+import { isWebEmailAuthEnabled, getWebTurnstileSiteKey } from '../../lib/env';
 import { AlertCircle, CheckCircle2, ArrowLeft } from 'lucide-react';
+
+const RESET_COOLDOWN_KEY = 'abraino_web_reset_until';
+const RESET_COOLDOWN_SEC = 60;
 
 export const ForgotPasswordPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const { sendPasswordReset } = useAuth();
   const programParam = sanitizeProgramSlug(searchParams.get('program'));
+  const emailAuthEnabled = isWebEmailAuthEnabled();
+  const turnstileSiteKey = getWebTurnstileSiteKey();
 
+  const emailId = useId();
   const [email, setEmail] = useState('');
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [sent, setSent] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState<number>(() => {
+    try {
+      const raw = sessionStorage.getItem(RESET_COOLDOWN_KEY);
+      if (!raw) return 0;
+      return Math.max(0, Math.ceil((parseInt(raw, 10) - Date.now()) / 1000));
+    } catch {
+      return 0;
+    }
+  });
 
-  if (!isWebEmailAuthEnabled()) {
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = setInterval(() => setCooldown((prev) => Math.max(0, prev - 1)), 1000);
+    return () => clearInterval(timer);
+  }, [cooldown]);
+
+  if (!emailAuthEnabled) {
     const query = new URLSearchParams({ notice: 'email_disabled' });
     if (programParam) query.set('program', programParam);
     return <Navigate to={`/login?${query.toString()}`} replace />;
@@ -24,6 +46,7 @@ export const ForgotPasswordPage: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
+    if (cooldown > 0) return;
 
     const validation = ForgotPasswordSchema.safeParse({ email });
     if (!validation.success) {
@@ -31,11 +54,17 @@ export const ForgotPasswordPage: React.FC = () => {
       return;
     }
 
+    if (turnstileSiteKey && !captchaToken) {
+      setErrorMessage('Please complete the human verification check first.');
+      return;
+    }
+
     setLoading(true);
     try {
       const resetRedirectUrl = getAppUrl('/reset-password');
-      const { error } = await sendPasswordReset(email.trim(), {
+      const { error } = await sendPasswordReset(validation.data.email.toLowerCase(), {
         redirectTo: resetRedirectUrl,
+        captchaToken: captchaToken || undefined,
       });
 
       if (error) {
@@ -44,6 +73,10 @@ export const ForgotPasswordPage: React.FC = () => {
         return;
       }
 
+      try {
+        sessionStorage.setItem(RESET_COOLDOWN_KEY, String(Date.now() + RESET_COOLDOWN_SEC * 1000));
+      } catch {}
+      setCooldown(RESET_COOLDOWN_SEC);
       setSent(true);
       setLoading(false);
     } catch (err) {
@@ -57,7 +90,8 @@ export const ForgotPasswordPage: React.FC = () => {
   return (
     <AuthSplitLayout
       title="Reset Your Password"
-      subtitle="Enter your account email and we'll send a calm link to choose a new password."
+      subtitle="Enter your account email and we'll send a link to choose a new password."
+      badgeText="Password Recovery"
       quote="“Forgive your past lapses. Recovery is simply beginning again with stillness.”"
       quoteAuthor="Naman — ABrainoConscious"
     >
@@ -75,34 +109,50 @@ export const ForgotPasswordPage: React.FC = () => {
               <CheckCircle2 className="h-5 w-5" />
             </div>
             <div className="space-y-1">
-              <h3 className="font-semibold text-white text-sm">Recovery Link Sent</h3>
-              <p className="text-xs text-[#8D9FA4] leading-relaxed">
-                If an account exists for <strong className="text-white">{email}</strong>, you will receive a reset link shortly.
+              <h2 className="font-semibold text-white text-sm">Check Your Inbox</h2>
+              <p className="text-xs text-[#98AAB0] leading-relaxed">
+                If an account exists for <strong className="text-white">{email}</strong>, password reset instructions have been sent. Links expire in 60 minutes.
               </p>
             </div>
-            <div className="pt-2">
-              <Link to={loginLink} className="text-xs font-semibold text-amber-400 hover:underline">
+            <div className="pt-2 space-y-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={cooldown > 0}
+                onClick={() => setSent(false)}
+                className="w-full text-xs"
+              >
+                {cooldown > 0 ? `Try Another Email (${cooldown}s)` : 'Send Another Link'}
+              </Button>
+              <Link to={loginLink} className="inline-block text-xs font-semibold text-amber-400 hover:underline pt-1">
                 Return to Login
               </Link>
             </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} noValidate className="space-y-4">
             <div className="space-y-1">
-              <label className="block text-xs font-semibold text-white">Email Address</label>
+              <label htmlFor={emailId} className="block text-xs font-semibold text-white">Email Address</label>
               <input
+                id={emailId}
                 type="email"
                 required
                 autoComplete="email"
                 placeholder="you@domain.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#556B71] transition-colors focus:border-amber-500 focus:outline-none"
+                className="w-full rounded-xl border border-[#1A373E] bg-[#040C0E] px-3.5 py-2.5 text-xs text-white placeholder-[#98AAB0]/60 transition-colors focus:border-amber-500 focus:outline-none"
               />
             </div>
 
-            <Button type="submit" variant="primary" disabled={loading} className="w-full font-bold">
-              {loading ? 'Sending Instructions...' : 'Send Password Reset Link'}
+            <TurnstileCaptcha siteKey={turnstileSiteKey} onToken={setCaptchaToken} />
+
+            <Button type="submit" variant="primary" disabled={loading || cooldown > 0} className="w-full font-bold">
+              {loading
+                ? 'Sending Instructions...'
+                : cooldown > 0
+                ? `Wait ${cooldown}s Before Resending`
+                : 'Send Password Reset Link'}
             </Button>
           </form>
         )}
@@ -110,7 +160,7 @@ export const ForgotPasswordPage: React.FC = () => {
         <div className="text-center pt-2">
           <Link
             to={loginLink}
-            className="inline-flex items-center gap-1.5 text-xs text-[#8D9FA4] hover:text-white"
+            className="inline-flex items-center gap-1.5 text-xs text-[#98AAB0] hover:text-white"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
             <span>Back to Login</span>
@@ -120,4 +170,5 @@ export const ForgotPasswordPage: React.FC = () => {
     </AuthSplitLayout>
   );
 };
+
 

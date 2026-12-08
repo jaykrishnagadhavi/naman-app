@@ -102,9 +102,9 @@ SELECT throws_ok(
 SELECT set_config('request.jwt.claim.sub', '33333333-3333-3333-3333-333333333333', true);
 SELECT set_config('request.jwt.claim.role', 'authenticated', true);
 
-SELECT isnt_empty(
+SELECT is_empty(
   'SELECT * FROM session_links WHERE session_id IN (SELECT id FROM program_sessions WHERE program_id = ''c1111111-1111-1111-1111-111111111111''::uuid)',
-  'Enrolled student CAN read session_links for their enrolled program'
+  'Enrolled student must access session links via RPCs, not direct table SELECT'
 );
 
 SELECT is_empty(

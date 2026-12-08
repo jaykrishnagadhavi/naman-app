@@ -332,7 +332,14 @@ export const TotpChallengeModal: React.FC<TotpChallengeModalProps> = ({ show, on
         return;
       }
 
-      const factorId = factorsData.totp[0].id;
+      const verifiedFactor = factorsData.totp.find((f) => f.status === 'verified');
+      if (!verifiedFactor) {
+        setError('No verified TOTP factor is active on this account.');
+        setVerifying(false);
+        return;
+      }
+
+      const factorId = verifiedFactor.id;
       const { error: verifyError } = await supabase.auth.mfa.challengeAndVerify({
         factorId,
         code: code.trim(),

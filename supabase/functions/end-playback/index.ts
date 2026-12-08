@@ -95,12 +95,13 @@ serve(async (req: Request) => {
     });
 
     if (error) {
-      return jsonResponse({ error: "end_session_failed", message: error.message }, 500, corsHeaders);
+      console.error("[end-playback] end_session_failed:", error.message);
+      return jsonResponse({ error: "end_session_failed" }, 500, corsHeaders);
     }
 
     return jsonResponse({ ok: true, result: data }, 200, corsHeaders);
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Unexpected error";
-    return jsonResponse({ error: "internal_error", message }, 500, corsHeaders);
+    console.error("[end-playback] Unexpected error:", err instanceof Error ? err.message : err);
+    return jsonResponse({ error: "internal_error" }, 500, corsHeaders);
   }
 });

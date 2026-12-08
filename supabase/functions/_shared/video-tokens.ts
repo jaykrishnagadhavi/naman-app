@@ -225,7 +225,10 @@ export async function verifyToken<T extends { expires_at: number }>(
   }
 
   const nowInSeconds = Math.floor(Date.now() / 1000);
-  if (typeof payload.expires_at === 'number' && payload.expires_at < nowInSeconds) {
+  if (typeof payload.expires_at !== 'number' || !Number.isFinite(payload.expires_at) || payload.expires_at <= 0) {
+    throw new TokenError('token_malformed', 'Missing valid expires_at in token payload', 403);
+  }
+  if (payload.expires_at < nowInSeconds) {
     throw new TokenError('token_expired', 'Token has expired', 403);
   }
 
@@ -251,9 +254,16 @@ export async function verifyUploadToken(
   secret: string,
   expectedVideoId?: string
 ): Promise<UploadTokenPayload> {
-  const payload = await verifyToken<UploadTokenPayload>(token, secret);
-  if (!payload.video_id) {
-    throw new TokenError('token_malformed', 'Missing video_id in token payload', 403);
+  const payload = await verifyToken<UploadTokenPayload & { role?: unknown }>(token, secret);
+  if (
+    !payload.video_id ||
+    !payload.user_id ||
+    typeof payload.allowed_size !== 'number' ||
+    !Number.isFinite(payload.allowed_size) ||
+    payload.allowed_size <= 0 ||
+    payload.role !== undefined
+  ) {
+    throw new TokenError('token_malformed', 'Invalid upload token claims', 403);
   }
   if (expectedVideoId && payload.video_id !== expectedVideoId) {
     throw new TokenError('token_video_mismatch', 'Token not valid for this video', 403);
@@ -689,9 +699,20 @@ export function isOriginAllowed(origin: string | null, rootDomain: string): bool
   }
 }
 
-export function buildCorsHeaders(origin: string | null, rootDomain: string): Record<string, string> {
+export function buildCorsHeaders(
+  origin: string | null,
+  rootDomain: string,
+  extraAllowHeaders: string[] = []
+): Record<string, string> {
+  const allowHeaders = [
+    'authorization',
+    'x-client-info',
+    'apikey',
+    'content-type',
+    ...extraAllowHeaders,
+  ].join(', ');
   const base: Record<string, string> = {
-    'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+    'Access-Control-Allow-Headers': allowHeaders,
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
     'Vary': 'Origin',
   };
@@ -701,13 +722,26 @@ export function buildCorsHeaders(origin: string | null, rootDomain: string): Rec
   return base;
 }
 
+export function utf8ToBase64(value: string): string {
+  const bytes = new TextEncoder().encode(value);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary);
+}
+
 export function extractClientIp(req: Request): string {
+  const cfIp = req.headers.get('cf-connecting-ip')?.trim();
+  if (cfIp) return cfIp;
+  const realIp = req.headers.get('x-real-ip')?.trim();
+  if (realIp) return realIp;
   const forwarded = req.headers.get('x-forwarded-for');
   if (forwarded) {
     const first = forwarded.split(',')[0]?.trim();
     if (first) return first;
   }
-  return req.headers.get('x-real-ip')?.trim() || 'unknown';
+  return 'unknown';
 }
 
 export async function hashIpAddress(rawIp: string, secret: string): Promise<string> {

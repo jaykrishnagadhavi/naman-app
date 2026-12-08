@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Youtube, Instagram, Check, Award, Radio, ChevronDown } from 'lucide-react';
 import { cn } from '@abrainoconscious/shared/landing-public';
+import { sanitizeHref } from '../lib/sanitizeRichText';
 import { Img } from './Img';
 
 export interface ModuleItem {
@@ -117,6 +118,10 @@ export const CreatorCard: React.FC<CreatorCardProps> = ({
     ? [`${subscriberCount.toLocaleString('en-IN')}+ YouTube subscribers`, ...credentials]
     : credentials;
 
+  const safeYoutubeLink = youtubeLink ? sanitizeHref(youtubeLink) : '#';
+  const safePodcastLink = podcastLink ? sanitizeHref(podcastLink) : '#';
+  const safeInstagramLink = instagramLink ? sanitizeHref(instagramLink) : '#';
+
   return (
     <div
       className={cn(
@@ -150,9 +155,9 @@ export const CreatorCard: React.FC<CreatorCardProps> = ({
             <span className="text-xs font-semibold uppercase tracking-wider text-amber-500">
               Meet Your Mentor
             </span>
-            <h3 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-bold text-[var(--color-text-title,#F8FAFA)]">
+            <h2 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-bold text-[var(--color-text-title,#F8FAFA)]">
               {headline}
-            </h3>
+            </h2>
           </div>
 
           <p className="text-sm text-[var(--color-text-body,#E1E8EA)] leading-relaxed">
@@ -169,31 +174,31 @@ export const CreatorCard: React.FC<CreatorCardProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-[var(--color-border,#1A373E)]">
-            {youtubeLink && (
+            {safeYoutubeLink !== '#' && (
               <a
-                href={youtubeLink}
+                href={safeYoutubeLink}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="flex items-center gap-2 rounded-lg bg-[var(--color-surface-2,#0E2024)] px-4 py-2 text-xs font-semibold text-[var(--color-text-title,white)] border border-[var(--color-border,#1A373E)] hover:border-red-500 hover:text-red-400 transition-colors"
               >
                 <Youtube className="h-4 w-4" /> YouTube Channel
               </a>
             )}
-            {podcastLink && podcastLink !== '#' && (
+            {safePodcastLink !== '#' && (
               <a
-                href={podcastLink}
+                href={safePodcastLink}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="flex items-center gap-2 rounded-lg bg-[var(--color-surface-2,#0E2024)] px-4 py-2 text-xs font-semibold text-[var(--color-text-title,white)] border border-[var(--color-border,#1A373E)] hover:border-amber-500 hover:text-amber-400 transition-colors"
               >
                 <Radio className="h-4 w-4" /> Podcast
               </a>
             )}
-            {instagramLink && instagramLink !== '#' && (
+            {safeInstagramLink !== '#' && (
               <a
-                href={instagramLink}
+                href={safeInstagramLink}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="flex items-center gap-2 rounded-lg bg-[var(--color-surface-2,#0E2024)] px-4 py-2 text-xs font-semibold text-[var(--color-text-title,white)] border border-[var(--color-border,#1A373E)] hover:border-pink-500 hover:text-pink-400 transition-colors"
               >
                 <Instagram className="h-4 w-4" /> Instagram

@@ -12,7 +12,7 @@ function productionEnvGuardPlugin(mode: string, appDir: string): Plugin {
         const merged = { ...loadEnv(mode, appDir, ''), ...process.env };
         assertProductionClientEnv(merged, {
           appName: 'landing',
-          requireEmailAuthDisabled: true,
+          requireEmailAuthDisabled: false,
           requirePaymentsDisabled: true,
           requireVideoDisabled: true,
         });
@@ -45,6 +45,34 @@ Disallow: /design-system
 Sitemap: ${baseUrl}/sitemap.xml
 `;
 
+  const notFoundHtml = `<!DOCTYPE html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>404 — Page Not Found | ABrainoConscious</title>
+    <style>
+      body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#040C0E;color:#E1E8EA;font-family:Verdana,Geneva,Tahoma,sans-serif;padding:24px;text-align:center}
+      .card{max-width:460px;background:#081619;border:1px solid #1A373E;border-radius:16px;padding:36px 28px}
+      .code{font-size:56px;font-weight:700;color:#F5871F;margin:0 0 8px}
+      h1{font-size:22px;color:#F8FAFA;margin:0 0 12px}
+      p{font-size:13px;line-height:1.6;color:#98AAB0;margin:0 0 24px}
+      a{display:inline-block;background:#F5871F;color:#000;font-weight:700;font-size:13px;padding:10px 20px;border-radius:10px;text-decoration:none}
+      a:hover{background:#FF9E3B}
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <p class="code">404</p>
+      <h1>Page Not Found</h1>
+      <p>The page you requested does not exist on ${cleanDomain}. Check the web address or return to the homepage.</p>
+      <a href="/">Return Home</a>
+    </main>
+  </body>
+</html>
+`;
+
   return {
     name: 'abraino-seo-assets',
     configureServer(server) {
@@ -62,6 +90,7 @@ Sitemap: ${baseUrl}/sitemap.xml
       if (fs.existsSync(distDir)) {
         fs.writeFileSync(path.join(distDir, 'sitemap.xml'), sitemapXml, 'utf8');
         fs.writeFileSync(path.join(distDir, 'robots.txt'), robotsTxt, 'utf8');
+        fs.writeFileSync(path.join(distDir, '404.html'), notFoundHtml, 'utf8');
       }
     },
   };

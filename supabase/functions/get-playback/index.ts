@@ -137,8 +137,9 @@ serve(async (req: Request) => {
     });
 
     if (accessErr) {
+      console.error("[get-playback] access_check_failed:", accessErr.message);
       return jsonResponse(
-        { error: "access_check_failed", message: accessErr.message },
+        { error: "access_check_failed" },
         500,
         corsHeaders
       );
@@ -187,7 +188,8 @@ serve(async (req: Request) => {
     });
 
     if (devErr) {
-      return jsonResponse({ error: "device_registration_failed", message: devErr.message }, 500, corsHeaders);
+      console.error("[get-playback] device_registration_failed:", devErr.message);
+      return jsonResponse({ error: "device_registration_failed" }, 500, corsHeaders);
     }
 
     const devObj = devReg as { ok?: boolean; error?: string; message?: string; device_id?: string; max_devices?: number } | null;
@@ -272,7 +274,8 @@ serve(async (req: Request) => {
     });
 
     if (sessErr) {
-      return jsonResponse({ error: "session_create_failed", message: sessErr.message }, 500, corsHeaders);
+      console.error("[get-playback] session_create_failed:", sessErr.message);
+      return jsonResponse({ error: "session_create_failed" }, 500, corsHeaders);
     }
 
     // 6. Mint 5-minute student playback token
@@ -318,7 +321,7 @@ serve(async (req: Request) => {
         } else if (rawUrl.includes(markerPrivate)) {
           storagePath = decodeURIComponent(rawUrl.split(markerPrivate)[1] || "");
         }
-        if (storagePath) {
+        if (storagePath && !storagePath.split(/[\\/]/).includes("..")) {
           const { data: signed } = await supabaseAdmin.storage
             .from("course-assets")
             .createSignedUrl(storagePath, TOKEN_TTL_SECONDS);
@@ -363,7 +366,7 @@ serve(async (req: Request) => {
       corsHeaders
     );
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Unexpected error";
-    return jsonResponse({ error: "internal_error", message }, 500, corsHeaders);
+    console.error("[get-playback] Unexpected error:", err instanceof Error ? err.message : err);
+    return jsonResponse({ error: "internal_error" }, 500, corsHeaders);
   }
 });

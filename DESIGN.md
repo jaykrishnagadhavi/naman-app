@@ -124,29 +124,32 @@ Analysis of Naman’s photos (`assets/photos/`):
 
 ## 5. Typography System
 
-The typography is a pairing of high-culture editorial authority with modern, clean digital readability:
+The platform uses a unified native system sans-serif stack (`Verdana, Geneva, Tahoma, sans-serif`) across all three applications (`apps/landing`, `apps/web`, `apps/admin`) and shared `@abrainoconscious/ui` components — eliminating third-party font requests and FOIT/FOUT layout shifts while preserving clear typographic hierarchy:
 
-1. **Display & Serif Family (Headlines, Numbers, Pull Quotes):**  
-   `"Playfair Display", "Silvana", "DM Serif Display", "Georgia", serif`
-   - Weight 500 (Medium) / 600 (SemiBold) / 700 (Bold).
-   - Characterized by elegant calligraphic curves, high contrast, and emotional depth.
-2. **Body & Interface Family (UI, Navigation, Code, Inputs):**  
-   `"Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`
-   - Clean humanist sans-serif with tall x-height, optimized for micro-screens (390px iPhone) and long reading stints.
+1. **Unified Font Stack (Headings, Display, Body, UI, Controls, Tables, Modals, Notifications & Code):**  
+   `Verdana, Geneva, Tahoma, sans-serif`
+   - Configured globally in [packages/ui/src/tailwind-preset.ts](file:///d:/codebase/naman-app/packages/ui/src/tailwind-preset.ts) (`sans`, `serif`, `display`, `heading`, `body`, `mono` Tailwind font families) and exposed via CSS custom properties in `packages/ui/src/styles.css` and each app's `src/index.css`:
+     - `--font-family-base: Verdana, Geneva, Tahoma, sans-serif;`
+     - `--font-sans`, `--font-serif`, `--font-display`, `--font-heading`, `--font-body`, `--font-ui`, `--font-mono` → `var(--font-family-base)`
+   - Applied via global `@layer base` defaults across `html`, `body`, `h1`–`h6`, `button`, `input`, `select`, `textarea`, `table`, `th`, `td`, `code`, `kbd`, `samp`, and `pre`.
+   - Uses regular (`400`), medium/semibold (`500`/`600`), and bold (`700`) weights natively without custom `@font-face` files, `<link>` preconnects, or Google Fonts requests.
 
-### 5.1 Type Scale
+### 5.1 Type Scale & Verdana Calibration
 
-| Scale | Size | Line Height | Tracking | Application |
+Because **Verdana** has a higher x-height and wider horizontal character advance than condensed web fonts, large display sizes are scaled proportionally and letter spacing is slightly tightened so headings, uppercase pills, navigation bars, tables, and mobile viewports (390px+) remain balanced without horizontal overflow or crowding:
+
+| Scale Token | Calibrated Size | Line Height | Tracking | Application |
 | :--- | :--- | :--- | :--- | :--- |
-| `display-2xl` | `64px / 4rem` | `1.1` | `-0.025em` | Hero main headline (desktop) |
-| `display-xl` | `48px / 3rem` | `1.15` | `-0.02em` | Section major titles, creator headline |
-| `display-lg` | `36px / 2.25rem`| `1.2` | `-0.015em` | Mobile hero, modal headers |
-| `heading-1` | `28px / 1.75rem`| `1.3` | `-0.01em` | Rail group headers, module titles |
-| `heading-2` | `22px / 1.375rem`| `1.35` | `-0.005em` | Card titles, FAQ questions |
-| `body-lg` | `18px / 1.125rem`| `1.6` | `0` | Subheads, empathy questions, lead paragraphs |
-| `body-md` | `15px / 0.9375rem`| `1.55` | `0` | Default body copy, lesson descriptions |
-| `body-sm` | `13px / 0.8125rem`| `1.45` | `+0.01em` | Badge labels, timestamps, input helper text |
-| `caption` | `11px / 0.6875rem`| `1.4` | `+0.03em` | Micro badges, legal disclaimers, rank numbers |
+| `text-6xl` (`display-2xl`) | `46px / 2.875rem` | `1.14` | `-0.02em` (`tracking-tight`) | Hero main headline (desktop) |
+| `text-5xl` (`display-xl`) | `39px / 2.4375rem` | `1.16` | `-0.02em` (`tracking-tight`) | Section major titles, tablet hero headline |
+| `text-4xl` (`display-lg`) | `32px / 2rem` | `1.20` | `-0.02em` (`tracking-tight`) | Mobile hero, large stats, modal feature numbers |
+| `text-3xl` (`heading-1`) | `27px / 1.6875rem` | `1.24` | `-0.02em` | Section headers, studio overview headers |
+| `text-2xl` (`heading-2`) | `22px / 1.375rem` | `1.28` | `-0.02em` | Card titles, sub-page headings |
+| `text-lg` (`body-lg`) | `17px / 1.0625rem` | `1.50` | `-0.005em` | Hero lead paragraphs, subheads |
+| `text-base` (`body-md`) | `15px / 0.9375rem` | `1.65` | `-0.005em` | Default body copy, lesson descriptions |
+| `text-sm` (`ui-md`) | `14px / 0.875rem` | `1.55` | `-0.005em` | Inputs, buttons, secondary copy |
+| `text-xs` (`body-sm`) | `12px / 0.75rem` | `1.50` | `-0.005em` | Nav links, table cells, badges, helper text |
+| Uppercase Tracking | `tracking-wide` / `wider` / `widest` | — | `+0.015em` / `+0.025em` / `+0.05em` | Eyebrows, pillar pills, CTA buttons, table headers |
 
 ---
 

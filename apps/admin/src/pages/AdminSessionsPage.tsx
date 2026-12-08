@@ -36,6 +36,7 @@ import {
   toISTISOString,
   detectLivePlatform,
   isSessionStartingSoonWithoutLink,
+  isAccountSuspendedError,
   type AppErrorDetails,
   extractAppError,
   SaveSessionRpcPayloadSchema,
@@ -466,7 +467,13 @@ export const AdminSessionsPage: React.FC = () => {
       await fetchSessions();
     } catch (err) {
       console.error('Failed to save session:', err);
-      setEditorError(extractAppError(err, 'Failed to save session'));
+      if (isAccountSuspendedError(err)) {
+        setEditorError(
+          'Authorization Error: Your studio account is suspended, deactivated, or pending password reset. You cannot publish sessions or links.'
+        );
+      } else {
+        setEditorError(extractAppError(err, 'Failed to save session'));
+      }
     } finally {
       setSavingSession(false);
     }

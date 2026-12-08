@@ -66,9 +66,9 @@ export const HeroBanner: React.FC<HeroBannerProps> = ({
             )}
           </div>
 
-          <h2 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-[#F8FAFA]">
+          <h1 className="font-serif text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight text-[#F8FAFA]">
             {title}
-          </h2>
+          </h1>
 
           <p className="text-sm text-[#8D9FA4] leading-relaxed max-w-xl">
             {subtitle}

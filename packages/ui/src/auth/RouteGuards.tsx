@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { UserRole } from '@abrainoconscious/shared';
-import { sanitizeRedirectPath, getAppUrl, isDev, evaluatePrivilegedAccess } from '@abrainoconscious/shared';
+import { sanitizeRedirectPath, sanitizeProgramSlug, getAppUrl, isDev, evaluatePrivilegedAccess } from '@abrainoconscious/shared';
 import { useAuth } from './AuthProvider';
 import { ShieldAlert, LogOut, ArrowRight, RefreshCw, AlertTriangle } from 'lucide-react';
 import { Button } from '../components/Button';
@@ -19,18 +19,22 @@ export const RequireAuth: React.FC<RequireAuthProps> = ({
   children,
   redirectTo = '/login',
 }) => {
-  const { user, loading } = useAuth();
+  const { user, loading, passwordRecoveryPending } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
   useEffect(() => {
+    if (!loading && user && passwordRecoveryPending && !location.pathname.startsWith('/reset-password')) {
+      navigate('/reset-password?mode=recovery', { replace: true });
+      return;
+    }
     if (!loading && !user) {
       const currentFull = `${location.pathname}${location.search}`;
       const safePath = sanitizeRedirectPath(currentFull, '/');
       const target = `${redirectTo}?next=${encodeURIComponent(safePath)}`;
       navigate(target, { replace: true });
     }
-  }, [user, loading, location, redirectTo, navigate]);
+  }, [user, loading, passwordRecoveryPending, location, redirectTo, navigate]);
 
   if (loading) {
     return (
@@ -41,7 +45,7 @@ export const RequireAuth: React.FC<RequireAuthProps> = ({
     );
   }
 
-  if (!user) {
+  if (!user || (passwordRecoveryPending && !location.pathname.startsWith('/reset-password'))) {
     return null;
   }
 
@@ -69,12 +73,23 @@ export const RequireRole: React.FC<RequireRoleProps> = ({
   fallbackPath = '/login',
   enforceMfa = false,
 }) => {
-  const { user, profile, loading, profileLoading, profileError, refreshProfile, signOut, supabase } = useAuth();
+  const {
+    user,
+    profile,
+    loading,
+    profileLoading,
+    profileError,
+    passwordRecoveryPending,
+    refreshProfile,
+    signOut,
+    supabase,
+  } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [denied, setDenied] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [mfaChecking, setMfaChecking] = useState(false);
+  const [mfaError, setMfaError] = useState<string | null>(null);
   const [mfaVerifiedForUserId, setMfaVerifiedForUserId] = useState<string | null>(null);
 
   const verdict = evaluatePrivilegedAccess({
@@ -97,6 +112,20 @@ export const RequireRole: React.FC<RequireRoleProps> = ({
       return;
     }
 
+    // Enforce mandatory password recovery / admin-issued temp password change before portal entry
+    if (
+      user &&
+      verdict === 'authorized' &&
+      (passwordRecoveryPending || Boolean((profile as { must_change_password?: boolean } | null)?.must_change_password)) &&
+      !location.pathname.startsWith('/reset-password')
+    ) {
+      navigate(
+        passwordRecoveryPending ? '/reset-password?mode=recovery' : '/reset-password?required=1',
+        { replace: true }
+      );
+      return;
+    }
+
     // Only decide authorization AFTER session + profile loading finish and a profile row is present
     if (user && verdict === 'denied') {
       setDenied(true);
@@ -111,6 +140,8 @@ export const RequireRole: React.FC<RequireRoleProps> = ({
     user,
     loading,
     verdict,
+    profile,
+    passwordRecoveryPending,
     fallbackPath,
     location.pathname,
     location.search,
@@ -123,11 +154,67 @@ export const RequireRole: React.FC<RequireRoleProps> = ({
   useEffect(() => {
     if (!user?.id) {
       setMfaVerifiedForUserId(null);
+      setMfaError(null);
       setMfaChecking(false);
     }
   }, [user?.id]);
 
-  // Enforce AAL2 if user has TOTP factors enrolled and enforceMfa is enabled
+  // Enforce AAL2 if user has TOTP factors enrolled and enforceMfa is enabled (fail closed on error)
+  const checkMfaAssurance = React.useCallback(async () => {
+    if (
+      !enforceMfa ||
+      loading ||
+      profileLoading ||
+      !user ||
+      profileError ||
+      !profile ||
+      profile.is_blocked ||
+      !allowedRoles.includes(profile.role)
+    ) {
+      return;
+    }
+
+    const mfaApi = supabase?.auth?.mfa;
+    if (!mfaApi || typeof mfaApi.getAuthenticatorAssuranceLevel !== 'function') {
+      setMfaError('Multi-factor verification service is unavailable. Please retry.');
+      return;
+    }
+
+    setMfaChecking(true);
+    setMfaError(null);
+    try {
+      const { data, error } = await mfaApi.getAuthenticatorAssuranceLevel();
+      if (error || !data) {
+        setMfaError(error?.message || 'Unable to verify MFA security level. Please retry.');
+        return;
+      }
+      if (data.nextLevel === 'aal2' && data.currentLevel === 'aal1') {
+        const currentPath = `${location.pathname}${location.search}`;
+        const safeNext = sanitizeRedirectPath(currentPath, '/');
+        navigate(`${fallbackPath}?next=${encodeURIComponent(safeNext)}&mfa=required`, { replace: true });
+        return;
+      }
+      setMfaVerifiedForUserId(user.id);
+    } catch (err) {
+      setMfaError(err instanceof Error ? err.message : 'Unable to verify MFA security level.');
+    } finally {
+      setMfaChecking(false);
+    }
+  }, [
+    enforceMfa,
+    loading,
+    profileLoading,
+    user,
+    profileError,
+    profile,
+    allowedRoles,
+    supabase,
+    location.pathname,
+    location.search,
+    fallbackPath,
+    navigate,
+  ]);
+
   useEffect(() => {
     if (
       !enforceMfa ||
@@ -142,46 +229,11 @@ export const RequireRole: React.FC<RequireRoleProps> = ({
       return;
     }
 
-    if (mfaVerifiedForUserId === user.id) {
+    if (mfaVerifiedForUserId === user.id || mfaError) {
       return;
     }
 
-    const mfaApi = supabase?.auth?.mfa;
-    if (!mfaApi || typeof mfaApi.getAuthenticatorAssuranceLevel !== 'function') {
-      setMfaVerifiedForUserId(user.id);
-      return;
-    }
-
-    let cancelled = false;
-    setMfaChecking(true);
-
-    mfaApi
-      .getAuthenticatorAssuranceLevel()
-      .then(({ data, error }) => {
-        if (cancelled) return;
-        if (!error && data && data.nextLevel === 'aal2' && data.currentLevel === 'aal1') {
-          const currentPath = `${location.pathname}${location.search}`;
-          const safeNext = sanitizeRedirectPath(currentPath, '/');
-          navigate(`${fallbackPath}?next=${encodeURIComponent(safeNext)}&mfa=required`, { replace: true });
-          return;
-        }
-        setMfaVerifiedForUserId(user.id);
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          console.warn('MFA assurance check notice:', err);
-          setMfaVerifiedForUserId(user.id);
-        }
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setMfaChecking(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
+    checkMfaAssurance();
   }, [
     enforceMfa,
     loading,
@@ -191,11 +243,8 @@ export const RequireRole: React.FC<RequireRoleProps> = ({
     profile,
     allowedRoles,
     mfaVerifiedForUserId,
-    supabase,
-    location.pathname,
-    location.search,
-    fallbackPath,
-    navigate,
+    mfaError,
+    checkMfaAssurance,
   ]);
 
   const handleRetryProfile = async () => {
@@ -290,7 +339,7 @@ export const RequireRole: React.FC<RequireRoleProps> = ({
             </p>
           </div>
 
-          {profileError && (isDev() || profileError.length > 0) && (
+          {profileError && isDev() && (
             <details className="text-left border border-[#1A373E] bg-[#040C0E] rounded-xl p-3 text-[11px] text-[#8D9FA4]">
               <summary className="cursor-pointer font-semibold text-amber-400 select-none">
                 Technical error details
@@ -354,6 +403,56 @@ export const RequireRole: React.FC<RequireRoleProps> = ({
     return null;
   }
 
+  if (
+    verdict === 'authorized' &&
+    (passwordRecoveryPending || Boolean((profile as { must_change_password?: boolean } | null)?.must_change_password)) &&
+    !location.pathname.startsWith('/reset-password')
+  ) {
+    return null;
+  }
+
+  if (enforceMfa && mfaError) {
+    return (
+      <div className="flex min-h-screen flex-col items-center justify-center bg-[#040C0E] p-6 text-center text-[#E1E8EA]">
+        <div className="max-w-md w-full space-y-5 rounded-2xl border border-amber-500/30 bg-[#081619] p-8 shadow-2xl">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400">
+            <AlertTriangle className="h-7 w-7" />
+          </div>
+          <div className="space-y-2">
+            <h1 className="font-serif text-xl font-bold tracking-tight text-white">
+              Security Verification Required
+            </h1>
+            <p className="text-xs text-[#98AAB0] leading-relaxed">
+              We could not confirm your two-factor authentication level right now. Retry verification or sign out.
+            </p>
+          </div>
+          {isDev() && (
+            <p className="font-mono text-[10px] text-rose-300 break-words">{mfaError}</p>
+          )}
+          <div className="pt-1 space-y-2.5">
+            <Button
+              variant="primary"
+              className="w-full flex items-center justify-center gap-2"
+              disabled={mfaChecking}
+              onClick={() => checkMfaAssurance()}
+            >
+              <RefreshCw className={`h-4 w-4 ${mfaChecking ? 'animate-spin' : ''}`} />
+              <span>Retry Verification</span>
+            </Button>
+            <Button
+              variant="outline"
+              className="w-full flex items-center justify-center gap-2 text-xs"
+              onClick={handleManualSignOut}
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Sign Out</span>
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (enforceMfa && (mfaChecking || mfaVerifiedForUserId !== user.id)) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center p-6 text-center text-[#E1E8EA]">
@@ -381,7 +480,7 @@ export const PublicOnly: React.FC<PublicOnlyProps> = ({
   defaultRedirect = '/',
   checkOnboarding = true,
 }) => {
-  const { user, profile, loading, profileLoading } = useAuth();
+  const { user, profile, loading, profileLoading, passwordRecoveryPending } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -400,6 +499,16 @@ export const PublicOnly: React.FC<PublicOnlyProps> = ({
 
   useEffect(() => {
     if (!loading && user && !mfaRequired) {
+      if (passwordRecoveryPending && !location.pathname.startsWith('/reset-password')) {
+        navigate('/reset-password?mode=recovery', { replace: true });
+        return;
+      }
+
+      if ((profile as { must_change_password?: boolean } | null)?.must_change_password && !location.pathname.startsWith('/reset-password')) {
+        navigate('/reset-password?required=1', { replace: true });
+        return;
+      }
+
       // Wait for profile to load before deciding onboarding vs destination redirect
       if (checkOnboarding && profileLoading && !profileWaitExpired) {
         return;
@@ -415,10 +524,10 @@ export const PublicOnly: React.FC<PublicOnlyProps> = ({
       }
 
       const nextParam = params.get('next');
-      const programParam = params.get('program');
+      const programParam = sanitizeProgramSlug(params.get('program'));
 
       if (programParam) {
-        navigate(`/programs/${programParam}`, { replace: true });
+        navigate(`/programs/${encodeURIComponent(programParam)}`, { replace: true });
         return;
       }
 
@@ -430,6 +539,7 @@ export const PublicOnly: React.FC<PublicOnlyProps> = ({
     profile,
     loading,
     profileLoading,
+    passwordRecoveryPending,
     location,
     defaultRedirect,
     checkOnboarding,

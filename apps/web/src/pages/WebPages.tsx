@@ -44,7 +44,7 @@ export const CrisisSupportPage: React.FC = () => {
           If you are feeling overwhelmed, distressed, or experiencing an emotional crisis, please know you do not have to carry it alone. Immediate, free, and confidential support is available 24 hours a day.
         </p>
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">
-          ⚠️ <strong>Notice:</strong> ABrainoConscious programs are educational self-growth courses, not crisis intervention or medical therapy. Please use these verified crisis helplines below. (Marked: *Verify before launch*).
+          ⚠️ <strong>Notice:</strong> ABrainoConscious programs are educational self-growth courses, not crisis intervention or medical therapy. Please reach out directly to these helplines below.
         </div>
       </div>
 
@@ -60,7 +60,7 @@ export const CrisisSupportPage: React.FC = () => {
                 </span>
               </div>
               <p className="text-xs text-[#8D9FA4]">{hl.description}</p>
-              <div className="flex items-center justify-between text-[11px] text-[#556B71] pt-1">
+              <div className="flex items-center justify-between text-[11px] text-[#98AAB0] pt-1">
                 <span>Operating Hours: {hl.hours}</span>
                 <span className="text-yellow-500/80">Pending admin verification before launch</span>
               </div>

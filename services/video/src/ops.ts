@@ -83,16 +83,35 @@ export async function getDiskUsage(): Promise<DiskUsageStats> {
   };
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function assertValidVideoUuid(videoId: string): string {
+  if (!UUID_RE.test(videoId)) {
+    throw new Error('Invalid videoId format: expected UUID');
+  }
+  return videoId;
+}
+
+function resolveContainedPath(baseDir: string, ...segments: string[]): string {
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedTarget = path.resolve(resolvedBase, ...segments);
+  if (resolvedTarget !== resolvedBase && !resolvedTarget.startsWith(resolvedBase + path.sep)) {
+    throw new Error('Invalid storage path outside base directory');
+  }
+  return resolvedTarget;
+}
+
 /**
  * Deletes video files (originals, HLS segments, thumbnails), key row, and DB entry.
  */
 export async function deleteVideoCompletely(videoId: string): Promise<boolean> {
+  assertValidVideoUuid(videoId);
   const config = getConfig();
   const paths = getDataPaths(config.DATA_DIR);
   const supabase = getSupabase();
 
   // 1. Remove HLS directory
-  const hlsDir = path.join(paths.hls, videoId);
+  const hlsDir = resolveContainedPath(paths.hls, videoId);
   if (fs.existsSync(hlsDir)) {
     fs.rmSync(hlsDir, { recursive: true, force: true });
   }
@@ -102,7 +121,7 @@ export async function deleteVideoCompletely(videoId: string): Promise<boolean> {
     const originalFiles = fs.readdirSync(paths.originals);
     for (const file of originalFiles) {
       if (file.startsWith(videoId)) {
-        fs.unlinkSync(path.join(paths.originals, file));
+        fs.unlinkSync(resolveContainedPath(paths.originals, file));
       }
     }
   }
@@ -124,6 +143,7 @@ export async function deleteVideoCompletely(videoId: string): Promise<boolean> {
  * Re-enqueues an existing video for transcoding.
  */
 export async function reprocessVideo(videoId: string): Promise<{ success: boolean; message: string }> {
+  assertValidVideoUuid(videoId);
   const config = getConfig();
   const paths = getDataPaths(config.DATA_DIR);
   const supabase = getSupabase();
@@ -134,7 +154,7 @@ export async function reprocessVideo(videoId: string): Promise<{ success: boolea
     const files = fs.readdirSync(paths.originals);
     const found = files.find((f) => f.startsWith(videoId));
     if (found) {
-      originalPath = path.join(paths.originals, found);
+      originalPath = resolveContainedPath(paths.originals, found);
     }
   }
 

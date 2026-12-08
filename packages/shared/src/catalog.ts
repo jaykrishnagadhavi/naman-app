@@ -143,10 +143,12 @@ export async function fetchCatalog(
     query = query.lt('price_paise', 100000);
   }
 
-  // Search filter
+  // Search filter (escaped against PostgREST filter syntax injection)
   if (search && search.trim()) {
-    const q = search.trim();
-    query = query.or(`title.ilike.%${q}%,short_description.ilike.%${q}%,description.ilike.%${q}%`);
+    const q = search.trim().slice(0, 120).replace(/[%*_(),\\'"`;]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (q) {
+      query = query.or(`title.ilike.%${q}%,short_description.ilike.%${q}%,description.ilike.%${q}%`);
+    }
   }
 
   // Sorting
@@ -423,11 +425,11 @@ export async function fetchPublicStats(
     console.warn('RPC get_public_stats error:', err);
   }
 
-  // Safe fallback
+  // Safe zero fallback — never inject fabricated metrics
   return {
-    students: 25000,
-    programs: 18,
-    lessons: 140,
-    hours: 120,
+    students: 0,
+    programs: 0,
+    lessons: 0,
+    hours: 0,
   };
 }

@@ -120,7 +120,8 @@ serve(async (req: Request) => {
     });
 
     if (hbErr) {
-      return jsonResponse({ error: "heartbeat_failed", message: hbErr.message }, 500, corsHeaders);
+      console.error("[video-heartbeat] heartbeat_failed:", hbErr.message);
+      return jsonResponse({ error: "heartbeat_failed" }, 500, corsHeaders);
     }
 
     const hb = hbRes as { active?: boolean; stop_reason?: string; completed?: boolean } | null;
@@ -173,7 +174,7 @@ serve(async (req: Request) => {
       corsHeaders
     );
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Unexpected error";
-    return jsonResponse({ error: "internal_error", message }, 500, corsHeaders);
+    console.error("[video-heartbeat] Unexpected error:", err instanceof Error ? err.message : err);
+    return jsonResponse({ error: "internal_error" }, 500, corsHeaders);
   }
 });

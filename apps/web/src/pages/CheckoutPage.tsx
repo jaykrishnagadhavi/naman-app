@@ -416,7 +416,7 @@ export const CheckoutPage: React.FC = () => {
 
             <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#8D9FA4] pt-1">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-              <span>7-Day 100% Money-Back Guarantee</span>
+              <span>Verified refund terms published before paid checkout opens</span>
             </div>
           </div>
         </div>

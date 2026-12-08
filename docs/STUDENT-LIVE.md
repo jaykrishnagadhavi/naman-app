@@ -59,27 +59,15 @@ When a student clicks "Join Live" and `get_session_link` approves access:
 
 ---
 
-## 4. The 4-Step Daily Growth Checklist
+## 4. Daily Tasks, Attendance & Completion Milestone
 
-For cohort challenges (e.g. *21-Day Mind & Emotion Mastery*), every active day is structured into four transformative steps (SPEC Section 9):
-
-```
-+-----------------------------------------------------------------------------------+
-|                           YOUR DAILY GROWTH CHECKLIST                            |
-+-------------------+--------------------+--------------------+---------------------+
-| 1. Watch          | 2. Do Today's Task | 3. Attend Live     | 4. Community Circle |
-| Daily core video  | Interactive task   | Live coaching call | Share takeaways     |
-| & contemplation   | completion toggle  | with Naman         | with cohort peers   |
-+-------------------+--------------------+--------------------+---------------------+
-```
-
-### Daily Task Completion
-- Students check off daily exercises via `complete_task(p_session_id UUID, p_completed BOOLEAN)`.
-- Updates `public.task_completions` with user ID, session ID, and timestamp.
-- Client maintains localStorage cache fallback ensuring offline resilience and snappy UI response.
+For cohort challenges (e.g. *21-Day Mind & Emotion Mastery*), the student workspace displays each scheduled session directly without a hardcoded generic checklist block, preserving administrator-configured daily actions and legitimate progress tracking:
+- **Session Schedule & Live Links**: Shows upcoming, live, and past sessions with join windows, countdowns, and meeting links.
+- **Daily Task Completion (`complete_task(p_session_id UUID, p_completed BOOLEAN)`)**: Students complete administrator-authored daily tasks (`task_title` / `task_body`), persisted in `public.task_completions` with localStorage fallback.
+- **Downloadable Resources & Recordings**: Session-specific resources and approved recordings remain attached per session.
 
 ### Certificate of Completion Milestone
-- Certificate eligibility is tracked in real-time: requires **$\ge$ 80% attendance and task completion**.
+- Certificate eligibility is tracked in real-time from actual session attendance and admin-configured daily task completions: requires **$\ge$ 80% attendance and task completion**.
 - Milestone banner provides visual progress ring and remaining session counts.
 
 ---

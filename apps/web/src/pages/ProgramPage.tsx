@@ -19,6 +19,7 @@ import {
   DialogBody,
   DialogFooter,
   sanitizeRichText,
+  sanitizeHref,
 } from '@abrainoconscious/ui';
 import { isWebPaymentsEnabled, isWebVideoCoursesEnabled } from '../lib/env';
 import {
@@ -28,11 +29,13 @@ import {
   requestSessionRecording,
   toggleTaskCompletion,
   computeLessonUnlockStatus,
+  extractYouTubeVideoId,
   formatPaise,
   formatDateIST,
   formatISTDateOnly,
   formatISTTimeOnly,
   getRootDomain,
+  isDev,
   PILLARS,
   cn,
   type ProgramPublicDetail,
@@ -203,13 +206,18 @@ export const ProgramPage: React.FC = () => {
       }
 
       if (res.live_url) {
-        // Open live link in a secure new tab
-        window.open(res.live_url, '_blank', 'noopener,noreferrer');
-        // Refresh enrolled details to reflect attendance checkmark
-        refetchEnrolled();
+        const safeLiveUrl = sanitizeHref(res.live_url);
+        if (/^https?:\/\//i.test(safeLiveUrl)) {
+          window.open(safeLiveUrl, '_blank', 'noopener,noreferrer');
+          refetchEnrolled();
+        } else {
+          setSessionRefusalReason('Invalid session link format. Please contact support.');
+        }
       }
-    } catch (err: any) {
-      setSessionRefusalReason(err.message || 'Error connecting to live call.');
+    } catch (err: unknown) {
+      setSessionRefusalReason(
+        isDev() && err instanceof Error ? err.message : 'Error connecting to live call.'
+      );
     } finally {
       setJoiningSessionId(null);
     }
@@ -220,12 +228,17 @@ export const ProgramPage: React.FC = () => {
     try {
       const res = await requestSessionRecording(supabase, sessionId);
       if (res.ok && res.recording_url) {
-        window.open(res.recording_url, '_blank', 'noopener,noreferrer');
+        const safeRecUrl = sanitizeHref(res.recording_url);
+        if (/^https?:\/\//i.test(safeRecUrl)) {
+          window.open(safeRecUrl, '_blank', 'noopener,noreferrer');
+        } else {
+          setSessionRefusalReason('Invalid recording link format.');
+        }
       } else {
-        alert('Recording will be uploaded and accessible shortly.');
+        setSessionRefusalReason('Recording will be uploaded and accessible shortly.');
       }
     } catch {
-      alert('Unable to retrieve recording link.');
+      setSessionRefusalReason('Unable to retrieve recording link.');
     }
   };
 
@@ -650,66 +663,11 @@ export const ProgramPage: React.FC = () => {
                   style={{ width: `${stats.progress_pct}%` }}
                 />
               </div>
-              <div className="flex justify-between text-[10px] text-[#556B71]">
+              <div className="flex justify-between text-[10px] text-[#98AAB0]">
                 <span>{stats.attended_sessions} sessions attended</span>
                 <span>{stats.completed_tasks} tasks completed</span>
               </div>
             </div>
-          </div>
-        </div>
-
-        {/* Your Journey Three-Step Daily Checklist (SPEC Section 9) */}
-        <div className="rounded-2xl border border-[#1A373E] bg-[#081619] p-6 space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-serif text-lg font-bold text-white flex items-center gap-2">
-              <Award className="h-5 w-5 text-amber-500" />
-              <span>Your Daily Growth Checklist</span>
-            </h2>
-            <span className="text-[11px] text-[#8D9FA4]">Daily rhythm for maximum transformation</span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            {/* Step 1: Core Lesson / Video */}
-            <div className="rounded-xl border border-[#1A373E] bg-[#0A1719] p-3.5 space-y-2">
-              <div className="flex items-center justify-between text-[#8D9FA4]">
-                <span className="font-bold text-white text-[11px]">1. Watch</span>
-                <Play className="h-3.5 w-3.5 text-amber-400" />
-              </div>
-              <p className="text-[11px] text-[#A0B1B5]">
-                Absorb the day's framework, mindset models, and live case breakdowns.
-              </p>
-              <span className="text-[10px] text-emerald-400 font-semibold block">Daily Foundation</span>
-            </div>
-
-            {/* Step 2: Daily Worksheet Task */}
-            <div className="rounded-xl border border-[#1A373E] bg-[#0A1719] p-3.5 space-y-2">
-              <div className="flex items-center justify-between text-[#8D9FA4]">
-                <span className="font-bold text-white text-[11px]">2. Do Today's Task</span>
-                <FileText className="h-3.5 w-3.5 text-amber-400" />
-              </div>
-              <p className="text-[11px] text-[#A0B1B5]">
-                Apply the exercises in today's reflection worksheet and mark complete.
-              </p>
-              <span className="text-[10px] text-amber-400 font-semibold block">
-                {todaySession?.task_completed ? '✓ Completed Today' : 'Pending Action'}
-              </span>
-            </div>
-
-            {/* Step 3: Attend Live Call */}
-            <div className="rounded-xl border border-[#1A373E] bg-[#0A1719] p-3.5 space-y-2">
-              <div className="flex items-center justify-between text-[#8D9FA4]">
-                <span className="font-bold text-white text-[11px]">3. Attend Live Call</span>
-                <Radio className="h-3.5 w-3.5 text-red-400" />
-              </div>
-              <p className="text-[11px] text-[#A0B1B5]">
-                Direct live morning stream with Naman. Join below when the window opens.
-              </p>
-              <span className="text-[10px] text-red-400 font-semibold block">
-                {todaySession?.attended ? '✓ Attendance Logged' : 'Live Morning Session'}
-              </span>
-            </div>
-
-            {/* Step 3: Live Session */}
           </div>
         </div>
 
@@ -869,13 +827,7 @@ export const ProgramPage: React.FC = () => {
   // ============================================================================
   // MODE 3: PUBLIC PREVIEW MODE (When user is not enrolled or guest)
   // ============================================================================
-  const extractYouTubeId = (url?: string | null) => {
-    if (!url) return null;
-    const match = url.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=))([\w-]{11})/);
-    return match ? match[1] : null;
-  };
-
-  const trailerVideoId = extractYouTubeId(program.promo_video_url);
+  const trailerVideoId = extractYouTubeVideoId(program.promo_video_url || '');
 
   // JSON-LD Structured Data
   const jsonLdData = {
@@ -1212,11 +1164,15 @@ export const ProgramPage: React.FC = () => {
               )}
             </Button>
 
-            {/* Guarantees & Features */}
-            <div className="space-y-3 pt-2 border-t border-[#1A373E] text-xs text-[#8D9FA4]">
+            {/* Program Commitments & Features */}
+            <div className="space-y-3 pt-2 border-t border-[#1A373E] text-xs text-[#98AAB0]">
               <div className="flex items-center gap-2.5">
                 <ShieldCheck className="h-4 w-4 text-emerald-400 shrink-0" />
-                <span>7-Day 100% Money-Back Guarantee</span>
+                <span>
+                  {program.price_paise === 0
+                    ? 'Free open access • Sign in with Google'
+                    : 'Priority waitlist • Verified refund terms published at launch'}
+                </span>
               </div>
               <div className="flex items-center gap-2.5">
                 <CheckCircle2 className="h-4 w-4 text-amber-500 shrink-0" />
@@ -1224,11 +1180,7 @@ export const ProgramPage: React.FC = () => {
               </div>
               <div className="flex items-center gap-2.5">
                 <CheckCircle2 className="h-4 w-4 text-amber-500 shrink-0" />
-                <span>Actionable Structured Worksheets & Tasks</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <CheckCircle2 className="h-4 w-4 text-amber-500 shrink-0" />
-                <span>Official Verified Certificate of Completion</span>
+                <span>Actionable Structured Worksheets &amp; Daily Tasks</span>
               </div>
             </div>
           </div>

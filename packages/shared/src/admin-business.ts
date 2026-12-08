@@ -120,7 +120,10 @@ export async function fetchAdminStudents(
     .range(offset, offset + limit - 1);
 
   if (search) {
-    query = query.or(`full_name.ilike.%${search}%,phone.ilike.%${search}%`);
+    const clean = search.trim().slice(0, 120).replace(/[%*_(),\\'"`;]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (clean) {
+      query = query.or(`full_name.ilike.%${clean}%,phone.ilike.%${clean}%`);
+    }
   }
   if (typeof isBlocked === 'boolean') {
     query = query.eq('is_blocked', isBlocked);
@@ -730,9 +733,52 @@ export async function updateSiteSettings(
   supabase: SupabaseClient,
   settings: Record<string, any>
 ): Promise<any> {
+  const ALLOWED_SITE_SETTING_FIELDS = [
+    'brand_name',
+    'logo_url',
+    'favicon_url',
+    'support_email',
+    'support_whatsapp',
+    'social_links',
+    'channel_subscriber_count',
+    'gst_enabled',
+    'gst_number',
+    'gst_rate_percent',
+    'invoice_details',
+    'currency_display',
+    'terms_html',
+    'privacy_html',
+    'refund_policy_html',
+    'medical_disclaimer_html',
+    'support_helplines',
+    'allowed_live_link_hosts',
+    'live_link_join_window_before_minutes',
+    'live_link_join_window_after_minutes',
+    'default_daily_session_time',
+    'maintenance_mode',
+    'idle_timeout_minutes',
+    'watermark_enabled',
+    'watermark_template',
+    'watermark_opacity',
+    'watermark_interval_seconds',
+    'max_devices',
+    'max_concurrent_streams',
+    'scraping_speed_limit',
+    'sharing_thresholds',
+    'auto_pause_on_flag',
+  ] as const;
+  const sanitizedSettings: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  };
+  for (const key of ALLOWED_SITE_SETTING_FIELDS) {
+    if (key in settings && settings[key] !== undefined) {
+      sanitizedSettings[key] = settings[key];
+    }
+  }
+
   try {
     const { data, error } = await (supabase.rpc as any)('admin_update_site_settings', {
-      p_settings: settings,
+      p_settings: sanitizedSettings,
     });
     if (!error && data) return data;
   } catch {
@@ -741,65 +787,153 @@ export async function updateSiteSettings(
 
   const { error } = await supabase
     .from('site_settings')
-    .update({
-      ...settings,
-      updated_at: new Date().toISOString(),
-    })
+    .update(sanitizedSettings)
     .eq('id', true);
 
   if (error) throw error;
   return { ok: true, updated_at: new Date().toISOString() };
 }
 
+export interface TeamMemberRecord {
+  id: string;
+  full_name: string | null;
+  email: string | null;
+  role: 'admin' | 'staff' | 'student';
+  avatar_url?: string | null;
+  is_blocked: boolean;
+  blocked_at?: string | null;
+  blocked_reason?: string | null;
+  must_change_password?: boolean;
+  temp_password_issued_at?: string | null;
+  password_changed_at?: string | null;
+  invited_at?: string | null;
+  email_confirmed_at?: string | null;
+  is_email_verified?: boolean;
+  providers?: string[];
+  created_at: string;
+  last_seen_at?: string | null;
+  is_current_user?: boolean;
+}
+
+export type ManageTeamPayload =
+  | { action: 'list_team' }
+  | { action: 'add_member'; email: string; role: 'admin' | 'staff'; full_name?: string }
+  | {
+      action: 'create_member';
+      full_name: string;
+      email: string;
+      role: 'admin' | 'staff';
+      creation_mode: 'invite' | 'temp_password';
+      temporary_password?: string;
+      require_password_change?: boolean;
+      allow_existing_promotion?: boolean;
+    }
+  | { action: 'update_member'; user_id: string; full_name: string; role: 'admin' | 'staff' }
+  | { action: 'change_role'; user_id: string; new_role: 'admin' | 'staff' | 'student' }
+  | { action: 'block_member'; user_id: string; reason?: string }
+  | { action: 'unblock_member'; user_id: string }
+  | { action: 'send_password_reset'; user_id: string }
+  | {
+      action: 'reset_temp_password';
+      user_id: string;
+      temporary_password: string;
+      require_password_change?: boolean;
+    }
+  | { action: 'resend_invite'; user_id: string }
+  | { action: 'remove_member'; user_id: string; block_account?: boolean };
+
 /**
- * Invoke Team Management Edge Function
+ * Invoke Team Management Edge Function.
+ * Surfacing structured HTTP error payloads directly instead of masking them behind mock fallbacks.
  */
 export async function manageTeamApi(
   supabase: SupabaseClient,
-  payload:
-    | { action: 'list_team' }
-    | { action: 'add_member'; email: string; role: 'admin' | 'staff' }
-    | { action: 'change_role'; user_id: string; new_role: 'admin' | 'staff' | 'student' }
-    | { action: 'remove_member'; user_id: string }
+  payload: ManageTeamPayload
 ): Promise<any> {
+  let invokeUnavailable = false;
   try {
     const { data, error } = await supabase.functions.invoke('manage-team', {
       body: payload,
     });
 
     if (!error && data) return data;
+
     if (error) {
-      // If edge function returned structured error in body
-      if (data && data.message) return data;
-      throw error;
+      if (data && typeof data === 'object' && ('error' in data || 'message' in data)) {
+        return data;
+      }
+
+      const ctx = (error as { context?: unknown }).context;
+      if (ctx && typeof (ctx as Response).json === 'function') {
+        const res = ctx as Response;
+        const parsedBody = await res
+          .clone()
+          .json()
+          .catch(() => null);
+        if (parsedBody && typeof parsedBody === 'object' && ('error' in parsedBody || 'message' in parsedBody)) {
+          return parsedBody;
+        }
+        if (res.status === 404) {
+          invokeUnavailable = true;
+        }
+      }
+
+      const msg = String((error as { message?: string }).message || '');
+      const name = String((error as { name?: string }).name || '');
+      if (
+        name === 'FunctionsFetchError' ||
+        /failed to send a request|network|fetch|404/i.test(msg)
+      ) {
+        invokeUnavailable = true;
+      } else if (!invokeUnavailable) {
+        throw error;
+      }
     }
   } catch (err: any) {
-    console.warn('manage-team edge function call failed, checking fallback:', err.message);
+    const name = String(err?.name || '');
+    const msg = String(err?.message || '');
+    if (name === 'FunctionsFetchError' || /failed to send a request|network|fetch|404/i.test(msg)) {
+      invokeUnavailable = true;
+    } else {
+      throw err;
+    }
   }
 
-  // Client-side fallback for local development or before edge function is deployed
+  if (!invokeUnavailable) {
+    throw new Error('Unexpected response from manage-team Edge Function.');
+  }
+
+  // Fallback for local static inspection when Edge Functions runtime is not running.
+  // Never fabricates success for user provisioning, email delivery, or temp passwords.
   if (payload.action === 'list_team') {
     const { data: teamProfiles, error } = await supabase
       .from('profiles')
-      .select('id, full_name, role, avatar_url, created_at, last_seen_at, is_blocked')
+      .select(
+        'id, full_name, email, role, avatar_url, created_at, last_seen_at, is_blocked, blocked_at, blocked_reason, must_change_password, temp_password_issued_at, password_changed_at, invited_at'
+      )
       .in('role', ['admin', 'staff'])
       .order('created_at', { ascending: true });
 
     if (error) throw error;
-    const { data: { user } } = await supabase.auth.getUser();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
 
     return {
       ok: true,
       team: (teamProfiles || []).map((p: any) => ({
         ...p,
-        email: p.id === user?.id ? user?.email : 'team@abrainoconscious.com',
+        email: p.email || (p.id === user?.id ? user?.email : null),
+        is_email_verified: true,
         is_current_user: p.id === user?.id,
       })),
     };
   }
 
   if (payload.action === 'change_role') {
-    const { data: { user } } = await supabase.auth.getUser();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
     if (user?.id === payload.user_id) {
       return { ok: false, error: 'SELF_ROLE_CHANGE_BLOCKED', message: 'You cannot modify your own role.' };
     }
@@ -812,25 +946,25 @@ export async function manageTeamApi(
   }
 
   if (payload.action === 'remove_member') {
-    const { data: { user } } = await supabase.auth.getUser();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
     if (user?.id === payload.user_id) {
       return { ok: false, error: 'SELF_REMOVAL_BLOCKED', message: 'You cannot remove yourself from the team.' };
     }
     const { error } = await supabase
       .from('profiles')
-      .update({ role: 'student', updated_at: new Date().toISOString() })
+      .update({ role: 'student', must_change_password: false, updated_at: new Date().toISOString() })
       .eq('id', payload.user_id);
     if (error) throw error;
     return { ok: true, user_id: payload.user_id, role: 'student' };
   }
 
-  if (payload.action === 'add_member') {
-    // Search profile by email or placeholder
-    return {
-      ok: true,
-      member: { email: payload.email, role: payload.role },
-      message: `Member ${payload.email} configured as ${payload.role}.`,
-    };
-  }
+  return {
+    ok: false,
+    error: 'EDGE_FUNCTION_UNAVAILABLE',
+    message:
+      'Team management Edge Function (manage-team) is not reachable. Ensure Edge Functions are deployed or running locally.',
+  };
 }
 

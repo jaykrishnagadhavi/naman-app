@@ -13,12 +13,14 @@ import {
   createPreviewToken,
   createStudentToken,
   createUploadToken,
+  extractClientIp,
   generateWatermarkCode,
   hashIpAddress,
   isOriginAllowed,
   isRoleAllowed,
   maskEmail,
   MAX_UPLOAD_BYTES,
+  utf8ToBase64,
   validateEndPlaybackRequest,
   validateHeartbeatRequest,
   validatePlaybackRequest,
@@ -818,6 +820,48 @@ Deno.test("Security helpers - CORS allow-list, email masking, IP hashing, waterm
   assertEquals(checkMemoryRateLimit(key, 2, 60_000, 1000).allowed, true);
   assertEquals(checkMemoryRateLimit(key, 2, 60_000, 1001).allowed, true);
   assertEquals(checkMemoryRateLimit(key, 2, 60_000, 1002).allowed, false);
+});
+
+Deno.test("Security regression - Upload verifier rejects student/preview tokens, zero expiry, and prefers edge IP headers", async () => {
+  const futureExp = Math.floor(Date.now() / 1000) + 600;
+  const studentTok = await createStudentToken(
+    {
+      role: "student",
+      user_id: TEST_USER_ID,
+      video_id: TEST_VIDEO_ID,
+      lesson_id: "22222222-2222-2222-2222-222222222222",
+      device_id: "dev-1",
+      session_id: "33333333-3333-3333-3333-333333333333",
+      token_session_id: "44444444-4444-4444-4444-444444444444",
+      expires_at: futureExp,
+    },
+    FAKE_SECRET
+  );
+  await assertRejects(() => verifyUploadToken(studentTok, FAKE_SECRET, TEST_VIDEO_ID), Error, "Invalid upload token claims");
+  assertThrows(() => verifyUploadTokenNode(studentTok, FAKE_SECRET, TEST_VIDEO_ID), Error, "Invalid upload token claims");
+
+  const zeroExpTok = await createUploadToken(
+    {
+      video_id: TEST_VIDEO_ID,
+      user_id: TEST_USER_ID,
+      allowed_size: 1024,
+      expires_at: 0,
+    },
+    FAKE_SECRET
+  );
+  await assertRejects(() => verifyUploadToken(zeroExpTok, FAKE_SECRET), Error, "Missing valid expires_at");
+  assertThrows(() => verifyUploadTokenNode(zeroExpTok, FAKE_SECRET), Error, "Missing valid expires_at");
+
+  const spoofedReq = new Request("https://example.test", {
+    headers: {
+      "x-forwarded-for": "198.51.100.99",
+      "cf-connecting-ip": "203.0.113.10",
+    },
+  });
+  assertEquals(extractClientIp(spoofedReq), "203.0.113.10");
+
+  // Unicode metadata encoding does not throw InvalidCharacterError
+  assertEquals(typeof utf8ToBase64("ध्यान-lesson-🚀.mp4"), "string");
 });
 
 

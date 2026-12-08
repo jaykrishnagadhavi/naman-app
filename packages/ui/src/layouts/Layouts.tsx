@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Menu, Home, Compass, BookOpen, MessageSquare,
   Settings, LogOut, ShieldAlert, BarChart3, Users, Video,
@@ -86,12 +86,12 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
       <header className="sticky top-0 z-40 border-b border-[#1A373E] bg-[#081619]/95 backdrop-blur-md">
         <div className="max-w-7xl mx-auto flex h-14 items-center justify-between px-4 sm:px-6">
           {/* Logo & Navigation */}
-          <div className="flex items-center gap-6">
+          <div className="flex items-center gap-3 lg:gap-6 min-w-0">
             <button
               type="button"
               onClick={() => onNavigate?.('/')}
               onMouseEnter={() => onPrefetch?.('/')}
-              className="flex items-center gap-2.5 focus:outline-none focus:ring-1 focus:ring-amber-500 rounded-md"
+              className="flex items-center gap-2 focus:outline-none focus:ring-1 focus:ring-amber-500 rounded-md shrink-0"
             >
               <div className="relative h-7 w-7 overflow-hidden rounded-full border border-amber-500/40 bg-black shadow shrink-0">
                 <Img
@@ -102,13 +102,13 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
                 />
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="font-serif text-base font-bold text-white tracking-tight">ABrainoConscious</span>
+                <span className="font-serif text-sm sm:text-base font-bold text-white tracking-tight whitespace-nowrap">ABrainoConscious</span>
                 <span className="rounded bg-amber-500/20 px-1.5 py-0.2 text-[10px] font-bold text-amber-400">APP</span>
               </div>
             </button>
 
             {/* Desktop Navigation Links */}
-            <nav className="hidden md:flex items-center gap-5 text-xs font-medium text-[#8D9FA4]">
+            <nav className="hidden lg:flex items-center gap-4 xl:gap-5 text-xs font-medium text-[#8D9FA4] whitespace-nowrap">
               {desktopNavItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = activePath === item.path;
@@ -132,17 +132,17 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
           </div>
 
           {/* Right Area: Search, Support, Notifications, User Menu or Auth CTAs */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0 whitespace-nowrap">
             {/* Quick Search Button */}
             <button
               type="button"
               onClick={() => onNavigate?.('/explore')}
-              aria-label="Search catalog"
-              className="hidden sm:flex items-center gap-2 rounded-lg border border-[#1A373E] bg-[#0E2024]/60 px-2.5 py-1 text-xs text-[#8D9FA4] hover:border-amber-500/40 hover:text-white transition-colors"
+              className="hidden sm:flex items-center gap-2 rounded-lg border border-[#1A373E] bg-[#0E2024]/60 px-2.5 py-1 text-xs text-[#98AAB0] hover:border-amber-500/40 hover:text-white transition-colors"
             >
-              <Search className="h-3.5 w-3.5" />
-              <span>Search...</span>
-              <kbd className="rounded bg-black/40 px-1.5 py-0.5 text-[9px] font-mono text-[#556B71]">⌘K</kbd>
+              <Search className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="sr-only md:not-sr-only">Search</span>
+              <span className="sr-only"> catalog</span>
+              <kbd aria-hidden="true" className="hidden xl:inline rounded bg-black/40 px-1.5 py-0.5 text-[9px] font-mono text-[#98AAB0]">⌘K</kbd>
             </button>
 
             {/* Need Support Link */}
@@ -159,10 +159,10 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  aria-label="Notifications"
-                  className="relative rounded-lg p-1.5 text-[#8D9FA4] hover:bg-[#0E2024] hover:text-white transition-colors focus:outline-none focus:ring-1 focus:ring-amber-500"
+                  aria-label={unreadCount > 0 ? `Notifications (${unreadCount > 9 ? '9+' : unreadCount} unread)` : 'Notifications'}
+                  className="relative rounded-lg p-1.5 text-[#98AAB0] hover:bg-[#0E2024] hover:text-white transition-colors focus:outline-none focus:ring-1 focus:ring-amber-500"
                 >
-                  <Bell className="h-4 w-4" />
+                  <Bell className="h-4 w-4" aria-hidden="true" />
                   {unreadCount > 0 && (
                     <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-amber-500 text-[9px] font-bold text-black ring-2 ring-[#081619]">
                       {unreadCount > 9 ? '9+' : unreadCount}
@@ -196,7 +196,7 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
                   </div>
                 ) : (
                   <div className="py-6 text-center space-y-1">
-                    <Bell className="h-6 w-6 text-[#556B71] mx-auto mb-1 stroke-1" />
+                    <Bell className="h-6 w-6 text-[#98AAB0] mx-auto mb-1 stroke-1" />
                     <p className="text-xs font-medium text-[#E1E8EA]">No notifications right now.</p>
                     <p className="text-[11px] text-[#8D9FA4]">
                       When Naman announces new live calls or cohort updates, they will appear here.
@@ -227,7 +227,10 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
                     aria-label="User menu"
                     className="flex items-center gap-2 rounded-full focus:outline-none focus:ring-2 focus:ring-amber-500"
                   >
-                    <div className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-[#F5871F] to-[#E0760E] text-black font-bold text-xs shadow">
+                    <div
+                      aria-hidden="true"
+                      className="flex h-7 w-7 items-center justify-center rounded-full bg-gradient-to-br from-[#F5871F] to-[#E0760E] text-black font-bold text-xs shadow"
+                    >
                       {initials}
                     </div>
                   </button>
@@ -290,11 +293,11 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
       </main>
 
       {/* Student App Footer with Legal & Support Links */}
-      <footer className="border-t border-[#1A373E] bg-[#081619]/70 text-[#8D9FA4] text-[11px] pb-24 md:pb-8">
+      <footer className="border-t border-[#1A373E] bg-[#081619]/70 text-[#8D9FA4] text-[11px] pb-24 lg:pb-8">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <p className="text-white/90 font-medium">ABrainoConscious Student Sanctuary</p>
-            <p className="text-[#556B71]">Educational self-growth only — not clinical therapy or medical care.</p>
+            <p className="text-[#98AAB0]">Educational self-growth only — not clinical therapy or medical care.</p>
           </div>
           <nav aria-label="Footer legal links" className="flex flex-wrap items-center gap-4">
             <button type="button" onClick={() => onNavigate?.('/terms')} className="hover:text-white underline-offset-2 hover:underline">
@@ -313,10 +316,10 @@ export const StudentLayout: React.FC<StudentLayoutProps> = ({
         </div>
       </footer>
 
-      {/* Mobile Bottom Navigation */}
+      {/* Mobile & Tablet Bottom Navigation */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-50 flex md:hidden items-center justify-around border-t border-[#1A373E] bg-[#081619] py-2 safe-area-bottom"
+        className="fixed bottom-0 left-0 right-0 z-50 flex lg:hidden items-center justify-around border-t border-[#1A373E] bg-[#081619] py-2 safe-area-bottom"
       >
         {mobileNavItems.map((item) => {
           const Icon = item.icon;
@@ -393,6 +396,17 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   const [collapsed, setCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
+  useEffect(() => {
+    if (!mobileDrawerOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileDrawerOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileDrawerOpen]);
+
   const isStaff = userRole === 'staff';
 
   const navGroups: AdminNavGroup[] = [
@@ -453,9 +467,17 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
   return (
     <div className={cn('min-h-screen flex flex-col lg:flex-row bg-[#040C0E] text-[#E1E8EA]', isDark ? 'dark' : 'light')}>
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-amber-500 focus:px-4 focus:py-2 focus:text-xs focus:font-bold focus:text-black focus:shadow-xl focus:outline-none"
+      >
+        Skip to main content
+      </a>
+
       {/* Mobile Drawer Backdrop */}
       {mobileDrawerOpen && (
         <div
+          aria-hidden="true"
           className="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm lg:hidden transition-opacity"
           onClick={() => setMobileDrawerOpen(false)}
         />
@@ -463,6 +485,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
       {/* Mobile Drawer (390px Viewport Support) */}
       <div
+        role={mobileDrawerOpen ? 'dialog' : undefined}
+        aria-modal={mobileDrawerOpen || undefined}
+        aria-label="Admin navigation menu"
         className={cn(
           'fixed inset-y-0 left-0 z-50 w-72 bg-[#081619] border-r border-[#1A373E] p-4 flex flex-col justify-between transform transition-transform duration-300 ease-in-out lg:hidden',
           mobileDrawerOpen ? 'translate-x-0' : '-translate-x-full'
@@ -485,8 +510,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             </div>
             <button
               type="button"
+              aria-label="Close navigation menu"
               onClick={() => setMobileDrawerOpen(false)}
-              className="rounded p-1 text-[#8D9FA4] hover:bg-[#0E2024] hover:text-white"
+              className="rounded p-1 text-[#8D9FA4] hover:bg-[#0E2024] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
             >
               <Menu className="h-5 w-5" />
             </button>
@@ -583,7 +609,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               type="button"
               onClick={() => setCollapsed(!collapsed)}
               title={collapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-              className="rounded p-1 text-[#8D9FA4] hover:bg-[#0E2024] hover:text-white mx-auto"
+              aria-label={collapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+              className="rounded p-1 text-[#8D9FA4] hover:bg-[#0E2024] hover:text-white mx-auto focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
             >
               <Menu className="h-4 w-4" />
             </button>
@@ -682,10 +709,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                 placeholder="Search programs, students, courses... (Ctrl+K)"
                 readOnly
                 onClick={() => onNavigate?.('/programs')}
-                className="w-full rounded-lg border border-[#1A373E] bg-[#040C0E] py-1.5 pl-9 pr-14 text-xs text-[#E1E8EA] placeholder-[#8D9FA4]/70 cursor-pointer focus:outline-none focus:border-amber-500/50"
+                className="w-full rounded-lg border border-[#1A373E] bg-[#040C0E] py-1.5 pl-9 pr-16 text-xs text-[#E1E8EA] placeholder-[#8D9FA4]/70 cursor-pointer focus:outline-none focus:border-amber-500/50"
               />
               <div className="absolute inset-y-0 right-0 flex items-center pr-2">
-                <kbd className="rounded border border-[#1A373E] bg-[#0E2024] px-1.5 py-0.5 text-[9px] font-mono text-[#8D9FA4]">
+                <kbd className="rounded border border-[#1A373E] bg-[#0E2024] px-1.5 py-0.5 text-[9px] font-mono text-[#8D9FA4] whitespace-nowrap">
                   Ctrl K
                 </kbd>
               </div>
@@ -693,7 +720,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           </div>
 
           {/* Right: Environment Badges & User Status */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0 whitespace-nowrap">
             {/* Test Mode Indicator */}
             {isTestMode && (
               <span className="flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-400">
@@ -736,7 +763,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                 type="button"
                 onClick={onSignOut}
                 title="Sign out of admin console"
-                className="rounded-lg p-1.5 text-[#8D9FA4] hover:bg-red-500/10 hover:text-red-400 transition-colors"
+                aria-label="Sign out of admin console"
+                className="rounded-lg p-1.5 text-[#8D9FA4] hover:bg-red-500/10 hover:text-red-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
               >
                 <LogOut className="h-4 w-4" />
               </button>
@@ -745,7 +773,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         </header>
 
         {/* Content Body */}
-        <main className="flex-1 p-4 sm:p-6 overflow-auto">
+        <main id="main-content" tabIndex={-1} className="flex-1 p-4 sm:p-6 overflow-auto outline-none">
           {children}
         </main>
       </div>

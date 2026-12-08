@@ -1,9 +1,8 @@
-import React, { Component, ErrorInfo, ReactNode, useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link } from 'react-router-dom';
+import React, { Component, ErrorInfo, ReactNode, Suspense, lazy, useState, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, Link } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
   AdminLayout,
-  DesignSystemPage,
   AuthProvider,
   useAuth,
   RequireRole,
@@ -12,31 +11,39 @@ import {
   AdminIdleWarningModal,
   MissingLinkBanner,
 } from '@abrainoconscious/ui';
-import { ADMIN_AUTH_STORAGE_KEY } from '@abrainoconscious/shared';
+import {
+  ADMIN_AUTH_STORAGE_KEY,
+  parseAuthCallbackParams,
+  isRecoveryOrInviteAuthType,
+} from '@abrainoconscious/shared';
 import { isAdminPaymentsEnabled, isAdminVideoCoursesEnabled } from './lib/env';
-import { AdminOverviewPage } from './pages/AdminOverviewPage';
-import { AdminProgramsPage } from './pages/AdminProgramsPage';
-import { AdminProgramEditorPage } from './pages/AdminProgramEditorPage';
-import { AdminSessionsPage } from './pages/AdminSessionsPage';
-import { AdminAnnouncementsPage } from './pages/AdminAnnouncementsPage';
-import { AdminStudentsPage } from './pages/AdminStudentsPage';
-import { AdminCouponsPage } from './pages/AdminCouponsPage';
-import { AdminPaymentsPage } from './pages/AdminPaymentsPage';
-import { AdminReviewsPage } from './pages/AdminReviewsPage';
-import { AdminAttendancePage } from './pages/AdminAttendancePage';
-import { AdminTeamPage } from './pages/AdminTeamPage';
-import { AdminSettingsPage } from './pages/AdminSettingsPage';
-import { AdminAuditLogPage } from './pages/AdminAuditLogPage';
-import { AdminCoursesPage } from './pages/AdminCoursesPage';
-import { AdminCourseBuilderPage } from './pages/AdminCourseBuilderPage';
-import { AdminBundlesPage } from './pages/AdminBundlesPage';
-import { AdminLandingEditorPage } from './pages/AdminLandingEditorPage';
-import { AdminLoginPage } from './pages/auth/AdminLoginPage';
-import { AdminForgotPasswordPage } from './pages/auth/AdminForgotPasswordPage';
-import { AdminResetPasswordPage } from './pages/auth/AdminResetPasswordPage';
-import { AdminAuthCallbackPage } from './pages/auth/AdminAuthCallbackPage';
 
-import { AlertTriangle, Copy, Check, RefreshCw, LogIn } from 'lucide-react';
+const DesignSystemPage = lazy(() =>
+  import('@abrainoconscious/ui/design-system').then((m) => ({ default: m.DesignSystemPage }))
+);
+const AdminOverviewPage = lazy(() => import('./pages/AdminOverviewPage').then((m) => ({ default: m.AdminOverviewPage })));
+const AdminProgramsPage = lazy(() => import('./pages/AdminProgramsPage').then((m) => ({ default: m.AdminProgramsPage })));
+const AdminProgramEditorPage = lazy(() => import('./pages/AdminProgramEditorPage').then((m) => ({ default: m.AdminProgramEditorPage })));
+const AdminSessionsPage = lazy(() => import('./pages/AdminSessionsPage').then((m) => ({ default: m.AdminSessionsPage })));
+const AdminAnnouncementsPage = lazy(() => import('./pages/AdminAnnouncementsPage').then((m) => ({ default: m.AdminAnnouncementsPage })));
+const AdminStudentsPage = lazy(() => import('./pages/AdminStudentsPage').then((m) => ({ default: m.AdminStudentsPage })));
+const AdminCouponsPage = lazy(() => import('./pages/AdminCouponsPage').then((m) => ({ default: m.AdminCouponsPage })));
+const AdminPaymentsPage = lazy(() => import('./pages/AdminPaymentsPage').then((m) => ({ default: m.AdminPaymentsPage })));
+const AdminReviewsPage = lazy(() => import('./pages/AdminReviewsPage').then((m) => ({ default: m.AdminReviewsPage })));
+const AdminAttendancePage = lazy(() => import('./pages/AdminAttendancePage').then((m) => ({ default: m.AdminAttendancePage })));
+const AdminTeamPage = lazy(() => import('./pages/AdminTeamPage').then((m) => ({ default: m.AdminTeamPage })));
+const AdminSettingsPage = lazy(() => import('./pages/AdminSettingsPage').then((m) => ({ default: m.AdminSettingsPage })));
+const AdminAuditLogPage = lazy(() => import('./pages/AdminAuditLogPage').then((m) => ({ default: m.AdminAuditLogPage })));
+const AdminCoursesPage = lazy(() => import('./pages/AdminCoursesPage').then((m) => ({ default: m.AdminCoursesPage })));
+const AdminCourseBuilderPage = lazy(() => import('./pages/AdminCourseBuilderPage').then((m) => ({ default: m.AdminCourseBuilderPage })));
+const AdminBundlesPage = lazy(() => import('./pages/AdminBundlesPage').then((m) => ({ default: m.AdminBundlesPage })));
+const AdminLandingEditorPage = lazy(() => import('./pages/AdminLandingEditorPage').then((m) => ({ default: m.AdminLandingEditorPage })));
+const AdminLoginPage = lazy(() => import('./pages/auth/AdminLoginPage').then((m) => ({ default: m.AdminLoginPage })));
+const AdminForgotPasswordPage = lazy(() => import('./pages/auth/AdminForgotPasswordPage').then((m) => ({ default: m.AdminForgotPasswordPage })));
+const AdminResetPasswordPage = lazy(() => import('./pages/auth/AdminResetPasswordPage').then((m) => ({ default: m.AdminResetPasswordPage })));
+const AdminAuthCallbackPage = lazy(() => import('./pages/auth/AdminAuthCallbackPage').then((m) => ({ default: m.AdminAuthCallbackPage })));
+
+import { AlertTriangle, Copy, Check, RefreshCw, LogIn, WifiOff } from 'lucide-react';
 
 const queryClient = new QueryClient();
 
@@ -79,15 +86,22 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   }
 
   private handleCopy = () => {
+    const isDev = import.meta.env.DEV;
     const payload = JSON.stringify(
-      {
-        message: this.state.error?.message,
-        name: this.state.error?.name,
-        stack: this.state.error?.stack,
-        componentStack: this.state.errorInfo?.componentStack,
-        url: window.location.href,
-        time: new Date().toISOString(),
-      },
+      isDev
+        ? {
+            message: this.state.error?.message,
+            name: this.state.error?.name,
+            stack: this.state.error?.stack,
+            componentStack: this.state.errorInfo?.componentStack,
+            url: window.location.href,
+            time: new Date().toISOString(),
+          }
+        : {
+            reference: 'ADMIN_UI_ERROR',
+            path: window.location.pathname,
+            time: new Date().toISOString(),
+          },
       null,
       2
     );
@@ -105,31 +119,33 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
             <div className="flex items-center gap-3 text-rose-400">
               <AlertTriangle className="h-8 w-8" />
               <div>
-                <h2 className="font-serif text-2xl font-bold text-white">Admin Application Error</h2>
-                <p className="text-xs text-[#8D9FA4]">
-                  An unexpected exception halted the admin dashboard renderer.
+                <h1 className="font-serif text-2xl font-bold text-white">Admin Application Error</h1>
+                <p className="text-xs text-[#98AAB0]">
+                  An unexpected error halted the dashboard renderer. Please reload or return to login.
                 </p>
               </div>
             </div>
 
-            <div className="rounded-xl border border-rose-900/40 bg-black/50 p-4 text-xs font-mono text-rose-300 space-y-2 overflow-x-auto">
-              <div className="font-semibold text-rose-200">
-                {this.state.error?.message || 'Unknown runtime error'}
-              </div>
-              {isDev && this.state.error?.stack && (
-                <pre className="max-h-48 overflow-y-auto text-[11px] text-rose-400/80 whitespace-pre-wrap">
-                  {this.state.error.stack}
-                </pre>
-              )}
-              {isDev && this.state.errorInfo?.componentStack && (
-                <details className="pt-2 text-rose-400/70 border-t border-rose-950/60">
-                  <summary className="cursor-pointer hover:underline text-[11px]">Component Stack</summary>
-                  <pre className="mt-1 max-h-36 overflow-y-auto text-[10px] text-rose-300 whitespace-pre-wrap">
-                    {this.state.errorInfo.componentStack}
+            {isDev ? (
+              <div className="rounded-xl border border-rose-900/40 bg-black/50 p-4 text-xs font-mono text-rose-300 space-y-2 overflow-x-auto">
+                <div className="font-semibold text-rose-200">
+                  {this.state.error?.message || 'Unknown runtime error'}
+                </div>
+                {this.state.error?.stack && (
+                  <pre className="max-h-48 overflow-y-auto text-[11px] text-rose-400/80 whitespace-pre-wrap">
+                    {this.state.error.stack}
                   </pre>
-                </details>
-              )}
-            </div>
+                )}
+                {this.state.errorInfo?.componentStack && (
+                  <details className="pt-2 text-rose-400/70 border-t border-rose-950/60">
+                    <summary className="cursor-pointer hover:underline text-[11px]">Component Stack</summary>
+                    <pre className="mt-1 max-h-36 overflow-y-auto text-[10px] text-rose-300 whitespace-pre-wrap">
+                      {this.state.errorInfo.componentStack}
+                    </pre>
+                  </details>
+                )}
+              </div>
+            ) : null}
 
             <div className="pt-2 flex items-center gap-3 flex-wrap">
               <button
@@ -190,18 +206,21 @@ export class PageErrorBoundary extends Component<PageErrorBoundaryProps, PageErr
   }
   public render() {
     if (this.state.hasError) {
+      const isDev = import.meta.env.DEV;
       return (
         <div className="rounded-2xl border border-rose-500/30 bg-rose-950/20 p-6 text-rose-200">
           <div className="flex items-start gap-3">
             <AlertTriangle className="h-6 w-6 text-rose-400 shrink-0 mt-0.5" />
             <div className="flex-1 min-w-0">
-              <h3 className="font-serif text-lg font-bold text-white mb-1">
-                Unable to load {this.props.pageName || 'this page'}
-              </h3>
+              <h2 className="font-serif text-lg font-bold text-white mb-1">
+                Unable to load {this.props.pageName || 'this view'}
+              </h2>
               <p className="text-xs text-rose-200/90 mb-3">
-                {this.state.error?.message || 'An unexpected error occurred while rendering this view.'}
+                {isDev && this.state.error?.message
+                  ? this.state.error.message
+                  : 'An unexpected error occurred while rendering this view. Please retry.'}
               </p>
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 flex-wrap">
                 <button
                   type="button"
                   onClick={() => this.setState({ hasError: false, error: null, errorInfo: null })}
@@ -209,13 +228,15 @@ export class PageErrorBoundary extends Component<PageErrorBoundaryProps, PageErr
                 >
                   Retry Page
                 </button>
-                <details className="text-xs text-rose-300">
-                  <summary className="cursor-pointer hover:underline">Show technical details</summary>
-                  <pre className="mt-2 p-3 rounded-lg bg-black/60 border border-rose-900/50 font-mono text-[11px] overflow-auto max-h-48 text-rose-300">
-                    {this.state.error?.stack}
-                    {this.state.errorInfo?.componentStack}
-                  </pre>
-                </details>
+                {isDev && (this.state.error?.stack || this.state.errorInfo?.componentStack) && (
+                  <details className="text-xs text-rose-300">
+                    <summary className="cursor-pointer hover:underline">Show technical details</summary>
+                    <pre className="mt-2 p-3 rounded-lg bg-black/60 border border-rose-900/50 font-mono text-[11px] overflow-auto max-h-48 text-rose-300">
+                      {this.state.error?.stack}
+                      {this.state.errorInfo?.componentStack}
+                    </pre>
+                  </details>
+                )}
               </div>
             </div>
           </div>
@@ -226,14 +247,46 @@ export class PageErrorBoundary extends Component<PageErrorBoundaryProps, PageErr
   }
 }
 
-// 404
+const AdminPageLoader: React.FC = () => (
+  <div className="flex min-h-[40vh] items-center justify-center bg-[#040C0E] text-xs text-[#98AAB0]">
+    Loading view...
+  </div>
+);
+
+const AdminOfflineBanner: React.FC = () => {
+  const [offline, setOffline] = useState(
+    typeof navigator !== 'undefined' ? navigator.onLine === false : false
+  );
+  useEffect(() => {
+    const handleOffline = () => setOffline(true);
+    const handleOnline = () => setOffline(false);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, []);
+  if (!offline) return null;
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="border-b border-amber-500/40 bg-amber-500/15 px-4 py-2 text-center text-xs text-amber-200 flex items-center justify-center gap-2"
+    >
+      <WifiOff className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+      <span>You appear to be offline. Studio updates require an active network connection.</span>
+    </div>
+  );
+};
+
 const NotFoundPage = () => (
-  <div className="flex min-h-[60vh] flex-col items-center justify-center text-center text-white">
+  <div className="flex min-h-[60vh] flex-col items-center justify-center text-center text-white space-y-3">
     <span className="font-serif text-6xl font-bold text-amber-500">404</span>
-    <h2 className="mt-2 text-xl font-bold">Admin Route Not Found</h2>
-    <a href="/" className="mt-4 text-xs text-amber-400 underline">
+    <h1 className="text-xl font-bold">Admin Route Not Found</h1>
+    <Link to="/" className="text-xs text-amber-400 underline">
       Return to Overview
-    </a>
+    </Link>
   </div>
 );
 
@@ -241,7 +294,7 @@ const AdminAppContent: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [isDark, setIsDark] = useState(true);
-  const { user, profile, profileLoading, signOut, supabase } = useAuth();
+  const { user, profile, profileLoading, passwordRecoveryPending, signOut, supabase } = useAuth();
 
   useEffect(() => {
     if (isDark) {
@@ -345,33 +398,65 @@ const AdminAppContent: React.FC = () => {
     }
   }, [isAuthorizedAdmin, isAuthRoute, supabase]);
 
+  // Route Supabase recovery, invite, or OAuth params arriving at Site URL root
+  const parsedAdminRootAuth = parseAuthCallbackParams(location.search, location.hash);
+  if (
+    !location.pathname.startsWith('/auth/callback') &&
+    !location.pathname.startsWith('/reset-password')
+  ) {
+    if (parsedAdminRootAuth.hasAuthParams || (parsedAdminRootAuth.error && parsedAdminRootAuth.type)) {
+      const targetBase = isRecoveryOrInviteAuthType(parsedAdminRootAuth.type)
+        ? '/reset-password'
+        : '/auth/callback';
+      return <Navigate to={`${targetBase}${location.search}${location.hash}`} replace />;
+    }
+    if (user && profile && ['admin', 'staff'].includes(profile.role) && !profile.is_blocked) {
+      if (passwordRecoveryPending) {
+        return <Navigate to="/reset-password?mode=recovery" replace />;
+      }
+      if ((profile as { must_change_password?: boolean }).must_change_password) {
+        return <Navigate to="/reset-password?required=1" replace />;
+      }
+    }
+  }
+
   if (location.pathname === '/design-system') {
-    return <DesignSystemPage />;
+    return (
+      <Suspense fallback={<AdminPageLoader />}>
+        <DesignSystemPage />
+      </Suspense>
+    );
   }
 
   // Standalone Auth Routes (Render outside AdminLayout)
   if (isAuthRoute) {
     return (
-      <Routes>
-        <Route
-          path="/login"
-          element={
-            <PublicOnly checkOnboarding={false}>
-              <AdminLoginPage />
-            </PublicOnly>
-          }
-        />
-        <Route
-          path="/forgot-password"
-          element={
-            <PublicOnly checkOnboarding={false}>
-              <AdminForgotPasswordPage />
-            </PublicOnly>
-          }
-        />
-        <Route path="/reset-password" element={<AdminResetPasswordPage />} />
-        <Route path="/auth/callback" element={<AdminAuthCallbackPage />} />
-      </Routes>
+      <>
+        <AdminOfflineBanner />
+        <Suspense fallback={<AdminPageLoader />}>
+          <Routes>
+            <Route
+              path="/login"
+              element={
+                <PublicOnly checkOnboarding={false}>
+                  <AdminLoginPage />
+                </PublicOnly>
+              }
+            />
+            <Route
+              path="/forgot-password"
+              element={
+                <PublicOnly checkOnboarding={false}>
+                  <AdminForgotPasswordPage />
+                </PublicOnly>
+              }
+            />
+            <Route path="/reset-password" element={<AdminResetPasswordPage />} />
+            <Route path="/auth/callback" element={<AdminAuthCallbackPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </Suspense>
+      </>
     );
   }
 
@@ -395,6 +480,7 @@ const AdminAppContent: React.FC = () => {
 
   return (
     <>
+      <AdminOfflineBanner />
       <RequireRole allowedRoles={['admin', 'staff']} enforceMfa fallbackPath="/login">
         <AdminLayout
           activePath={location.pathname}
@@ -422,6 +508,7 @@ const AdminAppContent: React.FC = () => {
             </div>
           )}
 
+          <Suspense fallback={<AdminPageLoader />}>
           <Routes>
             {/* Step 4 Live Routes */}
             <Route
@@ -610,6 +697,7 @@ const AdminAppContent: React.FC = () => {
 
             <Route path="*" element={<NotFoundPage />} />
           </Routes>
+          </Suspense>
         </AdminLayout>
       </RequireRole>
 

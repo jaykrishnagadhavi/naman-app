@@ -242,32 +242,86 @@ export const LandingPage: React.FC<LandingPageProps> = ({ previewMode = false })
 
   const railPrograms = trendingPrograms.length > 0 ? trendingPrograms : allPrograms;
 
-  // Dynamic structured data JSON-LD
+  // Dynamic structured data JSON-LD (grounded strictly in real published DB metadata)
   const rootDomain = getRootDomain();
-  const canonicalUrl = previewMode ? `https://${rootDomain}/preview` : `https://${rootDomain}/`;
+  const siteBaseUrl = `https://${rootDomain}/`;
+  const canonicalUrl = previewMode ? `https://${rootDomain}/preview` : siteBaseUrl;
   const jsonLd = useMemo(() => {
+    const orgId = `${siteBaseUrl}#organization`;
+    const personId = `${siteBaseUrl}#founder`;
+    const brandName = siteSettings.brand_name || 'ABrainoConscious';
+    const founderName = sections.creator_bio.name || 'Naman';
+    const socialUrls = Object.values(siteSettings.social_links || {}).filter(
+      (u): u is string => typeof u === 'string' && /^https:\/\//i.test(u.trim())
+    );
+
     const graph: Record<string, unknown>[] = [
       {
         '@type': 'EducationalOrganization',
-        name: siteSettings.brand_name || 'ABrainoConscious',
-        url: `https://${rootDomain}/`,
-        founder: { '@type': 'Person', name: sections.creator_bio.name || 'Naman' },
+        '@id': orgId,
+        name: brandName,
+        url: siteBaseUrl,
+        logo: `https://${rootDomain}/img/brand/logo-960.webp`,
+        founder: { '@id': personId },
+        ...(socialUrls.length > 0 ? { sameAs: socialUrls } : {}),
+        ...(siteSettings.support_email
+          ? {
+              contactPoint: {
+                '@type': 'ContactPoint',
+                contactType: 'student support',
+                email: siteSettings.support_email,
+              },
+            }
+          : {}),
         description:
           sections.hero.subhead ||
           'Educational cohorts and courses for emotional resilience, mental clarity, academic mastery, and personal momentum.',
       },
+      {
+        '@type': 'Person',
+        '@id': personId,
+        name: founderName,
+        jobTitle: 'Founder & Instructor',
+        worksFor: { '@id': orgId },
+        url: siteBaseUrl,
+        ...(sections.creator_bio.youtube_url && /^https:\/\//i.test(sections.creator_bio.youtube_url)
+          ? { sameAs: [sections.creator_bio.youtube_url] }
+          : {}),
+      },
+      {
+        '@type': 'WebSite',
+        '@id': `${siteBaseUrl}#website`,
+        name: brandName,
+        url: siteBaseUrl,
+        publisher: { '@id': orgId },
+      },
     ];
 
     for (const p of planPrograms.slice(0, 3)) {
+      const programUrl = getAppUrl(`/programs/${p.slug}`);
       graph.push({
         '@type': 'Course',
         name: p.title,
         description: p.short_description,
-        provider: {
-          '@type': 'EducationalOrganization',
-          name: siteSettings.brand_name || 'ABrainoConscious',
+        provider: { '@id': orgId },
+        url: programUrl,
+        offers: {
+          '@type': 'Offer',
+          price: ((p.price_paise || 0) / 100).toFixed(2),
+          priceCurrency: 'INR',
+          availability: 'https://schema.org/InStock',
+          url: programUrl,
         },
-        url: getAppUrl(`/programs/${p.slug}`),
+        ...(p.starts_at
+          ? {
+              hasCourseInstance: {
+                '@type': 'CourseInstance',
+                courseMode: 'online',
+                startDate: p.starts_at,
+                ...(p.ends_at ? { endDate: p.ends_at } : {}),
+              },
+            }
+          : {}),
       });
     }
 
@@ -275,7 +329,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ previewMode = false })
       '@context': 'https://schema.org',
       '@graph': graph,
     };
-  }, [siteSettings.brand_name, rootDomain, sections.creator_bio.name, sections.hero.subhead, planPrograms]);
+  }, [
+    siteSettings.brand_name,
+    siteSettings.social_links,
+    siteSettings.support_email,
+    rootDomain,
+    siteBaseUrl,
+    sections.creator_bio.name,
+    sections.creator_bio.youtube_url,
+    sections.hero.subhead,
+    planPrograms,
+  ]);
 
   // Unauthorized preview token guard
   if (previewMode && cmsError) {
@@ -321,14 +385,17 @@ export const LandingPage: React.FC<LandingPageProps> = ({ previewMode = false })
         <meta name="description" content={sections.hero.subhead} />
         <link rel="canonical" href={canonicalUrl} />
         {previewMode && <meta name="robots" content="noindex, nofollow" />}
+        <meta property="og:site_name" content={siteSettings.brand_name || 'ABrainoConscious'} />
         <meta property="og:title" content={`${siteSettings.brand_name} — ${sections.hero.headline}`} />
         <meta property="og:description" content={sections.hero.subhead} />
         <meta property="og:type" content="website" />
         <meta property="og:url" content={canonicalUrl} />
         <meta property="og:image" content={`https://${rootDomain}/img/brand/logo-960.webp`} />
+        <meta property="og:image:alt" content={`${siteSettings.brand_name} — ${sections.creator_bio.name}`} />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content={`${siteSettings.brand_name} by ${sections.creator_bio.name}`} />
         <meta name="twitter:description" content={sections.hero.subhead} />
+        <meta name="twitter:image" content={`https://${rootDomain}/img/brand/logo-960.webp`} />
         <script type="application/ld+json">{JSON.stringify(jsonLd)}</script>
       </Helmet>
 
@@ -353,7 +420,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({ previewMode = false })
       )}
 
       {/* 2. HERO BAND */}
-      <section className="relative overflow-hidden border-b border-[var(--color-border,#1A373E)] pt-6 pb-10 sm:pt-20 sm:pb-24">
+      <section
+        data-nav-surface="dark"
+        className="relative overflow-hidden border-b border-[var(--color-border,#1A373E)] pt-6 pb-10 sm:pt-20 sm:pb-24"
+      >
         <div
           className="absolute -top-32 right-0 -z-0 h-96 w-96 rounded-full opacity-70 pointer-events-none"
           style={{ background: 'radial-gradient(circle, rgba(245,135,31,0.14) 0%, transparent 70%)' }}
@@ -370,7 +440,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ previewMode = false })
               <span>{sections.hero.eyebrow}</span>
             </div>
 
-            <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-[var(--color-text-title,#F8FAFA)] leading-[1.12]">
+            <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-[var(--color-text-title,#F8FAFA)] leading-[1.18]">
               {sections.hero.headline}
             </h1>
 
@@ -403,7 +473,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ previewMode = false })
                 <button
                   type="button"
                   onClick={() => handleLogin()}
-                  className="text-amber-500 hover:underline font-medium"
+                  className="text-[var(--color-accent,#F59E0B)] hover:underline font-medium"
                 >
                   {sections.hero.member_cta || 'Already a member? Login'}
                 </button>

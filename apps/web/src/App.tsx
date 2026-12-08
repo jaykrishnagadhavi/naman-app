@@ -1,44 +1,59 @@
-import React, { Component, ErrorInfo, ReactNode, useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, useNavigate, useLocation, Link } from 'react-router-dom';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { HelmetProvider } from 'react-helmet-async';
+import React, { Component, ErrorInfo, ReactNode, Suspense, lazy, useState, useEffect } from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation, Link } from 'react-router-dom';
+import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
+import { HelmetProvider, Helmet } from 'react-helmet-async';
 import {
   StudentLayout,
-  DesignSystemPage,
   AuthProvider,
   useAuth,
   RequireAuth,
   PublicOnly
 } from '@abrainoconscious/ui';
-import { WEB_AUTH_STORAGE_KEY, fetchUnreadCounts } from '@abrainoconscious/shared';
+import {
+  WEB_AUTH_STORAGE_KEY,
+  fetchUnreadCounts,
+  parseAuthCallbackParams,
+  isRecoveryOrInviteAuthType,
+} from '@abrainoconscious/shared';
 import { isWebPaymentsEnabled, isWebVideoCoursesEnabled } from './lib/env';
-import { useQuery } from '@tanstack/react-query';
-import {
-  HomePage,
-  ExplorePage,
-  ProgramPreviewPage,
-  CheckoutPage,
-  ProgramLearnPage,
-  CourseWatchPage,
-  MyProgramsPage,
-  InboxPage,
-  OrdersPage
-} from './pages/WebPages';
-import {
-  TermsPage,
-  PrivacyPage,
-  RefundPolicyPage,
-  SupportPage,
-} from './pages/PublicLegalPages';
-import { Wrench, ShieldAlert } from 'lucide-react';
-import { SignupPage } from './pages/auth/SignupPage';
-import { LoginPage } from './pages/auth/LoginPage';
-import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
-import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
-import { VerifyEmailPage } from './pages/auth/VerifyEmailPage';
-import { AuthCallbackPage } from './pages/auth/AuthCallbackPage';
-import { OnboardingPage } from './pages/auth/OnboardingPage';
-import { ProfilePage } from './pages/auth/ProfilePage';
+import { Wrench, ShieldAlert, WifiOff } from 'lucide-react';
+
+const DesignSystemPage = lazy(() =>
+  import('@abrainoconscious/ui/design-system').then((m) => ({ default: m.DesignSystemPage }))
+);
+const DesignSystemRoute: React.FC = () => (
+  <>
+    <Helmet>
+      <title>Design System | ABrainoConscious</title>
+      <meta name="robots" content="noindex, nofollow" />
+    </Helmet>
+    <DesignSystemPage />
+  </>
+);
+
+import { HomePage } from './pages/HomePage';
+const ExplorePage = lazy(() => import('./pages/ExplorePage').then((m) => ({ default: m.ExplorePage })));
+const ProgramPreviewPage = lazy(() => import('./pages/ProgramPage').then((m) => ({ default: m.ProgramPage })));
+const CheckoutPage = lazy(() => import('./pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })));
+const ProgramLearnPage = lazy(() => import('./pages/ProgramPage').then((m) => ({ default: m.ProgramPage })));
+const CourseWatchPage = lazy(() => import('./pages/CourseWatchPage').then((m) => ({ default: m.CourseWatchPage })));
+const MyProgramsPage = lazy(() => import('./pages/MyProgramsPage').then((m) => ({ default: m.MyProgramsPage })));
+const InboxPage = lazy(() => import('./pages/InboxPage').then((m) => ({ default: m.InboxPage })));
+const OrdersPage = lazy(() => import('./pages/OrdersPage').then((m) => ({ default: m.OrdersPage })));
+
+const TermsPage = lazy(() => import('./pages/PublicLegalPages').then((m) => ({ default: m.TermsPage })));
+const PrivacyPage = lazy(() => import('./pages/PublicLegalPages').then((m) => ({ default: m.PrivacyPage })));
+const RefundPolicyPage = lazy(() => import('./pages/PublicLegalPages').then((m) => ({ default: m.RefundPolicyPage })));
+const SupportPage = lazy(() => import('./pages/PublicLegalPages').then((m) => ({ default: m.SupportPage })));
+
+const SignupPage = lazy(() => import('./pages/auth/SignupPage').then((m) => ({ default: m.SignupPage })));
+const LoginPage = lazy(() => import('./pages/auth/LoginPage').then((m) => ({ default: m.LoginPage })));
+const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })));
+const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })));
+const VerifyEmailPage = lazy(() => import('./pages/auth/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage })));
+const AuthCallbackPage = lazy(() => import('./pages/auth/AuthCallbackPage').then((m) => ({ default: m.AuthCallbackPage })));
+const OnboardingPage = lazy(() => import('./pages/auth/OnboardingPage').then((m) => ({ default: m.OnboardingPage })));
+const ProfilePage = lazy(() => import('./pages/auth/ProfilePage').then((m) => ({ default: m.ProfilePage })));
 
 const queryClient = new QueryClient();
 
@@ -74,11 +89,12 @@ interface ErrorBoundaryProps {
 }
 interface ErrorBoundaryState {
   hasError: boolean;
+  error?: Error | null;
 }
 class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  public state: ErrorBoundaryState = { hasError: false };
-  public static getDerivedStateFromError(): ErrorBoundaryState {
-    return { hasError: true };
+  public state: ErrorBoundaryState = { hasError: false, error: null };
+  public static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return { hasError: true, error };
   }
   public componentDidCatch(error: Error, errorInfo: ErrorInfo) {
     console.error('Web App error:', error, errorInfo);
@@ -86,29 +102,83 @@ class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen flex-col items-center justify-center bg-[#040C0E] p-6 text-center text-white">
-          <h2 className="font-serif text-2xl font-bold text-amber-500">Something went wrong.</h2>
-          <button
-            className="mt-4 rounded bg-amber-500 px-4 py-2 text-xs font-bold text-black"
-            onClick={() => window.location.reload()}
-          >
-            Reload Application
-          </button>
-        </div>
+        <main className="flex min-h-screen flex-col items-center justify-center bg-[#040C0E] p-6 text-center text-white">
+          <div className="max-w-md w-full rounded-2xl border border-[#1A373E] bg-[#081619] p-8 space-y-4">
+            <h1 className="font-serif text-2xl font-bold text-amber-500">Something went wrong.</h1>
+            <p className="text-xs text-[#98AAB0] leading-relaxed">
+              We hit an unexpected issue loading this view. Reload below or return home.
+            </p>
+            {import.meta.env.DEV && this.state.error && (
+              <details className="text-left rounded-xl border border-[#1A373E] bg-[#040C0E] p-3 text-[11px] text-[#98AAB0]">
+                <summary className="cursor-pointer font-semibold text-amber-400">Developer details</summary>
+                <pre className="mt-2 whitespace-pre-wrap break-all">{this.state.error.message}</pre>
+              </details>
+            )}
+            <div className="flex items-center justify-center gap-3 pt-2">
+              <button
+                type="button"
+                className="rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-black hover:bg-amber-400"
+                onClick={() => window.location.reload()}
+              >
+                Reload Application
+              </button>
+              <a
+                href="/"
+                className="rounded-xl border border-[#1A373E] px-4 py-2 text-xs text-[#98AAB0] hover:text-white"
+              >
+                Home
+              </a>
+            </div>
+          </div>
+        </main>
       );
     }
     return this.props.children;
   }
 }
 
+const PageLoader: React.FC = () => (
+  <div className="flex min-h-[85vh] items-center justify-center bg-[#040C0E] text-xs text-[#98AAB0]">
+    Loading view...
+  </div>
+);
+
+const OfflineStatusBar: React.FC = () => {
+  const [offline, setOffline] = useState(
+    typeof navigator !== 'undefined' ? navigator.onLine === false : false
+  );
+  useEffect(() => {
+    const handleOffline = () => setOffline(true);
+    const handleOnline = () => setOffline(false);
+    window.addEventListener('offline', handleOffline);
+    window.addEventListener('online', handleOnline);
+    return () => {
+      window.removeEventListener('offline', handleOffline);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, []);
+  if (!offline) return null;
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="border-b border-amber-500/40 bg-amber-500/15 px-4 py-2 text-center text-xs text-amber-200 flex items-center justify-center gap-2"
+    >
+      <WifiOff className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+      <span>You are offline. Changes and live stream access require an internet connection.</span>
+    </div>
+  );
+};
+
 // 404
 const NotFoundPage = () => (
-  <div className="flex min-h-[60vh] flex-col items-center justify-center text-center text-white">
+  <div className="flex min-h-[60vh] flex-col items-center justify-center text-center text-white space-y-3 px-4">
     <span className="font-serif text-6xl font-bold text-amber-500">404</span>
-    <h2 className="mt-2 text-xl font-bold">Page Not Found</h2>
-    <a href="/" className="mt-4 text-xs text-amber-400 underline">
+    <h1 className="text-xl font-bold">Page Not Found</h1>
+    <p className="text-xs text-[#98AAB0] max-w-md">The requested portal page could not be found.</p>
+    <Link to="/" className="mt-2 rounded-xl bg-amber-500 px-4 py-2 text-xs font-bold text-black hover:bg-amber-400">
       Return Home
-    </a>
+    </Link>
   </div>
 );
 
@@ -116,7 +186,7 @@ const AppContent: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [isDark, setIsDark] = useState(true);
-  const { user, profile, signOut, supabase } = useAuth();
+  const { user, profile, loading, passwordRecoveryPending, signOut, supabase } = useAuth();
 
   useEffect(() => {
     if (isDark) {
@@ -151,9 +221,31 @@ const AppContent: React.FC = () => {
     staleTime: 1000 * 60,
   });
 
+  // Route Supabase recovery, invite, or OAuth params arriving at Site URL root (e.g. from Dashboard emails)
+  const parsedRootAuth = parseAuthCallbackParams(location.search, location.hash);
+  if (
+    !location.pathname.startsWith('/auth/callback') &&
+    !location.pathname.startsWith('/reset-password')
+  ) {
+    if (parsedRootAuth.hasAuthParams || (parsedRootAuth.error && parsedRootAuth.type)) {
+      const targetBase = isRecoveryOrInviteAuthType(parsedRootAuth.type)
+        ? '/reset-password'
+        : '/auth/callback';
+      return <Navigate to={`${targetBase}${location.search}${location.hash}`} replace />;
+    }
+    if (!loading && user && passwordRecoveryPending) {
+      return <Navigate to="/reset-password?mode=recovery" replace />;
+    }
+  }
+
   // Maintenance Mode Guard (Admin and staff retain access)
   const isPrivileged = profile?.role === 'admin' || profile?.role === 'staff';
-  const isAuthPath = location.pathname.startsWith('/login') || location.pathname.startsWith('/auth');
+  const isAuthPath =
+    location.pathname.startsWith('/login') ||
+    location.pathname.startsWith('/auth') ||
+    location.pathname.startsWith('/reset-password') ||
+    location.pathname.startsWith('/forgot-password') ||
+    location.pathname.startsWith('/verify-email');
 
   if (publicSettings?.maintenance_mode && !isPrivileged && !isAuthPath) {
     return (
@@ -166,7 +258,7 @@ const AppContent: React.FC = () => {
           <p className="text-xs text-[#8D9FA4] leading-relaxed">
             {publicSettings?.brand_name || 'ABrainoConscious'} is currently undergoing routine maintenance to upgrade our live session and streaming infrastructure. We will be back online shortly.
           </p>
-          <div className="pt-2 text-[11px] text-[#556B71]">
+          <div className="pt-2 text-[11px] text-[#98AAB0]">
             Need assistance? Email{' '}
             <a
               href={`mailto:${publicSettings?.support_email || 'support@abrainoconscious.com'}`}
@@ -221,7 +313,11 @@ const AppContent: React.FC = () => {
   }
 
   if (location.pathname === '/design-system') {
-    return <DesignSystemPage />;
+    return (
+      <Suspense fallback={<PageLoader />}>
+        <DesignSystemRoute />
+      </Suspense>
+    );
   }
 
   // Standalone Auth Screens (Render outside StudentLayout for pristine split/focused styling)
@@ -237,44 +333,55 @@ const AppContent: React.FC = () => {
 
   if (isAuthStandalone) {
     return (
-      <Routes>
-        <Route
-          path="/signup"
-          element={
-            <PublicOnly>
-              <SignupPage />
-            </PublicOnly>
-          }
-        />
-        <Route
-          path="/login"
-          element={
-            <PublicOnly>
-              <LoginPage />
-            </PublicOnly>
-          }
-        />
-        <Route
-          path="/forgot-password"
-          element={
-            <PublicOnly>
-              <ForgotPasswordPage />
-            </PublicOnly>
-          }
-        />
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
-        <Route path="/verify-email" element={<VerifyEmailPage />} />
-        <Route path="/auth/callback" element={<AuthCallbackPage />} />
-        <Route
-          path="/onboarding"
-          element={
-            <RequireAuth>
-              <OnboardingPage />
-            </RequireAuth>
-          }
-        />
-      </Routes>
+      <>
+        <OfflineStatusBar />
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
+            <Route
+              path="/signup"
+              element={
+                <PublicOnly>
+                  <SignupPage />
+                </PublicOnly>
+              }
+            />
+            <Route
+              path="/login"
+              element={
+                <PublicOnly>
+                  <LoginPage />
+                </PublicOnly>
+              }
+            />
+            <Route
+              path="/forgot-password"
+              element={
+                <PublicOnly>
+                  <ForgotPasswordPage />
+                </PublicOnly>
+              }
+            />
+            <Route path="/reset-password" element={<ResetPasswordPage />} />
+            <Route path="/verify-email" element={<VerifyEmailPage />} />
+            <Route path="/auth/callback" element={<AuthCallbackPage />} />
+            <Route
+              path="/onboarding"
+              element={
+                <RequireAuth>
+                  <OnboardingPage />
+                </RequireAuth>
+              }
+            />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </Suspense>
+      </>
     );
+  }
+
+  // Fallback catch if authenticated recovery event fires directly inside StudentLayout
+  if (!loading && user && passwordRecoveryPending) {
+    return <Navigate to="/reset-password?mode=recovery" replace />;
   }
 
   const currentUserName = profile?.full_name || user?.user_metadata?.full_name || 'Student';
@@ -283,20 +390,23 @@ const AppContent: React.FC = () => {
 
   // Standard student portal routes inside StudentLayout
   return (
-    <StudentLayout
-      activePath={location.pathname}
-      onNavigate={(path) => navigate(path)}
-      onToggleTheme={() => setIsDark(!isDark)}
-      isDark={isDark}
-      userName={currentUserName}
-      userEmail={user?.email}
-      isLoggedIn={!!user}
-      unreadCount={unreadData?.total_unread || 0}
-      paymentsEnabled={paymentsEnabled}
-      videoCoursesEnabled={videoCoursesEnabled}
-      onSignOut={() => signOut()}
-    >
-      <Routes>
+    <>
+      <OfflineStatusBar />
+      <StudentLayout
+        activePath={location.pathname}
+        onNavigate={(path) => navigate(path)}
+        onToggleTheme={() => setIsDark(!isDark)}
+        isDark={isDark}
+        userName={currentUserName}
+        userEmail={user?.email}
+        isLoggedIn={!!user}
+        unreadCount={unreadData?.total_unread || 0}
+        paymentsEnabled={paymentsEnabled}
+        videoCoursesEnabled={videoCoursesEnabled}
+        onSignOut={() => signOut()}
+      >
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
         {/* Public & Preview Routes */}
         <Route path="/" element={<HomePage />} />
         <Route path="/explore" element={<ExplorePage />} />
@@ -378,7 +488,9 @@ const AppContent: React.FC = () => {
 
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
+        </Suspense>
     </StudentLayout>
+    </>
   );
 };
 
