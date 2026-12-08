@@ -7,6 +7,7 @@ import {
   parseEnvBoolean,
   extractYouTubeVideoId,
   normalizeLandingPayload,
+  fetchLandingContent,
   TestimonialUpsertSchema,
   FaqUpsertSchema,
   DEFAULT_LANDING_SECTIONS,
@@ -60,6 +61,45 @@ describe('Step 13 Landing CMS Helpers & Safety', () => {
     expect(normalized.faqs).toEqual([]);
     expect(normalized.stats.students).toBe(0);
     expect(normalized.site_settings.brand_name).toBe('ABrainoConscious');
+  });
+
+  it('preserves stats_config toggles & custom labels while returning zero stats if RPC fails', async () => {
+    const toggled = normalizeLandingPayload({
+      sections: {
+        stats_config: {
+          show_students: false,
+          show_programs: true,
+          show_lessons: false,
+          show_hours: true,
+          labels: {
+            students: 'Students',
+            programs: 'Active Cohorts',
+            lessons: 'Lessons',
+            hours: 'Study Hours',
+          },
+        },
+      },
+      stats: { students: 42, programs: 3, lessons: 12, hours: 8 },
+    });
+
+    expect(toggled.sections.stats_config.show_students).toBe(false);
+    expect(toggled.sections.stats_config.show_programs).toBe(true);
+    expect(toggled.sections.stats_config.show_lessons).toBe(false);
+    expect(toggled.sections.stats_config.show_hours).toBe(true);
+    expect(toggled.sections.stats_config.labels.programs).toBe('Active Cohorts');
+    expect(toggled.stats).toEqual({ students: 42, programs: 3, lessons: 12, hours: 8 });
+
+    const failingClient = {
+      rpc: async () => {
+        throw new Error('Network unreachable');
+      },
+      from: () => {
+        throw new Error('Unused');
+      },
+    } as unknown as Parameters<typeof fetchLandingContent>[0];
+
+    const fallback = await fetchLandingContent(failingClient);
+    expect(fallback.stats).toEqual({ students: 0, programs: 0, lessons: 0, hours: 0 });
   });
 
   it('never leaks placeholder dQw4w9WgXcQ or fabricated 25,000+ stats in default copy', () => {

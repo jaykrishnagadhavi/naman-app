@@ -20,12 +20,16 @@ function getLocalSupabaseServerEnv(): Record<string, string> {
       }
     }
   } catch {
-    // Fall back to app .env files when local Supabase CLI is unavailable
+    // Fall back to deterministic local mock Supabase defaults when local CLI is unavailable (e.g., GitHub Actions)
   }
+  baseEnv.VITE_SUPABASE_URL = baseEnv.VITE_SUPABASE_URL || 'http://127.0.0.1:54321';
+  baseEnv.VITE_SUPABASE_ANON_KEY =
+    baseEnv.VITE_SUPABASE_ANON_KEY || 'local-test-anon-key-overridden-by-playwright';
   return baseEnv;
 }
 
 const serverEnv = getLocalSupabaseServerEnv();
+const reuseExistingServer = !process.env.CI;
 
 export default defineConfig({
   testDir: './e2e',
@@ -49,21 +53,21 @@ export default defineConfig({
     {
       command: 'pnpm --filter @abrainoconscious/web dev:test',
       url: 'http://127.0.0.1:5173',
-      reuseExistingServer: true,
+      reuseExistingServer,
       timeout: 30000,
       env: { ...serverEnv, VITE_EMAIL_AUTH_ENABLED: 'true' },
     },
     {
       command: 'pnpm --filter @abrainoconscious/admin dev:test',
       url: 'http://127.0.0.1:5174',
-      reuseExistingServer: true,
+      reuseExistingServer,
       timeout: 30000,
       env: { ...serverEnv, VITE_EMAIL_AUTH_ENABLED: 'true' },
     },
     {
-      command: 'pnpm --filter @abrainoconscious/landing dev',
+      command: 'pnpm --filter @abrainoconscious/landing dev:test',
       url: 'http://127.0.0.1:5175',
-      reuseExistingServer: true,
+      reuseExistingServer,
       timeout: 30000,
       env: serverEnv,
     },

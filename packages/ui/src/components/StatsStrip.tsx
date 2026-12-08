@@ -25,9 +25,18 @@ export const StatsStrip: React.FC<StatsStripProps> = ({
 }) => {
   if (!stats || stats.length === 0) return null;
   const isPaper = variant === 'paper';
+  const gridColsClass =
+    stats.length === 1
+      ? 'max-w-sm grid-cols-1'
+      : stats.length === 2
+        ? 'max-w-2xl grid-cols-2'
+        : stats.length === 3
+          ? 'max-w-4xl grid-cols-1 sm:grid-cols-3'
+          : 'max-w-6xl grid-cols-2 lg:grid-cols-4';
 
   return (
     <div
+      data-testid="landing-stats-strip"
       className={cn(
         'w-full py-8 border-y',
         isPaper
@@ -36,7 +45,7 @@ export const StatsStrip: React.FC<StatsStripProps> = ({
         className
       )}
     >
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 grid grid-cols-2 lg:grid-cols-4 gap-6 sm:gap-8 text-center">
+      <div className={cn('mx-auto px-4 sm:px-6 grid gap-6 sm:gap-8 text-center', gridColsClass)}>
         {stats.map((stat, i) => (
           <div key={i} className="space-y-1">
             <div className={cn('font-serif text-3xl sm:text-4xl font-bold tracking-tight', isPaper ? 'text-[#142225]' : 'text-[#F5871F]')}>

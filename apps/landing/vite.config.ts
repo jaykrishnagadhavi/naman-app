@@ -102,6 +102,15 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [react(), generateSeoFilesPlugin(rootDomain), productionEnvGuardPlugin(mode, __dirname)],
+    optimizeDeps: {
+      entries: [
+        'index.html',
+        'src/main.tsx',
+        'src/components/LandingBelowFold.tsx',
+        'src/components/NotifyMeDialog.tsx',
+        'src/pages/LandingLegalPages.tsx',
+      ],
+    },
     server: {
       port: 5175,
       host: true,

@@ -61,12 +61,23 @@ const MOCK_LANDING_CONTENT = {
   faqs: [{ id: 'f1', question: 'Is this therapy?', answer: 'No, all programs are strictly educational.' }],
 };
 
-async function mockPublicSupabase(page: Page, overrideLanding?: unknown) {
+async function mockPublicSupabase(
+  page: Page,
+  overrideLanding?: unknown,
+  options?: { failLandingRpc?: boolean }
+) {
   const payload = overrideLanding ?? MOCK_LANDING_CONTENT;
   await page.route(`${SUPABASE_LOCAL_ORIGIN}/**`, async (route) => {
     const req = route.request();
     const u = new URL(req.url());
     if (u.pathname.endsWith('/rpc/get_landing_content')) {
+      if (options?.failLandingRpc) {
+        return route.fulfill({
+          status: 500,
+          contentType: 'application/json',
+          body: JSON.stringify({ message: 'Simulated database outage', code: 'PGRST000' }),
+        });
+      }
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -135,21 +146,91 @@ test.describe('Pre-Launch Security, Accessibility, Navbar & Stats Regression Sui
   });
 
   test('2. Admin-toggleable landing stats display when > 0 and hide when toggled false', async ({ page }) => {
+    const externalSupabaseRequests: string[] = [];
+    page.on('request', (req) => {
+      if (req.url().includes('.supabase.co')) {
+        externalSupabaseRequests.push(req.url());
+      }
+    });
+
     await mockPublicSupabase(page);
     await page.goto(LANDING_URL, { waitUntil: 'networkidle' });
-    await expect(page.getByText('Learners Joined')).toBeVisible();
-    await expect(page.getByText('42')).toBeVisible();
 
+    const strip = page.getByTestId('landing-stats-strip');
+    await expect(strip).toBeVisible();
+    await expect(strip.getByText('Learners Joined')).toBeVisible();
+    await expect(strip.getByText('42')).toBeVisible();
+    await expect(strip.getByText('Published Programs')).toBeVisible();
+    await expect(strip.getByText('Focused Lessons')).toBeVisible();
+    await expect(strip.getByText('Hours of Guidance')).toBeVisible();
+
+    // Zero-value stats remain hidden while enabled positive stats stay visible
+    const partialZeros = structuredClone(MOCK_LANDING_CONTENT);
+    partialZeros.stats = { students: 42, programs: 0, lessons: 12, hours: 0 };
+    await page.unrouteAll();
+    await mockPublicSupabase(page, partialZeros);
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(strip).toBeVisible();
+    await expect(strip.getByText('Learners Joined')).toBeVisible();
+    await expect(strip.getByText('Focused Lessons')).toBeVisible();
+    await expect(strip.getByText('Published Programs')).toHaveCount(0);
+    await expect(strip.getByText('Hours of Guidance')).toHaveCount(0);
+
+    // Individual toggles and admin-edited labels reflect on reload without redeploying
+    const toggledSubset = structuredClone(MOCK_LANDING_CONTENT);
+    toggledSubset.sections.stats_config.show_students = false;
+    toggledSubset.sections.stats_config.show_hours = false;
+    toggledSubset.sections.stats_config.show_programs = true;
+    toggledSubset.sections.stats_config.show_lessons = true;
+    toggledSubset.sections.stats_config.labels.programs = 'Cohort Programs';
+    await page.unrouteAll();
+    await mockPublicSupabase(page, toggledSubset);
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(strip).toBeVisible();
+    await expect(strip.getByText('Cohort Programs')).toBeVisible();
+    await expect(strip.getByText('Focused Lessons')).toBeVisible();
+    await expect(strip.getByText('Learners Joined')).toHaveCount(0);
+    await expect(strip.getByText('Hours of Guidance')).toHaveCount(0);
+
+    // Entire section disappears with zero leftover gap when all stats are disabled
     const hiddenStats = structuredClone(MOCK_LANDING_CONTENT);
     hiddenStats.sections.stats_config.show_students = false;
     hiddenStats.sections.stats_config.show_programs = false;
     hiddenStats.sections.stats_config.show_lessons = false;
     hiddenStats.sections.stats_config.show_hours = false;
-
     await page.unrouteAll();
     await mockPublicSupabase(page, hiddenStats);
     await page.reload({ waitUntil: 'networkidle' });
+    await expect(strip).toHaveCount(0);
     await expect(page.getByText('Learners Joined')).toHaveCount(0);
+
+    const heroBox = await page.locator('section').first().boundingBox();
+    const pillarsBox = await page.locator('#pillars').boundingBox();
+    expect(heroBox).not.toBeNull();
+    expect(pillarsBox).not.toBeNull();
+    if (heroBox && pillarsBox) {
+      expect(Math.abs(pillarsBox.y - (heroBox.y + heroBox.height))).toBeLessThanOrEqual(2);
+    }
+
+    // Entire section disappears when all stats are zero even if enabled
+    const allZeroStats = structuredClone(MOCK_LANDING_CONTENT);
+    allZeroStats.stats = { students: 0, programs: 0, lessons: 0, hours: 0 };
+    await page.unrouteAll();
+    await mockPublicSupabase(page, allZeroStats);
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(strip).toHaveCount(0);
+
+    // No fabricated fallback statistics appear if get_landing_content fails
+    await page.unrouteAll();
+    await mockPublicSupabase(page, MOCK_LANDING_CONTENT, { failLandingRpc: true });
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(strip).toHaveCount(0);
+    await expect(page.getByText('Learners Joined')).toHaveCount(0);
+    await expect(page.getByText('Active Learners')).toHaveCount(0);
+    await expect(page.getByText('25,000+')).toHaveCount(0);
+    await expect(page.getByText('150K+')).toHaveCount(0);
+
+    expect(externalSupabaseRequests).toEqual([]);
   });
 
   test('3. Crisis helplines render split clickable tel: links without invalid concatenated numbers', async ({ page }) => {

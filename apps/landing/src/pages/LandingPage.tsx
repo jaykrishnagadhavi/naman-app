@@ -198,7 +198,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ previewMode = false })
     ];
 
     return candidates
-      .filter((item) => item.show && item.value > 0)
+      .filter((item) => item.show && Number.isFinite(item.value) && item.value > 0)
       .map((item) => ({
         value: Number.isInteger(item.value)
           ? item.value.toLocaleString('en-IN')
