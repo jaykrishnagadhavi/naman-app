@@ -14,47 +14,18 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-
-const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const RELEASE_DIR = path.join(ROOT_DIR, 'release', 'hostinger');
-const EXPECTED_REF = 'qwzmonsevvpbxvclnlhw';
-const EXPECTED_ROOT_DOMAIN = 'abrainoconscious.com';
-const RETIRED_REFS = ['pvmbqcyodkqaplivbxiq', 'tuvwzmlmykbsnvmlkydo'];
-const FORBIDDEN_DOMAIN_TYPO = 'abraino' + 'con' + 'cious';
-
-const APPS = [
-  {
-    id: 'landing',
-    pkg: '@abrainoconscious/landing',
-    dir: path.join(ROOT_DIR, 'apps', 'landing'),
-    zipName: 'landing.zip',
-    versionedPrefix: 'abrainoconscious-landing',
-    targetUrl: `https://${EXPECTED_ROOT_DOMAIN}`,
-    requiredFiles: ['.htaccess', 'index.html', '404.html', 'version.json', 'robots.txt', 'sitemap.xml', 'site.webmanifest', 'favicon.ico'],
-    mustHaveRobotsDisallowAll: false,
-  },
-  {
-    id: 'web',
-    pkg: '@abrainoconscious/web',
-    dir: path.join(ROOT_DIR, 'apps', 'web'),
-    zipName: 'student.zip',
-    versionedPrefix: 'abrainoconscious-student',
-    targetUrl: `https://app.${EXPECTED_ROOT_DOMAIN}`,
-    requiredFiles: ['.htaccess', 'index.html', '404.html', 'version.json', 'robots.txt', 'site.webmanifest', 'favicon.ico'],
-    mustHaveRobotsDisallowAll: true,
-  },
-  {
-    id: 'admin',
-    pkg: '@abrainoconscious/admin',
-    dir: path.join(ROOT_DIR, 'apps', 'admin'),
-    zipName: 'admin.zip',
-    versionedPrefix: 'abrainoconscious-admin',
-    targetUrl: `https://admin.${EXPECTED_ROOT_DOMAIN}`,
-    requiredFiles: ['.htaccess', 'index.html', '404.html', 'version.json', 'robots.txt', 'site.webmanifest', 'favicon.ico'],
-    mustHaveRobotsDisallowAll: true,
-  },
-];
+import {
+  ROOT_DIR,
+  RELEASE_DIR,
+  EXPECTED_REF,
+  EXPECTED_ROOT_DOMAIN,
+  RETIRED_REFS,
+  FORBIDDEN_DOMAIN_TYPO,
+  APPS,
+  walkFiles,
+  scanBuiltDist,
+  verifyZipArchive,
+} from './lib/release-security.mjs';
 
 const args = new Set(process.argv.slice(2));
 const skipChecks = args.has('--skip-tests') || args.has('--skip-checks');
@@ -176,7 +147,7 @@ function validateProdEnvMap(appId, envMap) {
     supabaseHost: `${EXPECTED_REF}.supabase.co`,
     anonKeyFingerprint: crypto.createHash('sha256').update(anonKey).digest('hex').slice(0, 8),
     rootDomain: EXPECTED_ROOT_DOMAIN,
-    emailAuthEnabled: false,
+    emailAuthEnabled: boolTrue(str('VITE_EMAIL_AUTH_ENABLED')),
     paymentsEnabled: false,
     videoCoursesEnabled: false,
   };
@@ -214,21 +185,6 @@ function dosDateTime(date) {
     (((date.getUTCMonth() + 1) & 0x0f) << 5) |
     (date.getUTCDate() & 0x1f);
   return { dosTime, dosDate };
-}
-
-function walkFiles(dir, relBase = '') {
-  const out = [];
-  const entries = fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
-  for (const entry of entries) {
-    const abs = path.join(dir, entry.name);
-    const rel = relBase ? `${relBase}/${entry.name}` : entry.name;
-    if (entry.isDirectory()) {
-      out.push(...walkFiles(abs, rel));
-    } else if (entry.isFile()) {
-      out.push({ abs, rel });
-    }
-  }
-  return out;
 }
 
 function createDeterministicZip(sourceDir, outZipPath) {
@@ -302,150 +258,6 @@ function createDeterministicZip(sourceDir, outZipPath) {
   return files.map((f) => f.rel);
 }
 
-function readZipCentralEntries(zipPath) {
-  const buf = fs.readFileSync(zipPath);
-  let eocdOffset = -1;
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
-    if (buf.readUInt32LE(i) === 0x06054b50) {
-      eocdOffset = i;
-      break;
-    }
-  }
-  if (eocdOffset === -1) {
-    throw new Error(`Invalid ZIP archive (missing EOCD): ${zipPath}`);
-  }
-  const totalEntries = buf.readUInt16LE(eocdOffset + 10);
-  const cdOffset = buf.readUInt32LE(eocdOffset + 16);
-
-  const entries = [];
-  let ptr = cdOffset;
-  for (let idx = 0; idx < totalEntries; idx++) {
-    if (buf.readUInt32LE(ptr) !== 0x02014b50) {
-      throw new Error(`Corrupt central directory entry in ${zipPath}`);
-    }
-    const nameLen = buf.readUInt16LE(ptr + 28);
-    const extraLen = buf.readUInt16LE(ptr + 30);
-    const commentLen = buf.readUInt16LE(ptr + 32);
-    const name = buf.subarray(ptr + 46, ptr + 46 + nameLen).toString('utf8');
-    entries.push(name);
-    ptr += 46 + nameLen + extraLen + commentLen;
-  }
-  return entries;
-}
-
-function scanBuiltDist(app) {
-  const distDir = path.join(app.dir, 'dist');
-  if (!fs.existsSync(distDir)) {
-    throw new Error(`Missing build directory ${distDir}`);
-  }
-
-  for (const reqFile of app.requiredFiles) {
-    const p = path.join(distDir, reqFile);
-    if (!fs.existsSync(p)) {
-      throw new Error(`[${app.id}] Missing required built file: dist/${reqFile}`);
-    }
-  }
-
-  const robotsTxt = fs.readFileSync(path.join(distDir, 'robots.txt'), 'utf8');
-  if (app.mustHaveRobotsDisallowAll) {
-    if (!/Disallow:\s*\//i.test(robotsTxt)) {
-      throw new Error(`[${app.id}] robots.txt must disallow indexing`);
-    }
-  } else {
-    if (!/Sitemap:\s*https:\/\/abrainoconscious\.com\/sitemap\.xml/i.test(robotsTxt)) {
-      throw new Error(`[${app.id}] landing robots.txt must point to canonical sitemap`);
-    }
-  }
-
-  const files = walkFiles(distDir);
-  const hasJsBundle = files.some((f) => f.rel.startsWith('assets/') && f.rel.endsWith('.js'));
-  const hasCssBundle = files.some((f) => f.rel.startsWith('assets/') && f.rel.endsWith('.css'));
-  const hasImgAsset = files.some((f) => f.rel.startsWith('img/'));
-  if (!hasJsBundle || !hasCssBundle) {
-    throw new Error(`[${app.id}] Expected built JS and CSS assets inside dist/assets/`);
-  }
-  if (!hasImgAsset) {
-    throw new Error(`[${app.id}] Expected static image assets inside dist/img/`);
-  }
-
-  const issues = [];
-  for (const file of files) {
-    const base = path.basename(file.rel);
-    if (base.endsWith('.map')) {
-      issues.push(`Forbidden source map in dist: ${file.rel}`);
-      continue;
-    }
-    if (base.startsWith('.env') || base === 'Thumbs.db' || base === '.DS_Store') {
-      issues.push(`Forbidden file in dist: ${file.rel}`);
-      continue;
-    }
-
-    const isText =
-      file.rel === '.htaccess' ||
-      /\.(html|js|mjs|css|txt|xml|webmanifest|json)$/i.test(file.rel);
-    if (!isText) continue;
-
-    const text = fs.readFileSync(file.abs, 'utf8');
-    if (
-      /sb_secret_[A-Za-z0-9_-]{10,}|rzp_live_[A-Za-z0-9]{10,}|BEGIN\s+[A-Z ]*PRIVATE KEY/i.test(
-        text
-      )
-    ) {
-      issues.push(`Potential leaked credential in dist/${file.rel}`);
-    }
-    for (const jwtMatch of text.matchAll(/eyJ[A-Za-z0-9_-]{10,}\.([A-Za-z0-9_-]{10,})\.[A-Za-z0-9_-]{10,}/g)) {
-      try {
-        const payload = JSON.parse(Buffer.from(jwtMatch[1], 'base64url').toString('utf8'));
-        if (payload?.role === 'service_role') {
-          issues.push(`CRITICAL: service_role JWT leaked in dist/${file.rel}`);
-        }
-        if (payload?.ref && payload.ref !== EXPECTED_REF) {
-          issues.push(`JWT for unexpected Supabase ref "${payload.ref}" in dist/${file.rel}`);
-        }
-      } catch {
-        // non-JSON base64 segment
-      }
-    }
-    if (text.toLowerCase().includes(FORBIDDEN_DOMAIN_TYPO)) {
-      issues.push(`Domain spelling typo in dist/${file.rel}`);
-    }
-    for (const ref of RETIRED_REFS) {
-      if (text.includes(ref)) {
-        issues.push(`Retired Supabase project ref ${ref} in dist/${file.rel}`);
-      }
-    }
-
-    if (file.rel !== '.htaccess') {
-      if (
-        /127\.0\.0\.1:(5432\d|8090|3000)|localhost:(5432\d|8090|3000)|placeholder\.supabase\.co|placeholder_anon_key/i.test(
-          text
-        )
-      ) {
-        issues.push(`Forbidden local backend/placeholder endpoint in dist/${file.rel}`);
-      }
-      if (app.id === 'landing') {
-        const bannedCopy = text.match(/\b(streak|streaks|quiz|quizzes)\b/i);
-        if (bannedCopy) {
-          issues.push(`Disallowed word "${bannedCopy[0]}" in landing dist/${file.rel}`);
-        }
-        if (file.rel === 'index.html' && /\bbadge(s)?\b/i.test(text)) {
-          issues.push(`Disallowed word "badge" in landing dist/${file.rel}`);
-        }
-      }
-    } else {
-      if (/localhost:8090|http:\/\/localhost/i.test(text)) {
-        issues.push(`Local video URL leaked inside .htaccess`);
-      }
-    }
-  }
-
-  if (issues.length > 0) {
-    throw new Error(`[release:hostinger] Hygiene scan failed for ${app.id}:\n  - ${issues.join('\n  - ')}`);
-  }
-
-  return files;
-}
-
 function main() {
   console.log('🚀 Step 14 Hostinger Production Packager\n');
 
@@ -453,8 +265,9 @@ function main() {
   for (const app of APPS) {
     const envMap = loadAppProductionEnv(app.dir);
     appConfigs[app.id] = validateProdEnvMap(app.id, envMap);
+    const cfg = appConfigs[app.id];
     console.log(
-      `  ✓ Env verified [${app.id}]: host=${appConfigs[app.id].supabaseHost}, keyFp=${appConfigs[app.id].anonKeyFingerprint}, switches={email:false,payments:false,video:false}`
+      `  ✓ Env verified [${app.id}]: host=${cfg.supabaseHost}, keyFp=${cfg.anonKeyFingerprint}, switches={email:${cfg.emailAuthEnabled},payments:${cfg.paymentsEnabled},video:${cfg.videoCoursesEnabled}}`
     );
   }
 
@@ -527,18 +340,7 @@ function main() {
     createDeterministicZip(distDir, primaryZipPath);
     fs.copyFileSync(primaryZipPath, versionedZipPath);
 
-    const zipEntries = readZipCentralEntries(primaryZipPath);
-    for (const reqFile of app.requiredFiles) {
-      if (!zipEntries.includes(reqFile)) {
-        throw new Error(`ZIP archive ${app.zipName} missing root entry: ${reqFile}`);
-      }
-    }
-    if (zipEntries.some((e) => e.startsWith('dist/'))) {
-      throw new Error(`ZIP archive ${app.zipName} must not wrap entries inside dist/`);
-    }
-    if (zipEntries.some((e) => path.posix.basename(e).startsWith('.env') || e.endsWith('.map'))) {
-      throw new Error(`ZIP archive ${app.zipName} contains forbidden .env or .map entry`);
-    }
+    verifyZipArchive(app, primaryZipPath);
 
     const zipBytes = fs.statSync(primaryZipPath).size;
     const sha256 = crypto.createHash('sha256').update(fs.readFileSync(primaryZipPath)).digest('hex');
@@ -578,7 +380,7 @@ function main() {
     backend: `Supabase Cloud (${EXPECTED_REF})`,
     launchScope: {
       rootDomain: EXPECTED_ROOT_DOMAIN,
-      emailAuthEnabled: false,
+      emailAuthEnabled: Boolean(appConfigs.web?.emailAuthEnabled),
       paymentsEnabled: false,
       videoCoursesEnabled: false,
       sourceMapsGenerated: false,

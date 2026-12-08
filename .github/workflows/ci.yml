@@ -187,18 +187,7 @@ jobs:
         run: pnpm release:hostinger -- --skip-tests
 
       - name: Verify SEO Assets, Static 404 Pages & Security Headers Config
-        run: |
-          test -f apps/landing/dist/sitemap.xml
-          test -f apps/landing/dist/robots.txt
-          test -f apps/landing/dist/404.html
-          test -f apps/web/dist/404.html
-          test -f apps/admin/dist/404.html
-          grep -q "abrainoconscious" apps/landing/dist/sitemap.xml
-          grep -q "ErrorDocument 404 /404.html" apps/landing/dist/.htaccess
-          ! grep -q "includeSubDomains" apps/landing/dist/.htaccess
-          ! grep -q "includeSubDomains" apps/web/dist/.htaccess
-          ! grep -q "includeSubDomains" apps/admin/dist/.htaccess
-          ! grep -qE "sb_secret_|service_role|AKIA[0-9A-Z]{16}" apps/landing/dist/assets/*.js apps/web/dist/assets/*.js apps/admin/dist/assets/*.js
+        run: node scripts/verify-dist-artifacts.mjs --verify-zips
 
       - name: Upload Verified Release Archives
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

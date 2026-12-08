@@ -164,6 +164,9 @@ jobs:
           VITE_VIDEO_DOMAIN: ""
         run: pnpm release:hostinger -- --skip-tests
 
+      - name: Verify SEO Assets, Static 404 Pages & Security Headers Config
+        run: node scripts/verify-dist-artifacts.mjs --verify-zips
+
       - name: Isolate Verified Target Artifact & Record Metadata
         id: select
         env:
