@@ -260,6 +260,31 @@ export function scanBuiltDist(app, overrideDistDir) {
     }
   }
 
+  try {
+    const versionData = JSON.parse(fs.readFileSync(path.join(distDir, 'version.json'), 'utf8'));
+    if (versionData?.app && versionData.app !== app.id) {
+      throw new Error(`[${app.id}] dist/version.json app mismatch: got "${versionData.app}"`);
+    }
+    const flags = versionData?.featureFlags;
+    if (
+      !flags ||
+      typeof flags.emailAuthEnabled !== 'boolean' ||
+      typeof flags.paymentsEnabled !== 'boolean' ||
+      typeof flags.videoCoursesEnabled !== 'boolean'
+    ) {
+      throw new Error(
+        `[${app.id}] dist/version.json missing strict boolean featureFlags (emailAuthEnabled, paymentsEnabled, videoCoursesEnabled)`
+      );
+    }
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith(`[${app.id}]`)) {
+      throw err;
+    }
+    throw new Error(
+      `[${app.id}] Invalid dist/version.json: ${err instanceof Error ? err.message : String(err)}`
+    );
+  }
+
   const robotsTxt = fs.readFileSync(path.join(distDir, 'robots.txt'), 'utf8');
   if (app.mustHaveRobotsDisallowAll) {
     if (!/Disallow:\s*\//i.test(robotsTxt)) {

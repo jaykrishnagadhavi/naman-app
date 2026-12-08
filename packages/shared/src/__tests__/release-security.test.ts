@@ -120,7 +120,13 @@ describe('Production Release Credential & Bundle Security Scanner', () => {
       );
       fs.writeFileSync(path.join(distDir, 'index.html'), '<!doctype html><html><body>OK</body></html>');
       fs.writeFileSync(path.join(distDir, '404.html'), '<!doctype html><html><body>404</body></html>');
-      fs.writeFileSync(path.join(distDir, 'version.json'), '{}');
+      fs.writeFileSync(
+        path.join(distDir, 'version.json'),
+        JSON.stringify({
+          app: 'landing',
+          featureFlags: { emailAuthEnabled: true, paymentsEnabled: false, videoCoursesEnabled: false },
+        })
+      );
       fs.writeFileSync(path.join(distDir, 'robots.txt'), 'Sitemap: https://abrainoconscious.com/sitemap.xml\n');
       fs.writeFileSync(path.join(distDir, 'sitemap.xml'), '<urlset><url><loc>https://abrainoconscious.com/</loc></url></urlset>');
       fs.writeFileSync(path.join(distDir, 'site.webmanifest'), '{}');

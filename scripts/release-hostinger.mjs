@@ -127,15 +127,20 @@ function validateProdEnvMap(appId, envMap) {
     errors.push(`VITE_ROOT_DOMAIN must equal "${EXPECTED_ROOT_DOMAIN}"`);
   }
 
-  const boolTrue = (val) => ['true', '1', 'yes'].includes(val.toLowerCase());
-  const boolKnown = (val) => ['true', 'false', '1', '0', 'yes', 'no', ''].includes(val.toLowerCase());
-  if (!boolKnown(str('VITE_EMAIL_AUTH_ENABLED'))) {
-    errors.push('VITE_EMAIL_AUTH_ENABLED must be a valid boolean string ("true" or "false")');
-  }
-  if (boolTrue(str('VITE_PAYMENTS_ENABLED'))) {
+  const parseSwitch = (name) => {
+    const raw = str(name).toLowerCase();
+    if (raw === 'true') return true;
+    if (raw === 'false') return false;
+    errors.push(`${name} must be explicitly set to "true" or "false" (got ${JSON.stringify(str(name))})`);
+    return null;
+  };
+  const emailAuthEnabled = parseSwitch('VITE_EMAIL_AUTH_ENABLED');
+  const paymentsEnabled = parseSwitch('VITE_PAYMENTS_ENABLED');
+  const videoCoursesEnabled = parseSwitch('VITE_VIDEO_COURSES_ENABLED');
+  if (paymentsEnabled === true) {
     errors.push('VITE_PAYMENTS_ENABLED must be false while checkout is paused');
   }
-  if (boolTrue(str('VITE_VIDEO_COURSES_ENABLED'))) {
+  if (videoCoursesEnabled === true) {
     errors.push('VITE_VIDEO_COURSES_ENABLED must be false while video infrastructure is deferred');
   }
 
@@ -147,9 +152,9 @@ function validateProdEnvMap(appId, envMap) {
     supabaseHost: `${EXPECTED_REF}.supabase.co`,
     anonKeyFingerprint: crypto.createHash('sha256').update(anonKey).digest('hex').slice(0, 8),
     rootDomain: EXPECTED_ROOT_DOMAIN,
-    emailAuthEnabled: boolTrue(str('VITE_EMAIL_AUTH_ENABLED')),
-    paymentsEnabled: false,
-    videoCoursesEnabled: false,
+    emailAuthEnabled,
+    paymentsEnabled,
+    videoCoursesEnabled,
   };
 }
 
@@ -321,6 +326,12 @@ function main() {
     const indexHtml = fs.existsSync(indexHtmlPath) ? fs.readFileSync(indexHtmlPath, 'utf8') : '';
     const entryScriptMatch = indexHtml.match(/src="\/(assets\/[^"]+\.js)"/);
     const entryStyleMatch = indexHtml.match(/href="\/(assets\/[^"]+\.css)"/);
+    const appConfig = appConfigs[app.id];
+    const featureFlags = {
+      emailAuthEnabled: appConfig.emailAuthEnabled,
+      paymentsEnabled: appConfig.paymentsEnabled,
+      videoCoursesEnabled: appConfig.videoCoursesEnabled,
+    };
     const versionMetadata = {
       app: app.id,
       package: app.pkg,
@@ -329,6 +340,7 @@ function main() {
       builtAt: new Date().toISOString(),
       entryScript: entryScriptMatch ? entryScriptMatch[1] : null,
       entryStyle: entryStyleMatch ? entryStyleMatch[1] : null,
+      featureFlags,
     };
     fs.writeFileSync(path.join(distDir, 'version.json'), JSON.stringify(versionMetadata, null, 2) + '\n', 'utf8');
 
@@ -362,6 +374,7 @@ function main() {
       entryScript: versionMetadata.entryScript,
       entryStyle: versionMetadata.entryStyle,
       rootEntriesVerified: app.requiredFiles,
+      featureFlags,
       envSummary: appConfigs[app.id],
     });
 
@@ -381,8 +394,8 @@ function main() {
     launchScope: {
       rootDomain: EXPECTED_ROOT_DOMAIN,
       emailAuthEnabled: Boolean(appConfigs.web?.emailAuthEnabled),
-      paymentsEnabled: false,
-      videoCoursesEnabled: false,
+      paymentsEnabled: Boolean(appConfigs.web?.paymentsEnabled),
+      videoCoursesEnabled: Boolean(appConfigs.web?.videoCoursesEnabled),
       sourceMapsGenerated: false,
     },
     artifacts,

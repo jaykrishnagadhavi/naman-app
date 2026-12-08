@@ -36,6 +36,9 @@ jobs:
       smoke_flag: ${{ steps.select.outputs.smoke_flag }}
       entry_script: ${{ steps.select.outputs.entry_script }}
       commit_sha: ${{ steps.select.outputs.commit_sha }}
+      email_auth_enabled: ${{ steps.select.outputs.email_auth_enabled }}
+      payments_enabled: ${{ steps.select.outputs.payments_enabled }}
+      video_courses_enabled: ${{ steps.select.outputs.video_courses_enabled }}
     steps:
       - name: Enforce main branch deployment policy
         run: |
@@ -180,18 +183,21 @@ jobs:
           const target = process.env.SELECTED_TARGET;
           const config = {
             landing: {
+              manifestApp: 'landing',
               distDir: 'apps/landing/dist',
               zipName: 'landing.zip',
               siteUrl: 'https://winged-blue-lion-59.hostingersite.com',
               smokeFlag: '--landing',
             },
             student: {
+              manifestApp: 'web',
               distDir: 'apps/web/dist',
               zipName: 'student.zip',
               siteUrl: 'https://app.abrainoconscious.com',
               smokeFlag: '--app',
             },
             admin: {
+              manifestApp: 'admin',
               distDir: 'apps/admin/dist',
               zipName: 'admin.zip',
               siteUrl: 'https://admin.abrainoconscious.com',
@@ -219,12 +225,38 @@ jobs:
           }
 
           const versionJson = JSON.parse(fs.readFileSync(path.join(outRoot, 'dist', 'version.json'), 'utf8'));
+          const releaseManifest = JSON.parse(
+            fs.readFileSync(path.join(outRoot, 'release', 'release-manifest.json'), 'utf8')
+          );
+          const manifestArtifact = Array.isArray(releaseManifest.artifacts)
+            ? releaseManifest.artifacts.find((item) => item && item.app === selected.manifestApp)
+            : null;
+          if (!manifestArtifact) {
+            throw new Error(`release-manifest.json missing artifact metadata for ${selected.manifestApp}`);
+          }
+
+          const verFlags = versionJson.featureFlags || {};
+          const manifestFlags = manifestArtifact.featureFlags || manifestArtifact.envSummary || {};
+          for (const key of ['emailAuthEnabled', 'paymentsEnabled', 'videoCoursesEnabled']) {
+            if (typeof verFlags[key] !== 'boolean' || typeof manifestFlags[key] !== 'boolean') {
+              throw new Error(`Missing or non-boolean feature flag "${key}" in verified build metadata for ${target}`);
+            }
+            if (verFlags[key] !== manifestFlags[key]) {
+              throw new Error(
+                `Feature flag mismatch between version.json and release-manifest.json for ${target}.${key}`
+              );
+            }
+          }
+
           const githubOut = process.env.GITHUB_OUTPUT;
           fs.appendFileSync(githubOut, `target=${target}\n`);
           fs.appendFileSync(githubOut, `site_url=${selected.siteUrl}\n`);
           fs.appendFileSync(githubOut, `smoke_flag=${selected.smokeFlag}\n`);
           fs.appendFileSync(githubOut, `entry_script=${versionJson.entryScript || ''}\n`);
           fs.appendFileSync(githubOut, `commit_sha=${versionJson.fullCommit || process.env.GITHUB_COMMIT_SHA}\n`);
+          fs.appendFileSync(githubOut, `email_auth_enabled=${manifestFlags.emailAuthEnabled}\n`);
+          fs.appendFileSync(githubOut, `payments_enabled=${manifestFlags.paymentsEnabled}\n`);
+          fs.appendFileSync(githubOut, `video_courses_enabled=${manifestFlags.videoCoursesEnabled}\n`);
           EOF
 
       - name: Upload Verified Target Artifact (Including Hidden Files)
@@ -336,12 +368,20 @@ jobs:
           SMOKE_URL: ${{ needs.build-and-verify.outputs.site_url }}
           EXPECTED_COMMIT: ${{ needs.build-and-verify.outputs.commit_sha }}
           EXPECTED_ENTRY: ${{ needs.build-and-verify.outputs.entry_script }}
+          EXPECTED_EMAIL_AUTH: ${{ needs.build-and-verify.outputs.email_auth_enabled }}
+          EXPECTED_PAYMENTS: ${{ needs.build-and-verify.outputs.payments_enabled }}
+          EXPECTED_VIDEO_COURSES: ${{ needs.build-and-verify.outputs.video_courses_enabled }}
         run: |
           node scripts/smoke-test-prod.mjs \
             --target "$SMOKE_TARGET" \
             "$SMOKE_FLAG" "$SMOKE_URL" \
             --expected-commit "$EXPECTED_COMMIT" \
-            --expected-entry "$EXPECTED_ENTRY"
+            --expected-entry "$EXPECTED_ENTRY" \
+            --manifest "downloaded-artifact/release/release-manifest.json" \
+            --version-json "downloaded-artifact/dist/version.json" \
+            --expected-email-auth "$EXPECTED_EMAIL_AUTH" \
+            --expected-payments "$EXPECTED_PAYMENTS" \
+            --expected-video-courses "$EXPECTED_VIDEO_COURSES"
 
       - name: Automatic Controlled Rollback on Deployment or Smoke Failure
         if: ${{ !inputs.dry_run && failure() && steps.live_deploy.outputs.backup_dir != '' }}

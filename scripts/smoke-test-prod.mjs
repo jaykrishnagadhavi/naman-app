@@ -10,20 +10,30 @@
  * Supports checking all three sites together or an individual deployment target (--target landing|student|admin).
  *
  * Usage:
- *   pnpm smoke:prod -- --target landing --landing https://winged-blue-lion-59.hostingersite.com --expected-commit <sha>
- *   pnpm smoke:prod -- --target student --app https://app.abrainoconscious.com --expected-commit <sha>
- *   pnpm smoke:prod -- --target admin --admin https://admin.abrainoconscious.com --expected-commit <sha>
- *   pnpm smoke:prod -- --landing http://127.0.0.1:8181 --app http://127.0.0.1:8182 --admin http://127.0.0.1:8183 --allow-http --test-apache-redirects
+ *   pnpm smoke:prod -- --target landing --landing https://winged-blue-lion-59.hostingersite.com --expected-commit <sha> --manifest release/hostinger/release-manifest.json
+ *   pnpm smoke:prod -- --target student --app https://app.abrainoconscious.com --expected-commit <sha> --manifest downloaded-artifact/release/release-manifest.json
+ *   pnpm smoke:prod -- --target admin --admin https://admin.abrainoconscious.com --expected-commit <sha> --expected-email-auth true --expected-payments false --expected-video-courses false
+ *   pnpm smoke:prod -- --landing http://127.0.0.1:8181 --app http://127.0.0.1:8182 --admin http://127.0.0.1:8183 --allow-http --test-apache-redirects --manifest release/hostinger/release-manifest.json
  */
 
 import http from 'node:http';
 import https from 'node:https';
+import { scanTextForSecretLeaks } from './lib/release-security.mjs';
+import { resolveExpectedFeatureFlags } from './lib/smoke-config.mjs';
 
 function normalizeTarget(raw) {
   const val = String(raw || 'all').trim().toLowerCase();
   if (val === 'student') return 'web';
   if (['all', 'landing', 'web', 'admin'].includes(val)) return val;
   throw new Error(`Invalid --target value "${raw}". Expected: all, landing, student, web, or admin.`);
+}
+
+function takeFlagValue(argv, index, flagName) {
+  const next = argv[index + 1];
+  if (next === undefined || next.startsWith('--')) {
+    throw new Error(`Flag ${flagName} requires an explicit value.`);
+  }
+  return next;
 }
 
 function parseArgs(argv) {
@@ -34,6 +44,11 @@ function parseArgs(argv) {
     admin: 'https://admin.abrainoconscious.com',
     expectedCommit: '',
     expectedEntry: '',
+    manifestPath: '',
+    versionJsonPath: '',
+    expectedEmailAuth: undefined,
+    expectedPayments: undefined,
+    expectedVideoCourses: undefined,
     allowHttp: false,
     testApacheRedirects: false,
     skipBrowser: false,
@@ -41,15 +56,21 @@ function parseArgs(argv) {
 
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
-    if (a === '--target' && argv[i + 1]) opts.target = normalizeTarget(argv[++i]);
-    else if (a === '--landing' && argv[i + 1]) opts.landing = argv[++i].replace(/\/$/, '');
-    else if (a === '--app' && argv[i + 1]) opts.app = argv[++i].replace(/\/$/, '');
-    else if (a === '--admin' && argv[i + 1]) opts.admin = argv[++i].replace(/\/$/, '');
-    else if (a === '--expected-commit' && argv[i + 1]) opts.expectedCommit = argv[++i].trim();
-    else if (a === '--expected-entry' && argv[i + 1]) opts.expectedEntry = argv[++i].trim().replace(/^\//, '');
+    if (a === '--target') opts.target = normalizeTarget(takeFlagValue(argv, i++, a));
+    else if (a === '--landing') opts.landing = takeFlagValue(argv, i++, a).replace(/\/$/, '');
+    else if (a === '--app') opts.app = takeFlagValue(argv, i++, a).replace(/\/$/, '');
+    else if (a === '--admin') opts.admin = takeFlagValue(argv, i++, a).replace(/\/$/, '');
+    else if (a === '--expected-commit') opts.expectedCommit = takeFlagValue(argv, i++, a).trim();
+    else if (a === '--expected-entry') opts.expectedEntry = takeFlagValue(argv, i++, a).trim().replace(/^\//, '');
+    else if (a === '--manifest') opts.manifestPath = takeFlagValue(argv, i++, a).trim();
+    else if (a === '--version-json') opts.versionJsonPath = takeFlagValue(argv, i++, a).trim();
+    else if (a === '--expected-email-auth') opts.expectedEmailAuth = takeFlagValue(argv, i++, a);
+    else if (a === '--expected-payments') opts.expectedPayments = takeFlagValue(argv, i++, a);
+    else if (a === '--expected-video-courses') opts.expectedVideoCourses = takeFlagValue(argv, i++, a);
     else if (a === '--allow-http') opts.allowHttp = true;
     else if (a === '--test-apache-redirects') opts.testApacheRedirects = true;
     else if (a === '--skip-browser') opts.skipBrowser = true;
+    else if (a.startsWith('--')) throw new Error(`Unknown smoke-test flag: ${a}`);
   }
   return opts;
 }
@@ -130,8 +151,15 @@ async function checkHeadersAndRoutes(runner, name, baseUrl, options) {
     `cache-control=${rootRes.headers['cache-control'] || 'none'}`
   );
 
-  // Release verification metadata (version.json + optional expected commit/entry)
-  if (options.expectedCommit) {
+  // Release verification metadata (version.json commit, entry, & featureFlags)
+  const expectedTargetFlags = options.expectedFlagsByTarget?.[name];
+  const hasCompleteExpectedFlags =
+    expectedTargetFlags &&
+    typeof expectedTargetFlags.emailAuthEnabled === 'boolean' &&
+    typeof expectedTargetFlags.paymentsEnabled === 'boolean' &&
+    typeof expectedTargetFlags.videoCoursesEnabled === 'boolean';
+
+  if (options.expectedCommit || hasCompleteExpectedFlags) {
     const versionRes = await rawRequest(`${baseUrl}/version.json?nocache=${Date.now()}`);
     let parsedVer = null;
     try {
@@ -149,12 +177,30 @@ async function checkHeadersAndRoutes(runner, name, baseUrl, options) {
       `${name} /version.json is not immutably cached`,
       `cache-control=${versionRes.headers['cache-control'] || 'none'}`
     );
-    const liveCommit = parsedVer?.fullCommit || parsedVer?.commit || '';
-    runner.assert(
-      commitMatches(liveCommit, options.expectedCommit),
-      `${name} live commit matches expected (${options.expectedCommit.slice(0, 7)})`,
-      `got ${liveCommit || 'missing'}`
-    );
+    if (options.expectedCommit) {
+      const liveCommit = parsedVer?.fullCommit || parsedVer?.commit || '';
+      runner.assert(
+        commitMatches(liveCommit, options.expectedCommit),
+        `${name} live commit matches expected (${options.expectedCommit.slice(0, 7)})`,
+        `got ${liveCommit || 'missing'}`
+      );
+    }
+    if (hasCompleteExpectedFlags) {
+      const liveFlags = parsedVer?.featureFlags;
+      runner.assert(
+        Boolean(liveFlags && typeof liveFlags === 'object'),
+        `${name} live /version.json includes featureFlags metadata`
+      );
+      if (liveFlags && typeof liveFlags === 'object') {
+        runner.assert(
+          liveFlags.emailAuthEnabled === expectedTargetFlags.emailAuthEnabled &&
+            liveFlags.paymentsEnabled === expectedTargetFlags.paymentsEnabled &&
+            liveFlags.videoCoursesEnabled === expectedTargetFlags.videoCoursesEnabled,
+          `${name} live /version.json featureFlags match manifest (email=${expectedTargetFlags.emailAuthEnabled}, payments=${expectedTargetFlags.paymentsEnabled}, video=${expectedTargetFlags.videoCoursesEnabled})`,
+          `got ${JSON.stringify(liveFlags)}`
+        );
+      }
+    }
   }
 
   if (options.expectedEntry) {
@@ -223,11 +269,12 @@ async function checkHeadersAndRoutes(runner, name, baseUrl, options) {
       `${name} hashed JS uses long-term immutable Cache-Control`,
       `got ${assetRes.headers['cache-control']}`
     );
+    const secretFindings = scanTextForSecretLeaks(assetRes.body, jsMatch[1]);
     runner.assert(
-      !/localhost:8090|sb_secret_[A-Za-z0-9_-]{10,}|rzp_live_[A-Za-z0-9]{10,}|pvmbqcyodkqaplivbxiq|tuvwzmlmykbsnvmlkydo/i.test(
-        assetRes.body
-      ),
-      `${name} built JS bundle has zero localhost:8090 / retired refs / secrets`
+      !/localhost:8090|pvmbqcyodkqaplivbxiq|tuvwzmlmykbsnvmlkydo/i.test(assetRes.body) &&
+        secretFindings.length === 0,
+      `${name} built JS bundle has zero localhost:8090 / retired refs / leaked secrets`,
+      secretFindings.map((f) => f.message).join('; ')
     );
     runner.assert(
       !/sourceMappingURL=/i.test(assetRes.body),
@@ -327,8 +374,8 @@ async function checkHeadersAndRoutes(runner, name, baseUrl, options) {
   }
 }
 
-async function runBrowserChecks(runner, opts, activeTargets) {
-  console.log('\n🧭 Running headless Chromium runtime, CSP & OAuth URL construction audit...');
+async function runBrowserChecks(runner, opts, activeTargets, expectedFlagsByTarget) {
+  console.log('\n🧭 Running headless Chromium runtime, feature-flag & OAuth URL construction audit...');
   const { chromium } = await import('@playwright/test');
   const browser = await chromium.launch({ headless: true });
 
@@ -432,12 +479,62 @@ async function runBrowserChecks(runner, opts, activeTargets) {
     }
 
     if (activeTargets.includes('web')) {
+      const webFlags = expectedFlagsByTarget.web;
       const expectedStudentHost = new URL(opts.app).hostname;
+      console.log(
+        `  ℹ️  Student expected flags: emailAuth=${webFlags.emailAuthEnabled}, payments=${webFlags.paymentsEnabled}, video=${webFlags.videoCoursesEnabled}`
+      );
+
       await checkPage('Student /login', `${opts.app}/login`, async (page) => {
         const googleBtn = page.getByRole('button', { name: /Continue with Google/i });
         runner.assert(await googleBtn.isVisible(), 'Student /login shows Continue with Google button');
-        const emailInputs = await page.locator('input[type="email"]').count();
-        runner.assert(emailInputs === 0, 'Student /login hides email/password inputs when VITE_EMAIL_AUTH_ENABLED=false');
+
+        const emailCount = await page.locator('input[type="email"]').count();
+        const passwordCount = await page.locator('input[type="password"]').count();
+        const forgotLinkCount = await page.locator('a[href^="/forgot-password"]').count();
+
+        if (webFlags.emailAuthEnabled) {
+          runner.assert(
+            emailCount === 1 && (await page.locator('input[type="email"]').first().isVisible()),
+            'Student /login displays email input when VITE_EMAIL_AUTH_ENABLED=true',
+            `count=${emailCount}`
+          );
+          runner.assert(
+            passwordCount === 1 && (await page.locator('input[type="password"]').first().isVisible()),
+            'Student /login displays password input when VITE_EMAIL_AUTH_ENABLED=true',
+            `count=${passwordCount}`
+          );
+          runner.assert(
+            await page.getByRole('button', { name: /^Sign In$/i }).isVisible(),
+            'Student /login displays Sign In submit button when VITE_EMAIL_AUTH_ENABLED=true'
+          );
+          runner.assert(
+            await page.getByRole('button', { name: /Email me a sign-in link/i }).isVisible(),
+            'Student /login displays magic-link sign-in option when VITE_EMAIL_AUTH_ENABLED=true'
+          );
+          runner.assert(
+            forgotLinkCount === 1 && (await page.locator('a[href^="/forgot-password"]').first().isVisible()),
+            'Student /login displays Forgot password link when VITE_EMAIL_AUTH_ENABLED=true'
+          );
+          runner.assert(
+            await page.locator('a[href^="/signup"]').first().isVisible(),
+            'Student /login displays registration link (/signup) when VITE_EMAIL_AUTH_ENABLED=true'
+          );
+        } else {
+          runner.assert(
+            emailCount === 0 && passwordCount === 0,
+            'Student /login hides email/password inputs when VITE_EMAIL_AUTH_ENABLED=false',
+            `email=${emailCount} password=${passwordCount}`
+          );
+          runner.assert(
+            forgotLinkCount === 0,
+            'Student /login hides Forgot password link when VITE_EMAIL_AUTH_ENABLED=false'
+          );
+          runner.assert(
+            await page.locator('a[href^="/signup"]').first().isVisible(),
+            'Student /login still provides Google signup link when VITE_EMAIL_AUTH_ENABLED=false'
+          );
+        }
 
         let interceptedAuthUrl = '';
         await page.route('https://*.supabase.co/auth/v1/authorize*', async (route) => {
@@ -451,7 +548,7 @@ async function runBrowserChecks(runner, opts, activeTargets) {
           const parsedOAuth = new URL(interceptedAuthUrl);
           const redirectTo = parsedOAuth.searchParams.get('redirect_to') || '';
           const expectedOrigin = isLoopbackHost(expectedStudentHost)
-            ? 'http://localhost:5173'
+            ? `http://${expectedStudentHost === '127.0.0.1' ? '127.0.0.1' : 'localhost'}:5173`
             : `${new URL(opts.app).origin}`;
           runner.assert(
             parsedOAuth.searchParams.get('provider') === 'google' &&
@@ -465,6 +562,50 @@ async function runBrowserChecks(runner, opts, activeTargets) {
         }
       });
 
+      await checkPage('Student /signup', `${opts.app}/signup`, async (page) => {
+        const googleBtn = page.getByRole('button', { name: /Continue with Google/i });
+        runner.assert(await googleBtn.isVisible(), 'Student /signup shows Continue with Google button');
+        const emailCount = await page.locator('input[type="email"]').count();
+        const passwordCount = await page.locator('input[type="password"]').count();
+        if (webFlags.emailAuthEnabled) {
+          runner.assert(
+            emailCount === 1 && passwordCount === 2,
+            'Student /signup displays email and password registration fields when VITE_EMAIL_AUTH_ENABLED=true',
+            `email=${emailCount} password=${passwordCount}`
+          );
+          runner.assert(
+            await page.getByRole('button', { name: /Create Account/i }).isVisible(),
+            'Student /signup renders Create Account button (not submitted) when VITE_EMAIL_AUTH_ENABLED=true'
+          );
+        } else {
+          runner.assert(
+            emailCount === 0 && passwordCount === 0,
+            'Student /signup hides email/password registration inputs when VITE_EMAIL_AUTH_ENABLED=false',
+            `email=${emailCount} password=${passwordCount}`
+          );
+        }
+      });
+
+      await checkPage('Student /forgot-password', `${opts.app}/forgot-password`, async (page) => {
+        const bodyText = await page.locator('body').innerText();
+        const emailCount = await page.locator('input[type="email"]').count();
+        if (webFlags.emailAuthEnabled) {
+          runner.assert(
+            new URL(page.url()).pathname === '/forgot-password' &&
+              /Reset Your Password/i.test(bodyText) &&
+              emailCount === 1,
+            'Student /forgot-password renders password recovery form when VITE_EMAIL_AUTH_ENABLED=true'
+          );
+        } else {
+          runner.assert(
+            new URL(page.url()).pathname === '/login' &&
+              emailCount === 0 &&
+              /temporarily paused/i.test(bodyText),
+            'Student /forgot-password redirects cleanly to /login with notice when VITE_EMAIL_AUTH_ENABLED=false'
+          );
+        }
+      });
+
       await checkPage('Student /auth/callback', `${opts.app}/auth/callback?error=access_denied`, async (page) => {
         const text = await page.locator('body').innerText();
         runner.assert(
@@ -473,33 +614,95 @@ async function runBrowserChecks(runner, opts, activeTargets) {
         );
       });
 
-      await checkPage('Student /orders paused', `${opts.app}/orders`, async (page) => {
+      await checkPage('Student /orders', `${opts.app}/orders`, async (page) => {
         const bodyText = await page.locator('body').innerText();
-        const loginVisible = /Continue with Google/i.test(bodyText);
         const pausedVisible = /Orders & Payments Opening Soon/i.test(bodyText);
-        runner.assert(
-          pausedVisible || loginVisible,
-          'Student /orders renders cleanly paused state (not an error screen)',
-          bodyText.slice(0, 120)
-        );
+        if (webFlags.paymentsEnabled) {
+          const redirectedToLogin =
+            new URL(page.url()).pathname === '/login' || /Continue with Google/i.test(bodyText);
+          runner.assert(
+            !pausedVisible && redirectedToLogin,
+            'Student /orders enforces auth gate without paused notice when VITE_PAYMENTS_ENABLED=true',
+            `path=${new URL(page.url()).pathname}`
+          );
+        } else {
+          const loginVisible = /Continue with Google/i.test(bodyText);
+          runner.assert(
+            pausedVisible || loginVisible,
+            'Student /orders renders cleanly paused state when VITE_PAYMENTS_ENABLED=false',
+            bodyText.slice(0, 120)
+          );
+        }
       });
 
-      await checkPage('Student /courses/.../watch paused', `${opts.app}/courses/demo/watch/123`, async (page) => {
+      await checkPage('Student /courses/.../watch', `${opts.app}/courses/demo/watch/123`, async (page) => {
         const bodyText = await page.locator('body').innerText();
-        runner.assert(
-          /Recorded Courses Opening Soon/i.test(bodyText),
-          'Student /courses/:slug/watch/:id renders cleanly paused notice'
-        );
+        const pausedVisible = /Recorded Courses Opening Soon/i.test(bodyText);
+        if (webFlags.videoCoursesEnabled) {
+          runner.assert(
+            !pausedVisible && /Sign in to watch|Unable to load course|Back to Course/i.test(bodyText),
+            'Student /courses/:slug/watch/:id renders CourseWatchPage without paused notice when VITE_VIDEO_COURSES_ENABLED=true',
+            bodyText.slice(0, 140)
+          );
+        } else {
+          runner.assert(
+            pausedVisible,
+            'Student /courses/:slug/watch/:id renders cleanly paused notice when VITE_VIDEO_COURSES_ENABLED=false'
+          );
+        }
       });
     }
 
     if (activeTargets.includes('admin')) {
+      const adminFlags = expectedFlagsByTarget.admin;
       const expectedAdminHost = new URL(opts.admin).hostname;
+      console.log(
+        `  ℹ️  Admin expected flags: emailAuth=${adminFlags.emailAuthEnabled}, payments=${adminFlags.paymentsEnabled}, video=${adminFlags.videoCoursesEnabled}`
+      );
+
       await checkPage('Admin /login', `${opts.admin}/login`, async (page) => {
         const googleBtn = page.getByRole('button', { name: /Continue with Google/i });
         runner.assert(await googleBtn.isVisible(), 'Admin /login displays Google Sign-In prominently');
-        const breakGlassBtn = page.getByRole('button', { name: /Break-Glass Password Sign-In/i });
-        runner.assert(await breakGlassBtn.isVisible(), 'Admin /login collapses password login cleanly behind break-glass toggle');
+
+        const emailCount = await page.locator('input[type="email"]').count();
+        const passwordCount = await page.locator('input[type="password"]').count();
+        const breakGlassCount = await page.getByRole('button', { name: /Break-Glass Password Sign-In/i }).count();
+        const forgotLinkCount = await page.locator('a[href^="/forgot-password"]').count();
+
+        if (adminFlags.emailAuthEnabled) {
+          runner.assert(
+            emailCount === 1 && passwordCount === 1,
+            'Admin /login displays email & password inputs directly when VITE_EMAIL_AUTH_ENABLED=true',
+            `email=${emailCount} password=${passwordCount}`
+          );
+          runner.assert(
+            await page.getByRole('button', { name: /Sign In to Studio/i }).isVisible(),
+            'Admin /login displays Sign In to Studio button when VITE_EMAIL_AUTH_ENABLED=true'
+          );
+          runner.assert(
+            await page.getByRole('button', { name: /Email me a sign-in link/i }).isVisible(),
+            'Admin /login displays admin magic-link option when VITE_EMAIL_AUTH_ENABLED=true'
+          );
+          runner.assert(
+            forgotLinkCount === 1 && (await page.locator('a[href^="/forgot-password"]').first().isVisible()),
+            'Admin /login displays Forgot password link when VITE_EMAIL_AUTH_ENABLED=true'
+          );
+          runner.assert(
+            breakGlassCount === 0,
+            'Admin /login does not collapse password form behind break-glass toggle when VITE_EMAIL_AUTH_ENABLED=true'
+          );
+        } else {
+          runner.assert(
+            breakGlassCount === 1 &&
+              (await page.getByRole('button', { name: /Break-Glass Password Sign-In/i }).isVisible()),
+            'Admin /login collapses password login cleanly behind break-glass toggle when VITE_EMAIL_AUTH_ENABLED=false'
+          );
+          runner.assert(
+            emailCount === 0 && passwordCount === 0 && forgotLinkCount === 0,
+            'Admin /login hides email/password inputs & forgot link initially when VITE_EMAIL_AUTH_ENABLED=false',
+            `email=${emailCount} password=${passwordCount} forgot=${forgotLinkCount}`
+          );
+        }
 
         let interceptedAuthUrl = '';
         await page.route('https://*.supabase.co/auth/v1/authorize*', async (route) => {
@@ -513,7 +716,7 @@ async function runBrowserChecks(runner, opts, activeTargets) {
           const parsedOAuth = new URL(interceptedAuthUrl);
           const redirectTo = parsedOAuth.searchParams.get('redirect_to') || '';
           const expectedOrigin = isLoopbackHost(expectedAdminHost)
-            ? 'http://localhost:5174'
+            ? `http://${expectedAdminHost === '127.0.0.1' ? '127.0.0.1' : 'localhost'}:5174`
             : `${new URL(opts.admin).origin}`;
           runner.assert(
             parsedOAuth.searchParams.get('provider') === 'google' &&
@@ -524,6 +727,26 @@ async function runBrowserChecks(runner, opts, activeTargets) {
           );
         } else {
           runner.assert(false, 'Admin Google OAuth authorize URL intercepted on button click');
+        }
+      });
+
+      await checkPage('Admin /forgot-password', `${opts.admin}/forgot-password`, async (page) => {
+        const bodyText = await page.locator('body').innerText();
+        const emailCount = await page.locator('input[type="email"]').count();
+        if (adminFlags.emailAuthEnabled) {
+          runner.assert(
+            new URL(page.url()).pathname === '/forgot-password' &&
+              /Admin Password Recovery/i.test(bodyText) &&
+              emailCount === 1,
+            'Admin /forgot-password renders password recovery form when VITE_EMAIL_AUTH_ENABLED=true'
+          );
+        } else {
+          runner.assert(
+            new URL(page.url()).pathname === '/login' &&
+              emailCount === 0 &&
+              /recovery links are paused/i.test(bodyText),
+            'Admin /forgot-password redirects cleanly to /login with notice when VITE_EMAIL_AUTH_ENABLED=false'
+          );
         }
       });
 
@@ -542,22 +765,34 @@ async function runBrowserChecks(runner, opts, activeTargets) {
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
-  const runner = new SuiteRunner();
-
   const activeTargets = opts.target === 'all' ? ['landing', 'web', 'admin'] : [opts.target];
 
+  const expectedFlagsByTarget = resolveExpectedFeatureFlags({
+    activeTargets,
+    manifestPath: opts.manifestPath,
+    versionJsonPath: opts.versionJsonPath,
+    expectedEmailAuth: opts.expectedEmailAuth,
+    expectedPayments: opts.expectedPayments,
+    expectedVideoCourses: opts.expectedVideoCourses,
+    skipBrowser: opts.skipBrowser,
+    hasExpectedCommit: Boolean(opts.expectedCommit),
+  });
+
+  const runner = new SuiteRunner();
+  const routeOpts = { ...opts, expectedFlagsByTarget };
+
   if (activeTargets.includes('landing')) {
-    await checkHeadersAndRoutes(runner, 'landing', opts.landing, opts);
+    await checkHeadersAndRoutes(runner, 'landing', opts.landing, routeOpts);
   }
   if (activeTargets.includes('web')) {
-    await checkHeadersAndRoutes(runner, 'web', opts.app, opts);
+    await checkHeadersAndRoutes(runner, 'web', opts.app, routeOpts);
   }
   if (activeTargets.includes('admin')) {
-    await checkHeadersAndRoutes(runner, 'admin', opts.admin, opts);
+    await checkHeadersAndRoutes(runner, 'admin', opts.admin, routeOpts);
   }
 
   if (!opts.skipBrowser) {
-    await runBrowserChecks(runner, opts, activeTargets);
+    await runBrowserChecks(runner, opts, activeTargets, expectedFlagsByTarget);
   }
 
   console.log(`\n📊 Smoke Summary (${opts.target}): ${runner.passed} passed, ${runner.failed} failed`);
