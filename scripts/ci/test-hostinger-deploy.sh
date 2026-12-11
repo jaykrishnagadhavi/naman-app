@@ -16,21 +16,28 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 PRUNE_SCRIPT="$TMP_ROOT/remote_prune.sh"
+VERIFY_SEO_SCRIPT="$TMP_ROOT/remote_verify_seo.sh"
 
-# Extract the exact REMOTE_PRUNE heredoc verbatim (stripping CR if checked out on Windows).
+# Extract the exact REMOTE_PRUNE and REMOTE_VERIFY_SEO heredocs verbatim (stripping CR if checked out on Windows).
 awk '
   /<<'\''REMOTE_PRUNE'\''$/ { in_block=1; next }
   /^REMOTE_PRUNE$/ { in_block=0; exit }
   in_block { gsub(/\r$/, ""); print }
 ' "$HOSTINGER_SCRIPT" > "$PRUNE_SCRIPT"
 
-if [ ! -s "$PRUNE_SCRIPT" ]; then
-  printf 'FAIL: Could not extract REMOTE_PRUNE script from %s\n' "$HOSTINGER_SCRIPT" >&2
+awk '
+  /<<'\''REMOTE_VERIFY_SEO'\''$/ { in_block=1; next }
+  /^REMOTE_VERIFY_SEO$/ { in_block=0; exit }
+  in_block { gsub(/\r$/, ""); print }
+' "$HOSTINGER_SCRIPT" > "$VERIFY_SEO_SCRIPT"
+
+if [ ! -s "$PRUNE_SCRIPT" ] || [ ! -s "$VERIFY_SEO_SCRIPT" ]; then
+  printf 'FAIL: Could not extract REMOTE_PRUNE or REMOTE_VERIFY_SEO from %s\n' "$HOSTINGER_SCRIPT" >&2
   exit 1
 fi
 
 # 1. Static checks across shell scripts: forbid /dev/fd dependencies.
-for checked_file in "$PRUNE_SCRIPT" "$HOSTINGER_SCRIPT" "$LOCAL_INFRA_SCRIPT"; do
+for checked_file in "$PRUNE_SCRIPT" "$VERIFY_SEO_SCRIPT" "$HOSTINGER_SCRIPT" "$LOCAL_INFRA_SCRIPT"; do
   if grep -nE '<\(|>\(|/dev/fd|\bmapfile\b|\breadarray\b|<<<' "$checked_file" >/dev/null 2>&1; then
     printf 'FAIL: Disallowed process substitution, herestring, mapfile, or /dev/fd found in %s:\n' "$checked_file" >&2
     grep -nE '<\(|>\(|/dev/fd|\bmapfile\b|\breadarray\b|<<<' "$checked_file" >&2 || true
@@ -40,8 +47,10 @@ done
 
 # 2. Syntax validation in both sh and bash (if installed).
 sh -n "$PRUNE_SCRIPT"
+sh -n "$VERIFY_SEO_SCRIPT"
 if command -v bash >/dev/null 2>&1; then
   bash -n "$PRUNE_SCRIPT"
+  bash -n "$VERIFY_SEO_SCRIPT"
   bash -n "$HOSTINGER_SCRIPT"
   bash -n "$LOCAL_INFRA_SCRIPT"
 fi
@@ -231,6 +240,25 @@ run_case_suite_with_shell() {
       exit 1
     fi
     chmod 0755 "$CASE_HOME/deploy-backups/landing"
+  fi
+
+  # Case K: REMOTE_VERIFY_SEO validates robots.txt & sitemap.xml SHA-256 and rejects mismatches
+  SEO_DOCROOT="$TMP_ROOT/${SHELL_BIN}-seo-docroot"
+  mkdir -p "$SEO_DOCROOT"
+  printf 'User-agent: *\nAllow: /\nSitemap: https://abrainoconscious.com/sitemap.xml\n' > "$SEO_DOCROOT/robots.txt"
+  printf '<urlset></urlset>\n' > "$SEO_DOCROOT/sitemap.xml"
+  if command -v sha256sum >/dev/null 2>&1; then
+    R_SHA="$(sha256sum "$SEO_DOCROOT/robots.txt" | awk '{print $1}')"
+    S_SHA="$(sha256sum "$SEO_DOCROOT/sitemap.xml" | awk '{print $1}')"
+  else
+    R_SHA="$(shasum -a 256 "$SEO_DOCROOT/robots.txt" | awk '{print $1}')"
+    S_SHA="$(shasum -a 256 "$SEO_DOCROOT/sitemap.xml" | awk '{print $1}')"
+  fi
+  SEO_OUT="$("$SHELL_BIN" "$VERIFY_SEO_SCRIPT" "$SEO_DOCROOT" "landing" "$R_SHA" "$S_SHA")"
+  printf '%s\n' "$SEO_OUT" | grep -q "ORIGIN_ROBOTS_SHA256=$R_SHA"
+  if "$SHELL_BIN" "$VERIFY_SEO_SCRIPT" "$SEO_DOCROOT" "landing" "0000000000000000000000000000000000000000000000000000000000000000" "$S_SHA" 2>/dev/null; then
+    printf 'FAIL (%s): expected REMOTE_VERIFY_SEO to reject mismatched robots.txt SHA-256\n' "$SHELL_BIN" >&2
+    exit 1
   fi
 }
 

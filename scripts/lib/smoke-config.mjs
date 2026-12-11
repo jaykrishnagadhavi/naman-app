@@ -8,6 +8,12 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { scanTextForSecretLeaks } from './release-security.mjs';
+
+export const PRODUCTION_LANDING_DOMAIN = 'abrainoconscious.com';
+export const TEMPORARY_LANDING_DOMAIN = 'winged-blue-lion-59.hostingersite.com';
+export const HOSTING_MODES = ['production', 'temporary-hostinger'];
+const SHA256_HEX_RE = /^[a-f0-9]{64}$/i;
 
 export const REQUIRED_FEATURE_FLAG_KEYS = [
   'emailAuthEnabled',
@@ -195,4 +201,378 @@ export function resolveExpectedFeatureFlags({
   }
 
   return perTarget;
+}
+
+function stripUnsafeControlChars(input) {
+  let out = '';
+  for (let i = 0; i < input.length; i++) {
+    const code = input.charCodeAt(i);
+    if (code === 10 || code === 13 || code === 9) {
+      out += ' ';
+    } else if (code >= 32 && code !== 127) {
+      out += input[i];
+    }
+  }
+  return out;
+}
+
+/**
+ * Produces a safe single-line excerpt for HTTP smoke failure diagnostics.
+ * Removes control characters, collapses whitespace, caps length, and redacts secret matches.
+ */
+export function sanitizeResponseExcerpt(rawBody, maxChars = 220) {
+  const text = typeof rawBody === 'string' ? rawBody : String(rawBody ?? '');
+  const leaks = scanTextForSecretLeaks(text, 'http-response-excerpt');
+  if (leaks.length > 0) {
+    return `[REDACTED response excerpt: ${leaks.map((f) => f.category).join(', ')}]`;
+  }
+  const cleaned = stripUnsafeControlChars(text).replace(/\s+/g, ' ').trim();
+  if (!cleaned) return '<empty>';
+  if (cleaned.length <= maxChars) return cleaned;
+  return `${cleaned.slice(0, maxChars)}...`;
+}
+
+/**
+ * Formats HTTP response status, Content-Type, Server header, and sanitized excerpt.
+ */
+export function formatResponseDiagnostic({ status, headers = {}, body = '', maxExcerptChars = 220 }) {
+  const contentType = String(headers['content-type'] || headers['Content-Type'] || 'none').trim() || 'none';
+  const server = String(headers.server || headers.Server || 'none').trim() || 'none';
+  const excerpt = sanitizeResponseExcerpt(body, maxExcerptChars);
+  return `HTTP ${status || 0}, content-type="${contentType}", server="${server}", body="${excerpt}"`;
+}
+
+export function extractRobotsMetadataFromFiles({ manifestPath = '', versionJsonPath = '', target = 'landing' }) {
+  let manifestRobotsSha256 = '';
+  let versionRobotsSha256 = '';
+
+  if (manifestPath) {
+    const manifest = readJsonFile(manifestPath, '--manifest');
+    const artifact = Array.isArray(manifest?.artifacts)
+      ? manifest.artifacts.find((item) => item?.app === target)
+      : null;
+    if (artifact && typeof artifact.robotsSha256 === 'string') {
+      manifestRobotsSha256 = artifact.robotsSha256.trim().toLowerCase();
+    }
+  }
+
+  if (versionJsonPath) {
+    const verData = readJsonFile(versionJsonPath, '--version-json');
+    if (verData && typeof verData.robotsSha256 === 'string') {
+      versionRobotsSha256 = verData.robotsSha256.trim().toLowerCase();
+    }
+  }
+
+  if (manifestRobotsSha256 && versionRobotsSha256 && manifestRobotsSha256 !== versionRobotsSha256) {
+    throw new Error(
+      `robots.txt SHA-256 mismatch between manifest (${manifestRobotsSha256}) and version.json (${versionRobotsSha256}).`
+    );
+  }
+
+  return versionRobotsSha256 || manifestRobotsSha256 || '';
+}
+
+/**
+ * Resolves explicit hosting mode and origin robots.txt SHA-256 provenance for landing SEO checks.
+ * Never permits temporary-domain overrides for student/admin targets or arbitrary hostnames.
+ */
+export function resolveLandingVerificationConfig({
+  activeTargets,
+  landingUrl = '',
+  hostingMode = 'production',
+  temporaryDomain = '',
+  originRobotsSha256 = '',
+  expectedBuildRobotsSha256 = '',
+}) {
+  const normalizedMode = String(hostingMode || 'production').trim().toLowerCase();
+  if (!HOSTING_MODES.includes(normalizedMode)) {
+    throw new Error(
+      `Invalid --hosting-mode "${hostingMode}". Expected: ${HOSTING_MODES.join(' or ')}.`
+    );
+  }
+
+  const normalizedTempArg = String(temporaryDomain || '').trim().toLowerCase();
+  if (normalizedTempArg) {
+    if (normalizedMode !== 'temporary-hostinger') {
+      throw new Error('--temporary-domain requires --hosting-mode temporary-hostinger.');
+    }
+    if (normalizedTempArg !== TEMPORARY_LANDING_DOMAIN) {
+      throw new Error(
+        `Refusing unapproved temporary domain "${normalizedTempArg}". Strictly allowed: ${TEMPORARY_LANDING_DOMAIN}.`
+      );
+    }
+  }
+
+  const cleanOriginSha = String(originRobotsSha256 || '').trim().toLowerCase();
+  if (cleanOriginSha && !SHA256_HEX_RE.test(cleanOriginSha)) {
+    throw new Error(`Invalid --origin-robots-sha256 digest "${originRobotsSha256}". Expected 64 hex chars.`);
+  }
+
+  const cleanBuildSha = String(expectedBuildRobotsSha256 || '').trim().toLowerCase();
+  if (cleanBuildSha && !SHA256_HEX_RE.test(cleanBuildSha)) {
+    throw new Error(`Invalid build robotsSha256 metadata "${expectedBuildRobotsSha256}".`);
+  }
+
+  if (cleanOriginSha && cleanBuildSha && cleanOriginSha !== cleanBuildSha) {
+    throw new Error(
+      `Origin public_html/robots.txt SHA-256 (${cleanOriginSha}) does not match build artifact (${cleanBuildSha}).`
+    );
+  }
+
+  const originRobotsSha256Verified = Boolean(
+    cleanOriginSha && (!cleanBuildSha || cleanOriginSha === cleanBuildSha)
+  );
+
+  if (!activeTargets.includes('landing')) {
+    if (normalizedMode !== 'production') {
+      throw new Error(
+        `--hosting-mode=${normalizedMode} is only allowed when target includes landing (active: ${activeTargets.join(', ')}).`
+      );
+    }
+    return {
+      hostingMode: 'production',
+      hostname: '',
+      isTemporaryLanding: false,
+      originRobotsSha256: cleanOriginSha,
+      originRobotsSha256Verified: false,
+    };
+  }
+
+  let hostname = '';
+  try {
+    hostname = new URL(landingUrl).hostname.toLowerCase();
+  } catch {
+    throw new Error(`Invalid --landing URL "${landingUrl}".`);
+  }
+
+  if (normalizedMode === 'temporary-hostinger') {
+    if (hostname !== TEMPORARY_LANDING_DOMAIN) {
+      throw new Error(
+        `Temporary-domain mode is strictly restricted to "${TEMPORARY_LANDING_DOMAIN}"; refusing host "${hostname}".`
+      );
+    }
+    return {
+      hostingMode: 'temporary-hostinger',
+      hostname,
+      isTemporaryLanding: true,
+      originRobotsSha256: cleanOriginSha,
+      originRobotsSha256Verified,
+    };
+  }
+
+  return {
+    hostingMode: 'production',
+    hostname,
+    isTemporaryLanding: false,
+    originRobotsSha256: cleanOriginSha,
+    originRobotsSha256Verified,
+  };
+}
+
+function getDirectiveLines(rawBody) {
+  return String(rawBody || '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith('#'));
+}
+
+function hasHtmlMarkers(rawBody) {
+  return /<(?:!doctype|html|head|body|script|title|meta)\b/i.test(String(rawBody || ''));
+}
+
+/**
+ * Evaluates landing /robots.txt against canonical production rules and, only when explicitly
+ * enabled for winged-blue-lion-59.hostingersite.com with verified origin SHA-256, accepts the
+ * exact Hostinger CDN (Server: hcdn) temporary-domain override as a non-fatal warning.
+ */
+export function evaluateLandingRobotsResponse({
+  url,
+  status,
+  headers = {},
+  body = '',
+  hostingMode = 'production',
+  originRobotsSha256Verified = false,
+}) {
+  const normalizedMode = String(hostingMode || 'production').trim().toLowerCase();
+  if (!HOSTING_MODES.includes(normalizedMode)) {
+    throw new Error(`Invalid hostingMode "${hostingMode}".`);
+  }
+
+  let hostname = '';
+  try {
+    hostname = new URL(url).hostname.toLowerCase();
+  } catch {
+    return {
+      ok: false,
+      warning: false,
+      kind: 'invalid_url',
+      message: 'landing /robots.txt check received invalid URL',
+      detail: `url=${url}`,
+    };
+  }
+
+  const detail = formatResponseDiagnostic({ status, headers, body });
+  if (status !== 200) {
+    return {
+      ok: false,
+      warning: false,
+      kind: 'http_error',
+      message: 'landing /robots.txt failed HTTP 200 check',
+      detail,
+    };
+  }
+
+  const contentType = String(headers['content-type'] || headers['Content-Type'] || '').trim();
+  if (!/^text\/plain(?:;|\s|$)/i.test(contentType) || hasHtmlMarkers(body)) {
+    return {
+      ok: false,
+      warning: false,
+      kind: 'invalid_content_type_or_html',
+      message: 'landing /robots.txt must return plain text (not HTML or unexpected MIME type)',
+      detail,
+    };
+  }
+
+  const lines = getDirectiveLines(body);
+  const expectedSitemapRe = new RegExp(
+    `^Sitemap:\\s*https:\\/\\/${PRODUCTION_LANDING_DOMAIN.replace(/\./g, '\\.')}\\/sitemap\\.xml$`,
+    'i'
+  );
+
+  const isCanonicalProduction =
+    lines.some((l) => /^User-agent:\s*\*$/i.test(l)) &&
+    lines.some((l) => /^Allow:\s*\/$/i.test(l)) &&
+    lines.some((l) => /^Disallow:\s*\/preview$/i.test(l)) &&
+    lines.some((l) => /^Disallow:\s*\/design-system$/i.test(l)) &&
+    lines.some((l) => expectedSitemapRe.test(l)) &&
+    !lines.some((l) => /^User-agent:\s*Googlebot$/i.test(l)) &&
+    !lines.some((l) => /^Disallow:\s*\/$/i.test(l));
+
+  if (isCanonicalProduction) {
+    return {
+      ok: true,
+      warning: false,
+      kind: 'production_valid',
+      message: 'landing /robots.txt valid',
+      detail,
+    };
+  }
+
+  const isExactHostingerOverrideBody =
+    lines.length === 4 &&
+    /^User-agent:\s*Googlebot$/i.test(lines[0]) &&
+    /^Disallow:\s*\/$/i.test(lines[1]) &&
+    /^User-agent:\s*\*$/i.test(lines[2]) &&
+    /^Allow:\s*\/$/i.test(lines[3]);
+
+  const serverHeader = String(headers.server || headers.Server || '').trim();
+  const isHostingerCdn = /\bhcdn\b/i.test(serverHeader);
+
+  if (isExactHostingerOverrideBody && isHostingerCdn) {
+    if (normalizedMode !== 'temporary-hostinger') {
+      return {
+        ok: false,
+        warning: false,
+        kind: 'disallowed_override_mode',
+        message: 'landing /robots.txt returned Hostinger Googlebot-disallow override while production SEO mode is enforced',
+        detail,
+      };
+    }
+    if (hostname !== TEMPORARY_LANDING_DOMAIN) {
+      return {
+        ok: false,
+        warning: false,
+        kind: 'disallowed_override_domain',
+        message: `landing /robots.txt returned Hostinger override on unexpected host "${hostname}" (strictly restricted to ${TEMPORARY_LANDING_DOMAIN})`,
+        detail,
+      };
+    }
+    if (!originRobotsSha256Verified) {
+      return {
+        ok: false,
+        warning: false,
+        kind: 'unverified_origin_robots',
+        message:
+          'landing /robots.txt returned Hostinger temporary-domain override without verified origin public_html/robots.txt SHA-256 match',
+        detail,
+      };
+    }
+
+    return {
+      ok: true,
+      warning: true,
+      kind: 'temporary_hostinger_cdn_override',
+      message:
+        `Hostinger CDN (Server: hcdn) serves staging robots.txt override on ${TEMPORARY_LANDING_DOMAIN}; origin public_html/robots.txt SHA-256 matches build artifact`,
+      detail,
+    };
+  }
+
+  return {
+    ok: false,
+    warning: false,
+    kind: 'invalid_content',
+    message: 'landing /robots.txt failed strict SEO directive validation',
+    detail,
+  };
+}
+
+/**
+ * Evaluates landing /sitemap.xml response strictly (must stay canonical even on staging).
+ */
+export function evaluateSitemapResponse({ status, headers = {}, body = '' }) {
+  const detail = formatResponseDiagnostic({ status, headers, body });
+  const contentType = String(headers['content-type'] || headers['Content-Type'] || '').trim();
+  const isXmlMime = /xml/i.test(contentType);
+  const hasUrlset = String(body || '').includes('<urlset');
+  const hasCanonicalDomain = String(body || '').includes(`https://${PRODUCTION_LANDING_DOMAIN}/`);
+
+  if (status === 200 && isXmlMime && !hasHtmlMarkers(body) && hasUrlset && hasCanonicalDomain) {
+    return {
+      ok: true,
+      message: 'landing /sitemap.xml valid XML',
+      detail,
+    };
+  }
+
+  return {
+    ok: false,
+    message: 'landing /sitemap.xml valid XML check failed',
+    detail,
+  };
+}
+
+/**
+ * Strictly validates non-indexable student/admin robots.txt responses (zero temporary exceptions).
+ */
+export function evaluateRestrictedRobotsResponse({ appName, status, headers = {}, body = '' }) {
+  const detail = formatResponseDiagnostic({ status, headers, body });
+  const contentType = String(headers['content-type'] || headers['Content-Type'] || '').trim();
+  const lines = getDirectiveLines(body);
+  const hasUserAgentAll = lines.some((l) => /^User-agent:\s*\*$/i.test(l));
+  const hasDisallowRoot = lines.some((l) => /^Disallow:\s*\/$/i.test(l));
+  const hasAllowRule = lines.some((l) => /^Allow:/i.test(l));
+  const hasGooglebotOnly = lines.some((l) => /^User-agent:\s*Googlebot$/i.test(l));
+
+  if (
+    status === 200 &&
+    /^text\/plain(?:;|\s|$)/i.test(contentType) &&
+    !hasHtmlMarkers(body) &&
+    hasUserAgentAll &&
+    hasDisallowRoot &&
+    !hasAllowRule &&
+    !hasGooglebotOnly
+  ) {
+    return {
+      ok: true,
+      message: `${appName} /robots.txt disallows crawlers`,
+      detail,
+    };
+  }
+
+  return {
+    ok: false,
+    message: `${appName} /robots.txt crawler disallow check failed`,
+    detail,
+  };
 }

@@ -326,6 +326,14 @@ function main() {
     const indexHtml = fs.existsSync(indexHtmlPath) ? fs.readFileSync(indexHtmlPath, 'utf8') : '';
     const entryScriptMatch = indexHtml.match(/src="\/(assets\/[^"]+\.js)"/);
     const entryStyleMatch = indexHtml.match(/href="\/(assets\/[^"]+\.css)"/);
+    const robotsPath = path.join(distDir, 'robots.txt');
+    const sitemapPath = path.join(distDir, 'sitemap.xml');
+    const robotsSha256 = fs.existsSync(robotsPath)
+      ? crypto.createHash('sha256').update(fs.readFileSync(robotsPath)).digest('hex')
+      : null;
+    const sitemapSha256 = fs.existsSync(sitemapPath)
+      ? crypto.createHash('sha256').update(fs.readFileSync(sitemapPath)).digest('hex')
+      : null;
     const appConfig = appConfigs[app.id];
     const featureFlags = {
       emailAuthEnabled: appConfig.emailAuthEnabled,
@@ -340,6 +348,8 @@ function main() {
       builtAt: new Date().toISOString(),
       entryScript: entryScriptMatch ? entryScriptMatch[1] : null,
       entryStyle: entryStyleMatch ? entryStyleMatch[1] : null,
+      robotsSha256,
+      sitemapSha256,
       featureFlags,
     };
     fs.writeFileSync(path.join(distDir, 'version.json'), JSON.stringify(versionMetadata, null, 2) + '\n', 'utf8');
@@ -369,6 +379,8 @@ function main() {
       sizeMB: Number((zipBytes / (1024 * 1024)).toFixed(3)),
       fileCount: builtFiles.length,
       sha256,
+      robotsSha256,
+      sitemapSha256,
       commit: gitSha,
       fullCommit: fullGitSha,
       entryScript: versionMetadata.entryScript,

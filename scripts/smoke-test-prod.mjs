@@ -16,10 +16,20 @@
  *   pnpm smoke:prod -- --landing http://127.0.0.1:8181 --app http://127.0.0.1:8182 --admin http://127.0.0.1:8183 --allow-http --test-apache-redirects --manifest release/hostinger/release-manifest.json
  */
 
+import fs from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
+import path from 'node:path';
 import { scanTextForSecretLeaks } from './lib/release-security.mjs';
-import { resolveExpectedFeatureFlags } from './lib/smoke-config.mjs';
+import {
+  resolveExpectedFeatureFlags,
+  extractRobotsMetadataFromFiles,
+  resolveLandingVerificationConfig,
+  evaluateLandingRobotsResponse,
+  evaluateSitemapResponse,
+  evaluateRestrictedRobotsResponse,
+  formatResponseDiagnostic,
+} from './lib/smoke-config.mjs';
 
 function normalizeTarget(raw) {
   const val = String(raw || 'all').trim().toLowerCase();
@@ -49,6 +59,10 @@ function parseArgs(argv) {
     expectedEmailAuth: undefined,
     expectedPayments: undefined,
     expectedVideoCourses: undefined,
+    hostingMode: 'production',
+    temporaryDomain: '',
+    originRobotsSha256: '',
+    seoWarningFile: '',
     allowHttp: false,
     testApacheRedirects: false,
     skipBrowser: false,
@@ -67,6 +81,10 @@ function parseArgs(argv) {
     else if (a === '--expected-email-auth') opts.expectedEmailAuth = takeFlagValue(argv, i++, a);
     else if (a === '--expected-payments') opts.expectedPayments = takeFlagValue(argv, i++, a);
     else if (a === '--expected-video-courses') opts.expectedVideoCourses = takeFlagValue(argv, i++, a);
+    else if (a === '--hosting-mode') opts.hostingMode = takeFlagValue(argv, i++, a).trim();
+    else if (a === '--temporary-domain') opts.temporaryDomain = takeFlagValue(argv, i++, a).trim();
+    else if (a === '--origin-robots-sha256') opts.originRobotsSha256 = takeFlagValue(argv, i++, a).trim();
+    else if (a === '--seo-warning-file') opts.seoWarningFile = takeFlagValue(argv, i++, a).trim();
     else if (a === '--allow-http') opts.allowHttp = true;
     else if (a === '--test-apache-redirects') opts.testApacheRedirects = true;
     else if (a === '--skip-browser') opts.skipBrowser = true;
@@ -103,8 +121,10 @@ function rawRequest(urlStr, headers = {}) {
 class SuiteRunner {
   constructor() {
     this.passed = 0;
+    this.warned = 0;
     this.failed = 0;
     this.failures = [];
+    this.warnings = [];
   }
 
   assert(condition, label, detail = '') {
@@ -117,6 +137,13 @@ class SuiteRunner {
       this.failures.push(msg);
       console.error(`  ❌ ${msg}`);
     }
+  }
+
+  warn(label, detail = '') {
+    this.warned++;
+    const msg = detail ? `${label} — ${detail}` : label;
+    this.warnings.push(msg);
+    console.warn(`  ⚠️  ${msg}`);
   }
 }
 
@@ -140,10 +167,11 @@ async function checkHeadersAndRoutes(runner, name, baseUrl, options) {
   }
 
   const rootRes = await rawRequest(`${baseUrl}/`);
-  runner.assert(rootRes.status === 200, `${name} / returns 200`, `got ${rootRes.status}`);
+  runner.assert(rootRes.status === 200, `${name} / returns 200`, formatResponseDiagnostic(rootRes));
   runner.assert(
     String(rootRes.headers['content-type'] || '').includes('text/html'),
-    `${name} / returns text/html`
+    `${name} / returns text/html`,
+    formatResponseDiagnostic(rootRes)
   );
   runner.assert(
     /no-cache|no-store/i.test(String(rootRes.headers['cache-control'] || '')),
@@ -170,7 +198,7 @@ async function checkHeadersAndRoutes(runner, name, baseUrl, options) {
     runner.assert(
       versionRes.status === 200 && Boolean(parsedVer),
       `${name} /version.json returns 200 JSON`,
-      `status=${versionRes.status}`
+      formatResponseDiagnostic(versionRes)
     );
     runner.assert(
       /no-cache|no-store/i.test(String(versionRes.headers['cache-control'] || '')),
@@ -310,41 +338,69 @@ async function checkHeadersAndRoutes(runner, name, baseUrl, options) {
 
   // App-specific routes & robots
   if (name === 'landing') {
-    const robots = await rawRequest(`${baseUrl}/robots.txt`);
-    runner.assert(robots.status === 200 && robots.body.includes('Sitemap:'), 'landing /robots.txt valid');
+    const robotsUrl = `${baseUrl}/robots.txt`;
+    const robots = await rawRequest(robotsUrl);
+    const robotsEval = evaluateLandingRobotsResponse({
+      url: robotsUrl,
+      status: robots.status,
+      headers: robots.headers,
+      body: robots.body,
+      hostingMode: options.landingConfig?.hostingMode || 'production',
+      originRobotsSha256Verified: Boolean(options.landingConfig?.originRobotsSha256Verified),
+    });
+    options.onRobotsEvaluation?.(robotsEval);
+    if (!robotsEval.ok) {
+      runner.assert(false, robotsEval.message, robotsEval.detail);
+    } else if (robotsEval.warning) {
+      runner.warn(robotsEval.message, robotsEval.detail);
+    } else {
+      runner.assert(true, robotsEval.message);
+    }
+
     const sitemap = await rawRequest(`${baseUrl}/sitemap.xml`);
-    runner.assert(
-      sitemap.status === 200 && sitemap.body.includes('<urlset'),
-      'landing /sitemap.xml valid XML'
-    );
+    const sitemapEval = evaluateSitemapResponse({
+      status: sitemap.status,
+      headers: sitemap.headers,
+      body: sitemap.body,
+    });
+    runner.assert(sitemapEval.ok, sitemapEval.message, sitemapEval.detail);
+
     for (const spaRoute of ['/privacy', '/terms', '/refund-policy', '/support']) {
       const r = await rawRequest(`${baseUrl}${spaRoute}`);
-      runner.assert(r.status === 200 && r.body.includes('<div id="root"'), `landing SPA ${spaRoute} -> 200`);
+      runner.assert(
+        r.status === 200 && r.body.includes('<div id="root"'),
+        `landing SPA ${spaRoute} -> 200`,
+        formatResponseDiagnostic(r)
+      );
     }
     const previewRes = await rawRequest(`${baseUrl}/preview`);
     runner.assert(
       previewRes.status === 200 &&
         /noindex/i.test(String(previewRes.headers['x-robots-tag'] || '')),
       'landing /preview serves X-Robots-Tag: noindex',
-      `got ${previewRes.headers['x-robots-tag'] || 'none'}`
+      `x-robots-tag=${previewRes.headers['x-robots-tag'] || 'none'}; ${formatResponseDiagnostic(previewRes)}`
     );
   } else {
     runner.assert(
       /noindex/i.test(String(rootRes.headers['x-robots-tag'] || '')),
       `${name} sets X-Robots-Tag: noindex, nofollow`,
-      `got ${rootRes.headers['x-robots-tag'] || 'none'}`
+      `x-robots-tag=${rootRes.headers['x-robots-tag'] || 'none'}; ${formatResponseDiagnostic(rootRes)}`
     );
     const robots = await rawRequest(`${baseUrl}/robots.txt`);
-    runner.assert(
-      robots.status === 200 && /Disallow:\s*\//i.test(robots.body),
-      `${name} /robots.txt disallows crawlers`
-    );
+    const restrictedRobotsEval = evaluateRestrictedRobotsResponse({
+      appName: name,
+      status: robots.status,
+      headers: robots.headers,
+      body: robots.body,
+    });
+    runner.assert(restrictedRobotsEval.ok, restrictedRobotsEval.message, restrictedRobotsEval.detail);
     const deepRoutes = name === 'web' ? ['/explore', '/login', '/auth/callback?code=dummy'] : ['/login', '/auth/callback?code=dummy'];
     for (const nested of deepRoutes) {
       const nestedRes = await rawRequest(`${baseUrl}${nested}`);
       runner.assert(
         nestedRes.status === 200 && nestedRes.body.includes('<div id="root"'),
-        `${name} SPA route ${nested} -> 200`
+        `${name} SPA route ${nested} -> 200`,
+        formatResponseDiagnostic(nestedRes)
       );
     }
   }
@@ -778,10 +834,45 @@ async function main() {
     hasExpectedCommit: Boolean(opts.expectedCommit),
   });
 
+  const expectedBuildRobotsSha256 = activeTargets.includes('landing')
+    ? extractRobotsMetadataFromFiles({
+        manifestPath: opts.manifestPath,
+        versionJsonPath: opts.versionJsonPath,
+        target: 'landing',
+      })
+    : '';
+
+  const landingConfig = resolveLandingVerificationConfig({
+    activeTargets,
+    landingUrl: opts.landing,
+    hostingMode: opts.hostingMode,
+    temporaryDomain: opts.temporaryDomain,
+    originRobotsSha256: opts.originRobotsSha256,
+    expectedBuildRobotsSha256,
+  });
+
   const runner = new SuiteRunner();
-  const routeOpts = { ...opts, expectedFlagsByTarget };
+  let landingRobotsEval = null;
+  const routeOpts = {
+    ...opts,
+    expectedFlagsByTarget,
+    landingConfig,
+    onRobotsEvaluation: (ev) => {
+      landingRobotsEval = ev;
+    },
+  };
 
   if (activeTargets.includes('landing')) {
+    console.log(
+      `  ℹ️  Landing SEO verification mode: ${landingConfig.hostingMode} (host=${landingConfig.hostname}, originRobotsSha256Verified=${landingConfig.originRobotsSha256Verified})`
+    );
+    if (landingConfig.originRobotsSha256) {
+      runner.assert(
+        landingConfig.originRobotsSha256Verified,
+        'landing origin public_html/robots.txt SHA-256 matches verified build artifact',
+        `origin=${landingConfig.originRobotsSha256}`
+      );
+    }
     await checkHeadersAndRoutes(runner, 'landing', opts.landing, routeOpts);
   }
   if (activeTargets.includes('web')) {
@@ -795,7 +886,33 @@ async function main() {
     await runBrowserChecks(runner, opts, activeTargets, expectedFlagsByTarget);
   }
 
-  console.log(`\n📊 Smoke Summary (${opts.target}): ${runner.passed} passed, ${runner.failed} failed`);
+  if (opts.seoWarningFile) {
+    fs.mkdirSync(path.dirname(path.resolve(opts.seoWarningFile)), { recursive: true });
+    fs.writeFileSync(
+      opts.seoWarningFile,
+      JSON.stringify(
+        {
+          hostingMode: landingConfig.hostingMode,
+          landingHost: landingConfig.hostname,
+          originRobotsSha256Verified: landingConfig.originRobotsSha256Verified,
+          landingRobotsKind: landingRobotsEval?.kind || null,
+          warnings: runner.warnings,
+          failures: runner.failures,
+        },
+        null,
+        2
+      ) + '\n',
+      'utf8'
+    );
+  }
+
+  console.log(
+    `\n📊 Smoke Summary (${opts.target}): ${runner.passed} passed, ${runner.warned} warnings, ${runner.failed} failed`
+  );
+  if (runner.warnings.length > 0) {
+    console.warn('\nWarnings:');
+    for (const w of runner.warnings) console.warn(`  - ${w}`);
+  }
   if (runner.failed > 0) {
     console.error('\nFailed checks:');
     for (const f of runner.failures) console.error(`  - ${f}`);

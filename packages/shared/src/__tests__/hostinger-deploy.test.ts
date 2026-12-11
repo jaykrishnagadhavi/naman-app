@@ -45,6 +45,7 @@ describe('Hostinger CI/CD deployment scripts and backup pruning', () => {
       'REMOTE_BACKUP',
       'REMOTE_CUTOVER',
       'REMOTE_PRUNE',
+      'REMOTE_VERIFY_SEO',
       'REMOTE_ROLLBACK',
     ];
 
@@ -80,6 +81,12 @@ describe('Hostinger CI/CD deployment scripts and backup pruning', () => {
     expect(remotePrune).toContain('PROTECTED_REAL');
     expect(remotePrune).toContain('LC_ALL=C sort -t\'|\' -k1,1nr -k2,2r');
     expect(remotePrune).toContain('if [ "$kept" -lt "$KEEP" ]; then');
+
+    const remoteVerifySeo = extractHeredoc(hostingerScript, 'REMOTE_VERIFY_SEO');
+    expect(remoteVerifySeo).toContain('set -eu');
+    expect(remoteVerifySeo).toContain('ACTUAL_ROBOTS_SHA="$(hash_file "$TARGET_REAL/robots.txt")"');
+    expect(remoteVerifySeo).toContain('ORIGIN_ROBOTS_SHA256=');
+    expect(hostingerScript).toContain('verify-seo)');
   });
 
   it('treats backup pruning failures after verified live deploy as explicit warnings while keeping deploy/smoke/rollback fatal', () => {
@@ -89,6 +96,10 @@ describe('Hostinger CI/CD deployment scripts and backup pruning', () => {
     expect(deployWorkflow).not.toMatch(/id:\s*live_deploy[\s\S]{0,200}continue-on-error:\s*true/);
     expect(deployWorkflow).not.toMatch(/id:\s*smoke[\s\S]{0,200}continue-on-error:\s*true/);
     expect(deployWorkflow).toContain('--backup-dir "${{ steps.live_deploy.outputs.backup_dir }}"');
+    expect(deployWorkflow).toContain('verify-seo');
+    expect(deployWorkflow).toContain('--hosting-mode "$SMOKE_HOSTING_MODE"');
+    expect(deployWorkflow).toContain('--origin-robots-sha256 "$ORIGIN_ROBOTS_SHA256"');
+    expect(deployWorkflow).toContain('Staging SEO Override Active');
     expect(deployWorkflow).toContain('::warning title=Backup Pruning Failed::');
     expect(deployWorkflow).toContain('prune_status=warning');
     expect(deployWorkflow).toContain('Hostinger Live Deployment Succeeded with Backup Maintenance Warning');

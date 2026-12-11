@@ -34,6 +34,7 @@ jobs:
       target: ${{ steps.select.outputs.target }}
       site_url: ${{ steps.select.outputs.site_url }}
       smoke_flag: ${{ steps.select.outputs.smoke_flag }}
+      hosting_mode: ${{ steps.select.outputs.hosting_mode }}
       entry_script: ${{ steps.select.outputs.entry_script }}
       commit_sha: ${{ steps.select.outputs.commit_sha }}
       email_auth_enabled: ${{ steps.select.outputs.email_auth_enabled }}
@@ -190,6 +191,7 @@ jobs:
               zipName: 'landing.zip',
               siteUrl: 'https://winged-blue-lion-59.hostingersite.com',
               smokeFlag: '--landing',
+              hostingMode: 'temporary-hostinger',
             },
             student: {
               manifestApp: 'web',
@@ -197,6 +199,7 @@ jobs:
               zipName: 'student.zip',
               siteUrl: 'https://app.abrainoconscious.com',
               smokeFlag: '--app',
+              hostingMode: 'production',
             },
             admin: {
               manifestApp: 'admin',
@@ -204,6 +207,7 @@ jobs:
               zipName: 'admin.zip',
               siteUrl: 'https://admin.abrainoconscious.com',
               smokeFlag: '--admin',
+              hostingMode: 'production',
             },
           };
 
@@ -254,6 +258,7 @@ jobs:
           fs.appendFileSync(githubOut, `target=${target}\n`);
           fs.appendFileSync(githubOut, `site_url=${selected.siteUrl}\n`);
           fs.appendFileSync(githubOut, `smoke_flag=${selected.smokeFlag}\n`);
+          fs.appendFileSync(githubOut, `hosting_mode=${selected.hostingMode}\n`);
           fs.appendFileSync(githubOut, `entry_script=${versionJson.entryScript || ''}\n`);
           fs.appendFileSync(githubOut, `commit_sha=${versionJson.fullCommit || process.env.GITHUB_COMMIT_SHA}\n`);
           fs.appendFileSync(githubOut, `email_auth_enabled=${manifestFlags.emailAuthEnabled}\n`);
@@ -361,22 +366,47 @@ jobs:
             exit "$DEPLOY_STATUS"
           fi
 
+      - name: Verify Remote Origin SEO Files via SSH Checksum
+        id: origin_seo
+        if: ${{ !inputs.dry_run && steps.live_deploy.outcome == 'success' }}
+        env:
+          HOSTINGER_SSH_HOST: ${{ secrets.HOSTINGER_SSH_HOST }}
+          HOSTINGER_SSH_PORT: ${{ secrets.HOSTINGER_SSH_PORT }}
+          HOSTINGER_SSH_USER: ${{ secrets.HOSTINGER_SSH_USER }}
+          HOSTINGER_SSH_PRIVATE_KEY: ${{ secrets.HOSTINGER_SSH_PRIVATE_KEY }}
+          HOSTINGER_SSH_KNOWN_HOSTS: ${{ secrets.HOSTINGER_SSH_KNOWN_HOSTS }}
+        run: |
+          SEO_STATE_FILE="${RUNNER_TEMP}/seo-state-${{ needs.build-and-verify.outputs.target }}.txt"
+          rm -f "$SEO_STATE_FILE"
+          bash scripts/ci/hostinger-deploy.sh verify-seo \
+            --target "${{ needs.build-and-verify.outputs.target }}" \
+            --dist-dir "downloaded-artifact/dist" \
+            --seo-state-file "$SEO_STATE_FILE"
+          cat "$SEO_STATE_FILE" >> "$GITHUB_OUTPUT"
+
       - name: Run Post-Deployment Smoke Verification
         id: smoke
-        if: ${{ !inputs.dry_run && steps.live_deploy.outcome == 'success' }}
+        if: ${{ !inputs.dry_run && steps.live_deploy.outcome == 'success' && steps.origin_seo.outcome == 'success' }}
         env:
           SMOKE_TARGET: ${{ needs.build-and-verify.outputs.target }}
           SMOKE_FLAG: ${{ needs.build-and-verify.outputs.smoke_flag }}
           SMOKE_URL: ${{ needs.build-and-verify.outputs.site_url }}
+          SMOKE_HOSTING_MODE: ${{ needs.build-and-verify.outputs.hosting_mode }}
+          ORIGIN_ROBOTS_SHA256: ${{ steps.origin_seo.outputs.robots_sha256 }}
           EXPECTED_COMMIT: ${{ needs.build-and-verify.outputs.commit_sha }}
           EXPECTED_ENTRY: ${{ needs.build-and-verify.outputs.entry_script }}
           EXPECTED_EMAIL_AUTH: ${{ needs.build-and-verify.outputs.email_auth_enabled }}
           EXPECTED_PAYMENTS: ${{ needs.build-and-verify.outputs.payments_enabled }}
           EXPECTED_VIDEO_COURSES: ${{ needs.build-and-verify.outputs.video_courses_enabled }}
         run: |
+          SMOKE_WARNING_FILE="${RUNNER_TEMP}/smoke-warnings-${SMOKE_TARGET}.json"
+          rm -f "$SMOKE_WARNING_FILE"
           node scripts/smoke-test-prod.mjs \
             --target "$SMOKE_TARGET" \
             "$SMOKE_FLAG" "$SMOKE_URL" \
+            --hosting-mode "$SMOKE_HOSTING_MODE" \
+            --origin-robots-sha256 "$ORIGIN_ROBOTS_SHA256" \
+            --seo-warning-file "$SMOKE_WARNING_FILE" \
             --expected-commit "$EXPECTED_COMMIT" \
             --expected-entry "$EXPECTED_ENTRY" \
             --manifest "downloaded-artifact/release/release-manifest.json" \
@@ -384,6 +414,20 @@ jobs:
             --expected-email-auth "$EXPECTED_EMAIL_AUTH" \
             --expected-payments "$EXPECTED_PAYMENTS" \
             --expected-video-courses "$EXPECTED_VIDEO_COURSES"
+
+          if [ -s "$SMOKE_WARNING_FILE" ]; then
+            node -e '
+              const fs = require("node:fs");
+              const data = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+              const warnings = Array.isArray(data.warnings) ? data.warnings : [];
+              process.stdout.write(`seo_warning=${warnings.length > 0 ? "true" : "false"}\n`);
+              if (warnings.length > 0) {
+                console.error(`::warning title=Staging SEO Override Active (${data.landingHost || "landing"})::${warnings.join(" | ")} — Mandatory strict SEO check of https://abrainoconscious.com/robots.txt and /sitemap.xml required after DNS cutover.`);
+              }
+            ' "$SMOKE_WARNING_FILE" >> "$GITHUB_OUTPUT"
+          else
+            echo "seo_warning=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Automatic Controlled Rollback on Deployment or Smoke Failure
         if: ${{ !inputs.dry_run && failure() && steps.live_deploy.outputs.backup_dir != '' }}
@@ -406,7 +450,7 @@ jobs:
 
       - name: Prune Old Backups After Successful Verification
         id: prune_backups
-        if: ${{ !inputs.dry_run && steps.live_deploy.outcome == 'success' && steps.smoke.outcome == 'success' }}
+        if: ${{ !inputs.dry_run && steps.live_deploy.outcome == 'success' && steps.origin_seo.outcome == 'success' && steps.smoke.outcome == 'success' }}
         env:
           HOSTINGER_SSH_HOST: ${{ secrets.HOSTINGER_SSH_HOST }}
           HOSTINGER_SSH_PORT: ${{ secrets.HOSTINGER_SSH_PORT }}
@@ -425,7 +469,7 @@ jobs:
           fi
 
       - name: Publish Live Deployment Summary
-        if: ${{ !inputs.dry_run && steps.live_deploy.outcome == 'success' && steps.smoke.outcome == 'success' }}
+        if: ${{ !inputs.dry_run && steps.live_deploy.outcome == 'success' && steps.origin_seo.outcome == 'success' && steps.smoke.outcome == 'success' }}
         run: |
           {
             if [[ "${{ steps.prune_backups.outputs.prune_status }}" == "warning" ]]; then
@@ -434,6 +478,11 @@ jobs:
             else
               echo "### Hostinger Live Deployment Succeeded (\`${{ needs.build-and-verify.outputs.target }}\`)"
               echo "- **Backup Retention Cleanup:** Passed (retained up to 5 newest backups)"
+            fi
+            if [[ "${{ steps.smoke.outputs.seo_warning }}" == "true" ]]; then
+              echo "- **Staging SEO Notice:** Warning — Hostinger temporary-domain CDN (\`Server: hcdn\`) overrode \`/robots.txt\` on \`${{ needs.build-and-verify.outputs.site_url }}\`; origin \`public_html/robots.txt\` SHA-256 (\`${{ steps.origin_seo.outputs.robots_sha256 }}\`) matches build artifact. **Mandatory action:** verify strict \`https://abrainoconscious.com/robots.txt\` and \`/sitemap.xml\` with \`hosting_mode=production\` after main domain cutover."
+            else
+              echo "- **SEO Verification:** Strict check passed (\`robots.txt\` origin SHA-256 \`${{ steps.origin_seo.outputs.robots_sha256 }}\`)"
             fi
             echo "- **Live URL:** ${{ needs.build-and-verify.outputs.site_url }}"
             echo "- **Deployed Commit:** \`${{ needs.build-and-verify.outputs.commit_sha }}\`"

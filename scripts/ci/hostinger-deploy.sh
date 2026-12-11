@@ -364,15 +364,21 @@ perform_live_deploy() {
     tar -C "$dist_dir" -czf - . | ssh "${SSH_OPTS[@]}" "$SSH_DEST" "tar -xzf - -C '$stage_dir'"
   fi
 
-  local expected_index_sha expected_htaccess_sha expected_version_sha
+  local expected_index_sha expected_htaccess_sha expected_version_sha expected_robots_sha expected_sitemap_sha
   expected_index_sha="$(sha256sum "$dist_dir/index.html" | awk '{print $1}')"
   expected_htaccess_sha="$(sha256sum "$dist_dir/.htaccess" | awk '{print $1}')"
   expected_version_sha="$(sha256sum "$dist_dir/version.json" | awk '{print $1}')"
+  expected_robots_sha="$(sha256sum "$dist_dir/robots.txt" | awk '{print $1}')"
+  expected_sitemap_sha=""
+  if [[ "$TARGET_NAME" == "landing" ]]; then
+    expected_sitemap_sha="$(sha256sum "$dist_dir/sitemap.xml" | awk '{print $1}')"
+  fi
 
   log "Executing Phase 1 (assets first) + Phase 2 (atomic entry cutover)..."
   ssh "${SSH_OPTS[@]}" "$SSH_DEST" bash -s -- \
     "$REMOTE_HOME" "$REMOTE_TARGET" "$stage_dir" "$TARGET_NAME" \
-    "$expected_index_sha" "$expected_htaccess_sha" "$expected_version_sha" <<'REMOTE_CUTOVER'
+    "$expected_index_sha" "$expected_htaccess_sha" "$expected_version_sha" \
+    "$expected_robots_sha" "$expected_sitemap_sha" <<'REMOTE_CUTOVER'
 set -euo pipefail
 HOME_REAL="$1"
 TARGET_REAL="$2"
@@ -381,6 +387,8 @@ TARGET_NAME="$4"
 EXP_INDEX_SHA="$5"
 EXP_HTACCESS_SHA="$6"
 EXP_VERSION_SHA="$7"
+EXP_ROBOTS_SHA="$8"
+EXP_SITEMAP_SHA="${9:-}"
 
 hash_file() {
   if command -v sha256sum >/dev/null 2>&1; then
@@ -399,6 +407,10 @@ trap cleanup_stage EXIT
 [[ "$(hash_file "$STAGE_DIR/index.html")" == "$EXP_INDEX_SHA" ]] || { echo "Stage checksum mismatch for index.html" >&2; exit 21; }
 [[ "$(hash_file "$STAGE_DIR/.htaccess")" == "$EXP_HTACCESS_SHA" ]] || { echo "Stage checksum mismatch for .htaccess" >&2; exit 22; }
 [[ "$(hash_file "$STAGE_DIR/version.json")" == "$EXP_VERSION_SHA" ]] || { echo "Stage checksum mismatch for version.json" >&2; exit 23; }
+[[ "$(hash_file "$STAGE_DIR/robots.txt")" == "$EXP_ROBOTS_SHA" ]] || { echo "Stage checksum mismatch for robots.txt" >&2; exit 27; }
+if [[ -n "$EXP_SITEMAP_SHA" ]]; then
+  [[ "$(hash_file "$STAGE_DIR/sitemap.xml")" == "$EXP_SITEMAP_SHA" ]] || { echo "Stage checksum mismatch for sitemap.xml" >&2; exit 29; }
+fi
 
 # Phase 1: Copy hashed assets, images, icons, and auxiliary non-entry files FIRST
 # Old hashed assets in assets/ are preserved for active sessions (prune only >7 days old)
@@ -443,6 +455,10 @@ fi
 [[ "$(hash_file "$TARGET_REAL/index.html")" == "$EXP_INDEX_SHA" ]] || { echo "Live checksum mismatch for index.html" >&2; exit 24; }
 [[ "$(hash_file "$TARGET_REAL/.htaccess")" == "$EXP_HTACCESS_SHA" ]] || { echo "Live checksum mismatch for .htaccess" >&2; exit 25; }
 [[ "$(hash_file "$TARGET_REAL/version.json")" == "$EXP_VERSION_SHA" ]] || { echo "Live checksum mismatch for version.json" >&2; exit 26; }
+[[ "$(hash_file "$TARGET_REAL/robots.txt")" == "$EXP_ROBOTS_SHA" ]] || { echo "Live checksum mismatch for robots.txt" >&2; exit 28; }
+if [[ -n "$EXP_SITEMAP_SHA" ]]; then
+  [[ "$(hash_file "$TARGET_REAL/sitemap.xml")" == "$EXP_SITEMAP_SHA" ]] || { echo "Live checksum mismatch for sitemap.xml" >&2; exit 30; }
+fi
 REMOTE_CUTOVER
 
   log "Live deployment transferred and checksum-verified for $TARGET_NAME ($SITE_URL)."
@@ -623,6 +639,93 @@ REMOTE_PRUNE
   log "Retained up to $BACKUP_RETENTION_COUNT backups for $TARGET_NAME."
 }
 
+verify_remote_seo_checksums() {
+  local dist_dir="$1"
+  local seo_state_file="${2:-}"
+  [[ -d "$dist_dir" ]] || fail "Local dist directory does not exist: $dist_dir"
+  [[ -f "$dist_dir/robots.txt" ]] || fail "Missing local robots.txt in $dist_dir"
+
+  local expected_robots_sha expected_sitemap_sha
+  expected_robots_sha="$(sha256sum "$dist_dir/robots.txt" | awk '{print $1}')"
+  expected_sitemap_sha=""
+  if [[ "$TARGET_NAME" == "landing" ]]; then
+    [[ -f "$dist_dir/sitemap.xml" ]] || fail "Missing local sitemap.xml in $dist_dir"
+    expected_sitemap_sha="$(sha256sum "$dist_dir/sitemap.xml" | awk '{print $1}')"
+  fi
+
+  local seo_out
+  seo_out="$(ssh "${SSH_OPTS[@]}" "$SSH_DEST" sh -s -- \
+    "$REMOTE_TARGET" "$TARGET_NAME" "$expected_robots_sha" "$expected_sitemap_sha" <<'REMOTE_VERIFY_SEO'
+set -eu
+CDPATH=''
+unset CDPATH 2>/dev/null || true
+TARGET_REAL="${1:-}"
+TARGET_NAME="${2:-}"
+EXP_ROBOTS_SHA="${3:-}"
+EXP_SITEMAP_SHA="${4:-}"
+
+if [ -z "$TARGET_REAL" ] || [ ! -d "$TARGET_REAL" ]; then
+  printf 'Remote public_html directory missing: %s\n' "$TARGET_REAL" >&2
+  exit 41
+fi
+
+hash_file() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | awk '{print $1}'
+  else
+    printf 'Missing sha256sum or shasum on remote host\n' >&2
+    exit 42
+  fi
+}
+
+if [ ! -f "$TARGET_REAL/robots.txt" ] || [ -L "$TARGET_REAL/robots.txt" ]; then
+  printf 'Remote robots.txt missing or invalid symlink in %s\n' "$TARGET_REAL" >&2
+  exit 43
+fi
+
+ACTUAL_ROBOTS_SHA="$(hash_file "$TARGET_REAL/robots.txt")"
+if [ "$ACTUAL_ROBOTS_SHA" != "$EXP_ROBOTS_SHA" ]; then
+  printf 'Origin robots.txt SHA-256 mismatch: expected %s, got %s\n' "$EXP_ROBOTS_SHA" "$ACTUAL_ROBOTS_SHA" >&2
+  exit 44
+fi
+
+ACTUAL_SITEMAP_SHA=""
+if [ "$TARGET_NAME" = "landing" ]; then
+  if [ ! -f "$TARGET_REAL/sitemap.xml" ] || [ -L "$TARGET_REAL/sitemap.xml" ]; then
+    printf 'Remote sitemap.xml missing or invalid symlink in %s\n' "$TARGET_REAL" >&2
+    exit 45
+  fi
+  ACTUAL_SITEMAP_SHA="$(hash_file "$TARGET_REAL/sitemap.xml")"
+  if [ "$ACTUAL_SITEMAP_SHA" != "$EXP_SITEMAP_SHA" ]; then
+    printf 'Origin sitemap.xml SHA-256 mismatch: expected %s, got %s\n' "$EXP_SITEMAP_SHA" "$ACTUAL_SITEMAP_SHA" >&2
+    exit 46
+  fi
+fi
+
+printf 'ORIGIN_ROBOTS_SHA256=%s\n' "$ACTUAL_ROBOTS_SHA"
+printf 'ORIGIN_SITEMAP_SHA256=%s\n' "$ACTUAL_SITEMAP_SHA"
+REMOTE_VERIFY_SEO
+)"
+
+  local origin_robots_sha origin_sitemap_sha
+  origin_robots_sha="$(printf '%s\n' "$seo_out" | sed -n 's/^ORIGIN_ROBOTS_SHA256=//p')"
+  origin_sitemap_sha="$(printf '%s\n' "$seo_out" | sed -n 's/^ORIGIN_SITEMAP_SHA256=//p')"
+
+  [[ -n "$origin_robots_sha" ]] || fail "Remote SEO verification did not return ORIGIN_ROBOTS_SHA256."
+  log "Origin SEO checksums verified via SSH: robots.txt sha256=${origin_robots_sha}${origin_sitemap_sha:+, sitemap.xml sha256=$origin_sitemap_sha}"
+
+  if [[ -n "$seo_state_file" ]]; then
+    {
+      printf 'robots_sha256=%s\n' "$origin_robots_sha"
+      if [[ -n "$origin_sitemap_sha" ]]; then
+        printf 'sitemap_sha256=%s\n' "$origin_sitemap_sha"
+      fi
+    } > "$seo_state_file"
+  fi
+}
+
 perform_rollback() {
   local backup_dir="$1"
   [[ -n "$backup_dir" ]] || fail "Missing --backup-dir for rollback."
@@ -697,6 +800,7 @@ COMMIT_SHA="unknown"
 RUN_ID="manual"
 BACKUP_DIR_ARG=""
 BACKUP_STATE_FILE=""
+SEO_STATE_FILE=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -707,6 +811,7 @@ while [[ $# -gt 0 ]]; do
     --run-id) RUN_ID="${2:-manual}"; shift 2 ;;
     --backup-dir) BACKUP_DIR_ARG="${2:-}"; shift 2 ;;
     --backup-state-file) BACKUP_STATE_FILE="${2:-}"; shift 2 ;;
+    --seo-state-file) SEO_STATE_FILE="${2:-}"; shift 2 ;;
     *) fail "Unknown argument: $1" ;;
   esac
 done
@@ -732,6 +837,12 @@ case "$ACTION" in
     setup_ssh
     run_remote_preflight
     prune_old_backups "$BACKUP_DIR_ARG"
+    ;;
+  verify-seo)
+    verify_local_dist "$DIST_DIR"
+    setup_ssh
+    run_remote_preflight
+    verify_remote_seo_checksums "$DIST_DIR" "$SEO_STATE_FILE"
     ;;
   rollback)
     setup_ssh

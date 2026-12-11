@@ -62,8 +62,11 @@ Keep `winged-blue-lion-59.hostingersite.com` staging undisturbed until ready to 
 
 - [ ] Point DNS `A` / `CNAME` records to Hostinger (`abrainoconscious.com`, `www`, `app`, `admin`) and enable AutoSSL HTTPS certificates on all four hostnames.
 - [ ] Trigger manual **Deploy to Hostinger** GitHub Actions workflow (`deploy-hostinger.yml` remains manual-dispatch until DNS & initial deploy are verified) OR upload `release/hostinger/{landing,student,admin}.zip` carefully into each domain's `public_html` root.
-- [ ] Post-cutover live smoke validation:
-  - [ ] `pnpm smoke:prod -- --landing https://abrainoconscious.com --app https://app.abrainoconscious.com --admin https://admin.abrainoconscious.com` -> `0 failed`.
+- [ ] Switch `landing` deployment `hostingMode` in `.github/workflows/deploy-hostinger.yml` (`select` step) from `'temporary-hostinger'` to `'production'` and `ALLOWED_DOMAIN` in `scripts/ci/hostinger-deploy.sh` to `abrainoconscious.com`.
+- [ ] **Mandatory post-cutover strict SEO verification:**
+  - [ ] `pnpm smoke:prod -- --hosting-mode production --landing https://abrainoconscious.com --app https://app.abrainoconscious.com --admin https://admin.abrainoconscious.com --manifest release/hostinger/release-manifest.json` -> `0 warnings, 0 failed`.
+  - [ ] Verify `https://abrainoconscious.com/robots.txt` returns HTTP `200`, `text/plain`, `Sitemap: https://abrainoconscious.com/sitemap.xml`, `Disallow: /preview`, `Disallow: /design-system`, and NO `User-agent: Googlebot` `Disallow: /` CDN override.
+  - [ ] Verify `https://abrainoconscious.com/sitemap.xml` returns HTTP `200` XML containing canonical `https://abrainoconscious.com/` routes.
   - [ ] Verify `https://www.abrainoconscious.com/` -> `301` -> `https://abrainoconscious.com/`.
   - [ ] Verify `https://abrainoconscious.com/nonexistent-check` returns HTTP `404` with branded `404.html`.
   - [ ] Verify `https://abrainoconscious.com/.env`, `/.htaccess`, `/package.json` return HTTP `403` or `404`.
