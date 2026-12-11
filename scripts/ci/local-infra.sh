@@ -64,7 +64,7 @@ read_local_supabase_json() {
     return 1
   fi
 
-  node -e '
+  printf '%s' "$raw" | node -e '
 const raw = require("fs").readFileSync(0, "utf8");
 const data = JSON.parse(raw);
 if (!data.API_URL || !data.SERVICE_ROLE_KEY) process.exit(2);
@@ -84,7 +84,7 @@ const out = {
   anonKey: data.ANON_KEY || ""
 };
 process.stdout.write(JSON.stringify(out));
-' <<<"$raw"
+'
 }
 
 check_local_supabase_once() {
@@ -254,7 +254,7 @@ diagnose() {
     log "--- Supabase CLI status (endpoints only) ---"
     local raw
     if raw="$(supabase status -o json 2>&1)"; then
-      node -e '
+      printf '%s' "$raw" | node -e '
 try {
   const s = JSON.parse(require("fs").readFileSync(0, "utf8"));
   console.log(JSON.stringify({
@@ -267,7 +267,7 @@ try {
 } catch (err) {
   console.log("Raw non-JSON status unavailable");
 }
-' <<<"$raw" || true
+' || true
     else
       warn "supabase status exited non-zero."
     fi

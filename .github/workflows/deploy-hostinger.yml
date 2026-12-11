@@ -80,10 +80,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Validate CI/CD shell script syntax
+      - name: Validate CI/CD shell script syntax and backup pruning tests
         run: |
           bash -n scripts/ci/hostinger-deploy.sh
           bash -n scripts/ci/local-infra.sh
+          bash -n scripts/ci/test-hostinger-deploy.sh
+          bash scripts/ci/test-hostinger-deploy.sh
 
       - name: Run Lint, Domain & Schema Drift Checks
         run: pnpm lint
@@ -403,6 +405,7 @@ jobs:
           fi
 
       - name: Prune Old Backups After Successful Verification
+        id: prune_backups
         if: ${{ !inputs.dry_run && steps.live_deploy.outcome == 'success' && steps.smoke.outcome == 'success' }}
         env:
           HOSTINGER_SSH_HOST: ${{ secrets.HOSTINGER_SSH_HOST }}
@@ -411,14 +414,27 @@ jobs:
           HOSTINGER_SSH_PRIVATE_KEY: ${{ secrets.HOSTINGER_SSH_PRIVATE_KEY }}
           HOSTINGER_SSH_KNOWN_HOSTS: ${{ secrets.HOSTINGER_SSH_KNOWN_HOSTS }}
         run: |
-          bash scripts/ci/hostinger-deploy.sh prune-backups \
-            --target "${{ needs.build-and-verify.outputs.target }}"
+          if bash scripts/ci/hostinger-deploy.sh prune-backups \
+            --target "${{ needs.build-and-verify.outputs.target }}" \
+            --backup-dir "${{ steps.live_deploy.outputs.backup_dir }}"; then
+            echo "prune_status=ok" >> "$GITHUB_OUTPUT"
+          else
+            exit_code=$?
+            echo "::warning title=Backup Pruning Failed::Live deployment and smoke tests succeeded, but backup pruning exited with status ${exit_code}. Manual backup cleanup may be needed in ~/deploy-backups/${{ needs.build-and-verify.outputs.target }}."
+            echo "prune_status=warning" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Publish Live Deployment Summary
         if: ${{ !inputs.dry_run && steps.live_deploy.outcome == 'success' && steps.smoke.outcome == 'success' }}
         run: |
           {
-            echo "### Hostinger Live Deployment Succeeded (\`${{ needs.build-and-verify.outputs.target }}\`)"
+            if [[ "${{ steps.prune_backups.outputs.prune_status }}" == "warning" ]]; then
+              echo "### Hostinger Live Deployment Succeeded with Backup Maintenance Warning (\`${{ needs.build-and-verify.outputs.target }}\`)"
+              echo "- **Backup Retention Cleanup:** Warning (live site and smoke tests succeeded; inspect workflow logs)"
+            else
+              echo "### Hostinger Live Deployment Succeeded (\`${{ needs.build-and-verify.outputs.target }}\`)"
+              echo "- **Backup Retention Cleanup:** Passed (retained up to 5 newest backups)"
+            fi
             echo "- **Live URL:** ${{ needs.build-and-verify.outputs.site_url }}"
             echo "- **Deployed Commit:** \`${{ needs.build-and-verify.outputs.commit_sha }}\`"
             echo "- **Entry Asset:** \`${{ needs.build-and-verify.outputs.entry_script }}\`"

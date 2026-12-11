@@ -36,10 +36,12 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Validate CI/CD shell script syntax
+      - name: Validate CI/CD shell script syntax and backup pruning tests
         run: |
           bash -n scripts/ci/hostinger-deploy.sh
           bash -n scripts/ci/local-infra.sh
+          bash -n scripts/ci/test-hostinger-deploy.sh
+          bash scripts/ci/test-hostinger-deploy.sh
 
       - name: Run ESLint, Domain & Schema Drift Checks
         run: pnpm lint

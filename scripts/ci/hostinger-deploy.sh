@@ -449,23 +449,176 @@ REMOTE_CUTOVER
 }
 
 prune_old_backups() {
-  ssh "${SSH_OPTS[@]}" "$SSH_DEST" bash -s -- "$REMOTE_HOME" "$TARGET_NAME" "$BACKUP_RETENTION_COUNT" <<'REMOTE_PRUNE'
-set -euo pipefail
-HOME_REAL="$1"
-TARGET_NAME="$2"
-KEEP="$3"
-BACKUP_BASE="$HOME_REAL/deploy-backups/$TARGET_NAME"
+  local protected_backup="${1:-}"
+  ssh "${SSH_OPTS[@]}" "$SSH_DEST" sh -s -- "$REMOTE_HOME" "$TARGET_NAME" "$BACKUP_RETENTION_COUNT" "$protected_backup" <<'REMOTE_PRUNE'
+set -eu
+CDPATH=''
+unset CDPATH 2>/dev/null || true
+HOME_INPUT="${1:-}"
+TARGET_NAME="${2:-}"
+KEEP="${3:-5}"
+PROTECTED_INPUT="${4:-}"
 
-if [[ -d "$BACKUP_BASE" ]]; then
-  mapfile -t dirs < <(ls -1dt "$BACKUP_BASE"/*/ 2>/dev/null || true)
-  if (( ${#dirs[@]} > KEEP )); then
-    for old_dir in "${dirs[@]:KEEP}"; do
-      case "$old_dir" in
-        "$BACKUP_BASE/"*) rm -rf "$old_dir" ;;
-      esac
-    done
+case "$TARGET_NAME" in
+  landing|student|admin) ;;
+  *)
+    printf 'Refusing backup prune: unsupported target "%s"\n' "$TARGET_NAME" >&2
+    exit 1
+    ;;
+esac
+
+case "$KEEP" in
+  ''|*[!0-9]*)
+    printf 'Refusing backup prune: invalid retention count "%s"\n' "$KEEP" >&2
+    exit 1
+    ;;
+esac
+
+if [ -z "$HOME_INPUT" ] || [ ! -d "$HOME_INPUT" ]; then
+  printf 'Refusing backup prune: invalid remote home "%s"\n' "$HOME_INPUT" >&2
+  exit 1
+fi
+
+HOME_CANONICAL="$(CDPATH='' cd -- "$HOME_INPUT" 2>/dev/null && pwd -P || true)"
+if [ -z "$HOME_CANONICAL" ] || [ "$HOME_CANONICAL" = "/" ]; then
+  printf 'Refusing backup prune: cannot resolve canonical remote home "%s"\n' "$HOME_INPUT" >&2
+  exit 1
+fi
+
+BACKUP_PARENT="$HOME_CANONICAL/deploy-backups"
+BACKUP_BASE="$BACKUP_PARENT/$TARGET_NAME"
+
+if [ ! -e "$BACKUP_BASE" ] && [ ! -L "$BACKUP_BASE" ]; then
+  printf 'No backup directory present for %s (%s); nothing to prune.\n' "$TARGET_NAME" "$BACKUP_BASE"
+  exit 0
+fi
+
+if [ -L "$BACKUP_PARENT" ] || [ -L "$BACKUP_BASE" ]; then
+  printf 'Refusing backup prune: symlink detected in backup root "%s"\n' "$BACKUP_BASE" >&2
+  exit 1
+fi
+
+if [ ! -d "$BACKUP_BASE" ]; then
+  printf 'Refusing backup prune: backup path "%s" is not a directory\n' "$BACKUP_BASE" >&2
+  exit 1
+fi
+
+BACKUP_BASE_REAL="$(CDPATH='' cd -- "$BACKUP_BASE" 2>/dev/null && pwd -P || true)"
+if [ -z "$BACKUP_BASE_REAL" ]; then
+  printf 'Cannot access backup directory "%s" (check permissions)\n' "$BACKUP_BASE" >&2
+  exit 1
+fi
+
+if [ "$BACKUP_BASE_REAL" != "$HOME_CANONICAL/deploy-backups/$TARGET_NAME" ]; then
+  printf 'Refusing backup prune: canonical path mismatch (%s != %s)\n' "$BACKUP_BASE_REAL" "$HOME_CANONICAL/deploy-backups/$TARGET_NAME" >&2
+  exit 1
+fi
+
+if [ ! -r "$BACKUP_BASE_REAL" ] || [ ! -x "$BACKUP_BASE_REAL" ]; then
+  printf 'Backup directory "%s" is not readable or traversable\n' "$BACKUP_BASE_REAL" >&2
+  exit 1
+fi
+
+PROTECTED_REAL=""
+if [ -n "$PROTECTED_INPUT" ]; then
+  if [ -L "$PROTECTED_INPUT" ]; then
+    printf 'Refusing backup prune: protected backup path "%s" is a symlink\n' "$PROTECTED_INPUT" >&2
+    exit 1
+  fi
+  if [ -d "$PROTECTED_INPUT" ]; then
+    PROTECTED_REAL="$(CDPATH='' cd -- "$PROTECTED_INPUT" 2>/dev/null && pwd -P || true)"
   fi
 fi
+
+entries=""
+for candidate in "$BACKUP_BASE_REAL"/*; do
+  [ -e "$candidate" ] || [ -L "$candidate" ] || continue
+  base="${candidate##*/}"
+  case "$base" in
+    .|..|*"|"*|*"
+"*) continue ;;
+  esac
+  if [ -L "$candidate" ]; then
+    printf 'Skipping symbolic link inside backup directory: %s\n' "$candidate" >&2
+    continue
+  fi
+  if [ ! -d "$candidate" ]; then
+    continue
+  fi
+  mtime="$(stat -c '%Y' "$candidate" 2>/dev/null || stat -f '%m' "$candidate" 2>/dev/null || printf '0')"
+  case "$mtime" in
+    ''|*[!0-9]*) mtime="0" ;;
+  esac
+  if [ -z "$entries" ]; then
+    entries="${mtime}|${base}"
+  else
+    entries="${entries}
+${mtime}|${base}"
+  fi
+done
+
+if [ -z "$entries" ]; then
+  exit 0
+fi
+
+printf '%s\n' "$entries" | LC_ALL=C sort -t'|' -k1,1nr -k2,2r | {
+  kept=0
+  failed=0
+  while IFS='|' read -r _epoch base; do
+    [ -n "$base" ] || continue
+    case "$base" in
+      */*|.|..)
+        printf 'Skipping unsafe backup entry name: %s\n' "$base" >&2
+        continue
+        ;;
+    esac
+    target_path="$BACKUP_BASE_REAL/$base"
+    if [ -L "$target_path" ] || [ ! -d "$target_path" ]; then
+      continue
+    fi
+    cand_real="$(CDPATH='' cd -- "$target_path" 2>/dev/null && pwd -P || true)"
+    if [ -z "$cand_real" ]; then
+      printf 'Cannot resolve backup directory "%s" (check permissions)\n' "$target_path" >&2
+      failed=1
+      continue
+    fi
+    case "$cand_real" in
+      "$BACKUP_BASE_REAL/"?*) ;;
+      *)
+        printf 'Refusing to delete out-of-scope path: %s\n' "$cand_real" >&2
+        failed=1
+        continue
+        ;;
+    esac
+    if [ "${cand_real##*/}" != "$base" ] || [ "$cand_real" = "$HOME_CANONICAL" ]; then
+      printf 'Refusing to delete mismatched canonical backup path: %s\n' "$cand_real" >&2
+      failed=1
+      continue
+    fi
+    case "$cand_real" in
+      */domains/*|*/domains)
+        printf 'Refusing to delete domains directory: %s\n' "$cand_real" >&2
+        failed=1
+        continue
+        ;;
+    esac
+    if [ -n "$PROTECTED_REAL" ] && [ "$cand_real" = "$PROTECTED_REAL" ]; then
+      kept=$((kept + 1))
+      continue
+    fi
+    if [ "$kept" -lt "$KEEP" ]; then
+      kept=$((kept + 1))
+      continue
+    fi
+    if ! rm -rf -- "$cand_real"; then
+      printf 'Failed to remove expired backup: %s\n' "$cand_real" >&2
+      failed=1
+    fi
+  done
+  if [ "$failed" -ne 0 ]; then
+    exit 1
+  fi
+}
 REMOTE_PRUNE
   log "Retained up to $BACKUP_RETENTION_COUNT backups for $TARGET_NAME."
 }
@@ -578,7 +731,7 @@ case "$ACTION" in
   prune-backups)
     setup_ssh
     run_remote_preflight
-    prune_old_backups
+    prune_old_backups "$BACKUP_DIR_ARG"
     ;;
   rollback)
     setup_ssh
