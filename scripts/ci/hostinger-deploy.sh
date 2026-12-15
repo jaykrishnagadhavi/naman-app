@@ -30,8 +30,8 @@ resolve_target_config() {
   case "$target" in
     landing)
       TARGET_NAME="landing"
-      ALLOWED_DOMAIN="winged-blue-lion-59.hostingersite.com"
-      SITE_URL="https://winged-blue-lion-59.hostingersite.com"
+      ALLOWED_DOMAIN="abrainoconscious.com"
+      SITE_URL="https://abrainoconscious.com"
       ;;
     student)
       TARGET_NAME="student"

@@ -1,6 +1,6 @@
 # ABrainoConscious Pre-Launch Master Checklist
 
-Use this sign-off checklist (complementing [LAUNCH-CHECKLIST.md](file:///d:/codebase/naman-app/docs/LAUNCH-CHECKLIST.md)) to complete remaining remote Supabase updates, legal/DPDP compliance edits, DNS cutover from `winged-blue-lion-59.hostingersite.com` to `https://abrainoconscious.com`, and live smoke verification before opening the first free challenge.
+Use this sign-off checklist (complementing [LAUNCH-CHECKLIST.md](file:///d:/codebase/naman-app/docs/LAUNCH-CHECKLIST.md)) to complete remaining remote Supabase updates, legal/DPDP compliance edits, and live production deployment & SEO verification on `https://abrainoconscious.com` before opening the first free challenge.
 
 ---
 
@@ -56,14 +56,14 @@ Local verification has rehearsed cleanly against local Supabase (`242` pgTAP ass
 
 ---
 
-## 4. DNS Cutover & Hostinger Deployment Verification
+## 4. Production Domain & Hostinger Deployment Verification
 
-Keep `winged-blue-lion-59.hostingersite.com` staging undisturbed until ready to cut over apex DNS:
+Domain cutover from temporary staging to `https://abrainoconscious.com` is complete (`~/domains/abrainoconscious.com/public_html/`):
 
-- [ ] Point DNS `A` / `CNAME` records to Hostinger (`abrainoconscious.com`, `www`, `app`, `admin`) and enable AutoSSL HTTPS certificates on all four hostnames.
-- [ ] Trigger manual **Deploy to Hostinger** GitHub Actions workflow (`deploy-hostinger.yml` remains manual-dispatch until DNS & initial deploy are verified) OR upload `release/hostinger/{landing,student,admin}.zip` carefully into each domain's `public_html` root.
-- [ ] Switch `landing` deployment `hostingMode` in `.github/workflows/deploy-hostinger.yml` (`select` step) from `'temporary-hostinger'` to `'production'` and `ALLOWED_DOMAIN` in `scripts/ci/hostinger-deploy.sh` to `abrainoconscious.com`.
-- [ ] **Mandatory post-cutover strict SEO verification:**
+- [x] DNS `A` / `CNAME` records and AutoSSL HTTPS active on `abrainoconscious.com`, `www`, `app`, and `admin`.
+- [x] Landing CI/CD switched to `siteUrl: 'https://abrainoconscious.com'`, `hostingMode: 'production'` in `.github/workflows/deploy-hostinger.yml`, and `ALLOWED_DOMAIN="abrainoconscious.com"` in `scripts/ci/hostinger-deploy.sh`.
+- [ ] Run **Deploy to Hostinger** (`workflow_dispatch` on `main`, `target=landing`, `dry_run=true` preflight first, then `dry_run=false`) to deploy into `~/domains/abrainoconscious.com/public_html/`.
+- [ ] **Mandatory post-deploy strict SEO verification (`0 warnings, 0 failed`):**
   - [ ] `pnpm smoke:prod -- --hosting-mode production --landing https://abrainoconscious.com --app https://app.abrainoconscious.com --admin https://admin.abrainoconscious.com --manifest release/hostinger/release-manifest.json` -> `0 warnings, 0 failed`.
   - [ ] Verify `https://abrainoconscious.com/robots.txt` returns HTTP `200`, `text/plain`, `Sitemap: https://abrainoconscious.com/sitemap.xml`, `Disallow: /preview`, `Disallow: /design-system`, and NO `User-agent: Googlebot` `Disallow: /` CDN override.
   - [ ] Verify `https://abrainoconscious.com/sitemap.xml` returns HTTP `200` XML containing canonical `https://abrainoconscious.com/` routes.

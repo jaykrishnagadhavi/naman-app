@@ -13,6 +13,7 @@ import {
 } from '@abrainoconscious/ui';
 import {
   ADMIN_AUTH_STORAGE_KEY,
+  isEligibleLiveControlProgram,
   parseAuthCallbackParams,
   isRecoveryOrInviteAuthType,
 } from '@abrainoconscious/shared';
@@ -348,20 +349,33 @@ const AdminAppContent: React.FC = () => {
             title,
             scheduled_at,
             status,
-            programs (
-              title
+            programs!inner (
+              id,
+              title,
+              type,
+              status,
+              deleted_at
             )
           `)
           .eq('status', 'scheduled')
+          .is('programs.deleted_at', null)
+          .eq('programs.type', 'challenge')
+          .in('programs.status', ['published', 'live'])
           .gte('scheduled_at', now.toISOString())
-          .lte('scheduled_at', twoHoursLater.toISOString());
+          .lte('scheduled_at', twoHoursLater.toISOString())
+          .order('scheduled_at', { ascending: true });
 
-        if (!upcoming || upcoming.length === 0) {
+        const eligibleUpcoming = (upcoming || []).filter((s) => {
+          const prog = Array.isArray(s.programs) ? s.programs[0] : s.programs;
+          return isEligibleLiveControlProgram(prog);
+        });
+
+        if (eligibleUpcoming.length === 0) {
           setUpcomingWarningSession(null);
           return;
         }
 
-        const sessionIds = upcoming.map((s) => s.id);
+        const sessionIds = eligibleUpcoming.map((s) => s.id);
         const { data: links } = await supabase
           .from('session_links')
           .select('session_id, live_url, link_published_at')
@@ -369,7 +383,7 @@ const AdminAppContent: React.FC = () => {
 
         const linksMap = new Map((links || []).map((l) => [l.session_id, l]));
 
-        const missing = upcoming.find((s) => {
+        const missing = eligibleUpcoming.find((s) => {
           const l = linksMap.get(s.id);
           return !l || !l.live_url || !l.link_published_at;
         });

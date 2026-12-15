@@ -76,10 +76,10 @@ run_case_suite_with_shell() {
 
   # Case A: Missing backup directory exits 0 and preserves live domains.
   CASE_HOME="$TMP_ROOT/${SHELL_BIN}-missing"
-  mkdir -p "$CASE_HOME/domains/winged-blue-lion-59.hostingersite.com/public_html"
-  printf 'live-ok\n' > "$CASE_HOME/domains/winged-blue-lion-59.hostingersite.com/public_html/index.html"
+  mkdir -p "$CASE_HOME/domains/abrainoconscious.com/public_html"
+  printf 'live-ok\n' > "$CASE_HOME/domains/abrainoconscious.com/public_html/index.html"
   "$SHELL_BIN" "$PRUNE_SCRIPT" "$CASE_HOME" "landing" "5" "" >/dev/null
-  [ -f "$CASE_HOME/domains/winged-blue-lion-59.hostingersite.com/public_html/index.html" ]
+  [ -f "$CASE_HOME/domains/abrainoconscious.com/public_html/index.html" ]
 
   # Case B: Empty backup directory exits 0 safely.
   CASE_HOME="$TMP_ROOT/${SHELL_BIN}-empty"
@@ -106,8 +106,8 @@ run_case_suite_with_shell() {
   CASE_HOME="$TMP_ROOT/${SHELL_BIN}-eight"
   mkdir -p "$CASE_HOME/deploy-backups/landing" \
            "$CASE_HOME/deploy-backups/student/20250101T000000Z-other-target" \
-           "$CASE_HOME/domains/winged-blue-lion-59.hostingersite.com/public_html"
-  printf 'live-site\n' > "$CASE_HOME/domains/winged-blue-lion-59.hostingersite.com/public_html/index.html"
+           "$CASE_HOME/domains/abrainoconscious.com/public_html"
+  printf 'live-site\n' > "$CASE_HOME/domains/abrainoconscious.com/public_html/index.html"
   printf 'other-backup\n' > "$CASE_HOME/deploy-backups/student/20250101T000000Z-other-target/index.html"
   for i in 1 2 3 4 5 6 7 8; do
     d="$CASE_HOME/deploy-backups/landing/20261201T00000${i}Z-b${i}"
@@ -128,7 +128,7 @@ run_case_suite_with_shell() {
       exit 1
     fi
   done
-  [ -f "$CASE_HOME/domains/winged-blue-lion-59.hostingersite.com/public_html/index.html" ]
+  [ -f "$CASE_HOME/domains/abrainoconscious.com/public_html/index.html" ]
   [ -f "$CASE_HOME/deploy-backups/student/20250101T000000Z-other-target/index.html" ]
 
   # Case E: Equal timestamps still retain newest-named 5 deterministically.

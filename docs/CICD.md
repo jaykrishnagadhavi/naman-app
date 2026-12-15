@@ -32,12 +32,12 @@ flowchart LR
 
 | Target Name | Workspace Package | Built Output Dir | ZIP Archive | Live URL (Current Rollout) | Verified Hostinger Destination |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `landing` | `@abrainoconscious/landing` | `apps/landing/dist` | `release/hostinger/landing.zip` | `https://winged-blue-lion-59.hostingersite.com` | `~/domains/winged-blue-lion-59.hostingersite.com/public_html/` |
+| `landing` | `@abrainoconscious/landing` | `apps/landing/dist` | `release/hostinger/landing.zip` | `https://abrainoconscious.com` | `~/domains/abrainoconscious.com/public_html/` |
 | `student` | `@abrainoconscious/web` | `apps/web/dist` | `release/hostinger/student.zip` | `https://app.abrainoconscious.com` | `~/domains/app.abrainoconscious.com/public_html/` |
 | `admin` | `@abrainoconscious/admin` | `apps/admin/dist` | `release/hostinger/admin.zip` | `https://admin.abrainoconscious.com` | `~/domains/admin.abrainoconscious.com/public_html/` |
 
 > **Important Safeguards:**
-> - **Landing uses the temporary Hostinger domain** (`winged-blue-lion-59.hostingersite.com`). Do **not** deploy to `abrainoconscious.com` until the root domain is connected and verified on Hostinger.
+> - **Landing deploys to the production domain** (`https://abrainoconscious.com` -> `~/domains/abrainoconscious.com/public_html/`) with strict `--hosting-mode production` SEO validation (zero Hostinger temporary-domain CDN overrides tolerated).
 > - **Unrelated WordPress site:** `~/domains/lightpink-capybara-371501.hostingersite.com` lives on the same hosting account and is **explicitly blocked** in [scripts/ci/hostinger-deploy.sh](file:///d:/codebase/naman-app/scripts/ci/hostinger-deploy.sh).
 
 ---
@@ -131,7 +131,7 @@ Before any dry-run report or file mutation:
 2. **Staging Transfer:** Uploads verified `dist/` to `~/deploy-staging/<target>_<run_id>_<pid>/` using `rsync` (if installed on Hostinger) or gzip-compressed `tar` over SSH fallback, then verifies staging SHA-256 hashes of `index.html`, `.htaccess`, and `version.json`.
 3. **Phase 1 — Assets First:** Copies `assets/` and `img/` into `public_html` without deleting existing hashed assets immediately (preserving active user sessions). Aged unused hashed files in `assets/` older than 7 days are pruned after cutover.
 4. **Phase 2 — Atomic Entry File Cutover:** Copies entry files (`site.webmanifest`, `robots.txt`, `sitemap.xml`, `.htaccess`, `version.json`, and **`index.html` last**) to temporary hidden files inside `public_html` and atomically swaps each via `mv -f`, preserving `.well-known/` and server-managed files. Verifies live SHA-256 hashes match the artifact.
-5. **Post-Deploy Smoke Test (`scripts/smoke-test-prod.mjs`) & Origin SEO SHA-256 Check:** Before running Playwright HTTP/browser smoke checks, `verify-seo` verifies over SSH that the deployed `public_html/robots.txt` (all apps) and `public_html/sitemap.xml` (`landing`) SHA-256 checksums match the verified build artifact bit-for-bit. `smoke:prod` then checks HTTPS 200, no-cache `index.html` & `version.json` commit/flag metadata, JS/CSS loading & MIME types, `.htaccess` security headers & sensitive-file blocking, SPA deep-links, zero localhost/console/CSP errors, landing public/legal routes, Student/Admin strict `Disallow: /` + `X-Robots-Tag: noindex, nofollow`, and Google OAuth PKCE `redirect_to` construction without automating real Google login. While `landing` deploys to `https://winged-blue-lion-59.hostingersite.com` (`--hosting-mode temporary-hostinger`), Hostinger's `hcdn` edge proxy injects a staging `robots.txt` (`User-agent: Googlebot / Disallow: /`); because remote origin `public_html/robots.txt` SHA-256 is verified against the build artifact, that exact `hcdn` response is surfaced strictly on `winged-blue-lion-59.hostingersite.com` as a non-fatal staging SEO warning (`::warning::`) instead of triggering rollback. Any HTTP error, HTML response, missing origin checksum, unknown override, or `student`/`admin`/production override remains fatal and triggers automatic rollback.
+5. **Post-Deploy Smoke Test (`scripts/smoke-test-prod.mjs`) & Origin SEO SHA-256 Check:** Before running Playwright HTTP/browser smoke checks, `verify-seo` verifies over SSH that the deployed `public_html/robots.txt` (all apps) and `public_html/sitemap.xml` (`landing`) SHA-256 checksums match the verified build artifact bit-for-bit. `smoke:prod` runs strictly with `--hosting-mode production` across `abrainoconscious.com`, `app.abrainoconscious.com`, and `admin.abrainoconscious.com` — checking HTTPS 200, no-cache `index.html` & `version.json` commit/flag metadata, JS/CSS loading & MIME types, `.htaccess` security headers & sensitive-file blocking, SPA deep-links, zero localhost/console/CSP errors, landing public/legal routes with strict canonical URLs (`https://abrainoconscious.com/` and legal subroutes), valid XML `sitemap.xml` containing canonical URLs (zero staging/`www` URLs), strict public `robots.txt` (`Allow: /`, `Disallow: /preview`, `Disallow: /design-system`, `Sitemap: https://abrainoconscious.com/sitemap.xml`, zero `Googlebot Disallow: /` CDN overrides permitted on production), Student/Admin strict `Disallow: /` + `X-Robots-Tag: noindex, nofollow`, and Google OAuth PKCE `redirect_to` construction without automating real Google login. Any SEO warning, CDN `robots.txt` override, HTTP error, HTML response on `robots.txt`/`sitemap.xml`, or missing origin checksum fails immediately and triggers automatic rollback.
 6. **Automatic Controlled Rollback & Retention:** If file cutover or `smoke:prod` fails after backup creation, the workflow automatically executes `scripts/ci/hostinger-deploy.sh rollback --target ... --backup-dir ...` to restore `snapshot/` assets and atomically rename entry files back. After verified live deployment and `smoke:prod` pass, `prune-backups` executes via POSIX `sh` (without `/dev/fd` process substitution or `mapfile`), validates canonical backup paths, skips symlinks safely, protects the current rollback `--backup-dir`, and retains the newest **5** backups per target (never touching `domains/` or backups of other applications). If backup pruning fails after both deployment and smoke verification pass, the workflow emits a `::warning::` annotation and records a backup maintenance warning in the deployment summary rather than failing or rolling back the healthy live deployment.
 
 ---
@@ -147,7 +147,7 @@ Before any dry-run report or file mutation:
 3. Click **Run workflow**.
 4. **Expected Results:**
    - `build-and-verify` passes all lint/typecheck/unit/video/Deno/Playwright auth checks, builds all 3 apps via `pnpm release:hostinger -- --skip-tests`, and uploads `hostinger-<target>-<run_number>`.
-   - `deploy` connects via SSH, passes all 10 preflight assertions against `~/domains/winged-blue-lion-59.hostingersite.com/public_html`, reports `REMOTE_HAS_RSYNC`, current vs incoming commit SHA, and intended file transfers in the GitHub Job Summary **without modifying any file on Hostinger**.
+   - `deploy` connects via SSH, passes all 10 preflight assertions against `~/domains/abrainoconscious.com/public_html`, reports `REMOTE_HAS_RSYNC`, current vs incoming commit SHA, and intended file transfers in the GitHub Job Summary **without modifying any file on Hostinger**.
 
 ### 5.2 Run a Live Deployment (`dry_run: false`)
 1. Confirm the `dry_run: true` execution succeeded and its Job Summary shows the exact expected `Remote Target` and `Available Disk Space`.
@@ -177,18 +177,19 @@ Before any dry-run report or file mutation:
 
 ---
 
-## 7. Changing the Landing Destination After Connecting `abrainoconscious.com`
+## 7. Production Domain Cutover Verification (`abrainoconscious.com`)
 
-Once DNS points `abrainoconscious.com` to Hostinger, SSL is active, and `~/domains/abrainoconscious.com/public_html/` exists (with `~/domains/abrainoconscious.com/public_html/` replacing the temporary `winged-blue-lion-59.hostingersite.com` folder):
-1. Update the `landing` entry in **three** places cleanly:
+The production domain cutover from temporary staging (`winged-blue-lion-59.hostingersite.com`) to `abrainoconscious.com` (`~/domains/abrainoconscious.com/public_html/`) is active:
+1. Active CI/CD targets:
    - [scripts/ci/hostinger-deploy.sh](file:///d:/codebase/naman-app/scripts/ci/hostinger-deploy.sh): `ALLOWED_DOMAIN="abrainoconscious.com"` and `SITE_URL="https://abrainoconscious.com"`.
-   - [.github/workflows/deploy-hostinger.yml](file:///d:/codebase/naman-app/.github/workflows/deploy-hostinger.yml): `siteUrl: 'https://abrainoconscious.com'` and `hostingMode: 'production'` in the `select` step (switching landing from `temporary-hostinger` to strict `production` mode so zero CDN `robots.txt` overrides are ever tolerated on `abrainoconscious.com`).
-   - Ensure `abrainoconscious.com` uses its own document root (or uncomment `# RewriteRule ^(app|admin)(/|$) - [L]` in `apps/landing/public/.htaccess` if `app`/`admin` sit nested underneath).
-2. Run a `dry_run: true` deployment for `landing` first to verify `~/domains/abrainoconscious.com/public_html/` passes all 10 preflight checks, then deploy with `dry_run: false`.
-3. **Mandatory Strict Post-Cutover SEO Verification (`abrainoconscious.com`):** Confirm ALL of the following pass with **`0` warnings and `0` failures** immediately after cutover:
-   - Live workflow summary shows `SEO Verification: Strict check passed` (no temporary-domain `Staging SEO Notice` warning).
-   - `curl -sSI https://abrainoconscious.com/robots.txt` and body return HTTP `200`, `text/plain`, `Allow: /`, `Disallow: /preview`, `Disallow: /design-system`, exact `Sitemap: https://abrainoconscious.com/sitemap.xml`, and NO `User-agent: Googlebot / Disallow: /` edge override.
-   - `https://abrainoconscious.com/sitemap.xml` returns HTTP `200` XML containing `<urlset` and canonical `https://abrainoconscious.com/` URLs.
+   - [.github/workflows/deploy-hostinger.yml](file:///d:/codebase/naman-app/.github/workflows/deploy-hostinger.yml): `siteUrl: 'https://abrainoconscious.com'` and `hostingMode: 'production'` in the `select` step (temporary Hostinger CDN `robots.txt` overrides are strictly prohibited on `abrainoconscious.com`).
+   - `abrainoconscious.com` uses its own isolated document root (`~/domains/abrainoconscious.com/public_html/`), matching `app.abrainoconscious.com` and `admin.abrainoconscious.com`.
+2. Run a `dry_run: true` deployment for `landing` first after configuration changes to verify `~/domains/abrainoconscious.com/public_html/` passes all 10 preflight checks, then deploy with `dry_run: false`.
+3. **Mandatory Strict Post-Deploy SEO Verification (`abrainoconscious.com`):** Confirm ALL of the following pass with **`0` warnings and `0` failures**:
+   - Live workflow summary shows `SEO Verification: Strict check passed`.
+   - `https://abrainoconscious.com/robots.txt` returns HTTP `200`, `text/plain`, `Allow: /`, `Disallow: /preview`, `Disallow: /design-system`, exact `Sitemap: https://abrainoconscious.com/sitemap.xml`, and NO `User-agent: Googlebot / Disallow: /` edge override.
+   - `https://abrainoconscious.com/sitemap.xml` returns HTTP `200` XML containing `<urlset` and canonical `https://abrainoconscious.com/` URLs (zero staging/`www` URLs).
+   - Canonical `<link rel="canonical">` tags resolve strictly to `https://abrainoconscious.com/` and canonical legal paths (`/privacy`, `/terms`, `/refund-policy`, `/support`).
    - `https://www.abrainoconscious.com/` redirects via HTTP `301` to `https://abrainoconscious.com/` (`--test-apache-redirects`).
    - `/preview` returns `X-Robots-Tag: noindex`, while `app.abrainoconscious.com` and `admin.abrainoconscious.com` remain strictly `Disallow: /` and `X-Robots-Tag: noindex, nofollow`.
 

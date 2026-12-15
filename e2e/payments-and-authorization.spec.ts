@@ -32,6 +32,7 @@ interface ScenarioState {
   repurchaseMode?: boolean;
   repurchaseCompleted?: boolean;
   courseClosedReason?: 'deadline_passed' | 'seats_full' | 'program_ended' | null;
+  dashboardCatalogMode?: 'archived_only' | 'empty' | 'mixed_active';
   refundGatewayOutcome?:
     | 'processed_full'
     | 'processed_partial'
@@ -1128,7 +1129,201 @@ async function installMockBackend(page: Page, state: ScenarioState) {
     }
 
     // Default safe JSON fallbacks for telemetry/lists
+    if (u.pathname.includes('/rest/v1/program_sessions') && state.dashboardCatalogMode) {
+      const nowIso = new Date(Date.now() + 10 * 60000).toISOString();
+      const archivedRows = [
+        {
+          id: 'sess-arch-1',
+          program_id: 'prog-arch-1',
+          day_number: 1,
+          title: 'Archived Morning Session',
+          description: null,
+          scheduled_at: nowIso,
+          live_platform: 'zoom',
+          status: 'scheduled',
+          task_title: null,
+          task_body: null,
+          resources: [],
+          programs: {
+            id: 'prog-arch-1',
+            title: 'Archived Cohort',
+            slug: 'archived-cohort',
+            type: 'challenge',
+            status: 'archived',
+            deleted_at: null,
+          },
+        },
+        {
+          id: 'sess-del-1',
+          program_id: 'prog-del-1',
+          day_number: 1,
+          title: 'Soft Deleted Live Session',
+          description: null,
+          scheduled_at: nowIso,
+          live_platform: 'zoom',
+          status: 'live',
+          task_title: null,
+          task_body: null,
+          resources: [],
+          programs: {
+            id: 'prog-del-1',
+            title: 'Deleted Cohort',
+            slug: 'deleted-cohort',
+            type: 'challenge',
+            status: 'live',
+            deleted_at: '2026-12-10T00:00:00Z',
+          },
+        },
+        {
+          id: 'sess-comp-1',
+          program_id: 'prog-comp-1',
+          day_number: 21,
+          title: 'Completed Cohort Session',
+          description: null,
+          scheduled_at: nowIso,
+          live_platform: 'zoom',
+          status: 'scheduled',
+          task_title: null,
+          task_body: null,
+          resources: [],
+          programs: {
+            id: 'prog-comp-1',
+            title: 'Completed Cohort',
+            slug: 'completed-cohort',
+            type: 'challenge',
+            status: 'completed',
+            deleted_at: null,
+          },
+        },
+      ];
+      const liveRows =
+        state.dashboardCatalogMode === 'mixed_active'
+          ? [
+              ...archivedRows,
+              {
+                id: 'sess-live-1',
+                program_id: 'prog-live-1',
+                day_number: 1,
+                title: 'Active Morning Clarity Live',
+                description: null,
+                scheduled_at: nowIso,
+                live_platform: 'zoom',
+                status: 'scheduled',
+                task_title: null,
+                task_body: null,
+                resources: [],
+                programs: {
+                  id: 'prog-live-1',
+                  title: 'Active 21-Day Live Challenge',
+                  slug: 'active-live-challenge',
+                  type: 'challenge',
+                  status: 'live',
+                  deleted_at: null,
+                },
+              },
+            ]
+          : state.dashboardCatalogMode === 'empty'
+            ? []
+            : archivedRows;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(liveRows),
+      });
+    }
+
+    if (u.pathname.includes('/rest/v1/session_links') && state.dashboardCatalogMode) {
+      return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
+    }
+
+    if (u.pathname.includes('/rest/v1/enrollments') && state.dashboardCatalogMode) {
+      const futureIso = new Date(Date.now() + 7 * 86400000).toISOString();
+      const pastIso = new Date(Date.now() - 86400000).toISOString();
+      const rows =
+        state.dashboardCatalogMode === 'mixed_active'
+          ? [
+              { program_id: 'prog-live-1', status: 'active', access_until: null },
+              { program_id: 'prog-live-1', status: 'active', access_until: futureIso },
+              { program_id: 'prog-live-1', status: 'active', access_until: pastIso },
+            ]
+          : [];
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });
+    }
+
     if (u.pathname.includes('/rest/v1/rpc/admin_dashboard_stats')) {
+      if (state.dashboardCatalogMode === 'empty' || state.dashboardCatalogMode === 'archived_only') {
+        const isArchivedOnly = state.dashboardCatalogMode === 'archived_only';
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            programs_by_status: {
+              draft: 0,
+              published: 0,
+              live: 0,
+              completed: 0,
+              archived: isArchivedOnly ? 1 : 0,
+            },
+            active_enrolments_total: 0,
+            sessions_today: [],
+            missing_links_count: 0,
+            overall_attendance_rate: 0,
+            payment_interest_by_program: [],
+            top_programs: [],
+            needs_attention: {
+              missing_links_count: 0,
+              pending_reviews_count: 0,
+              pending_deletion_requests_count: 0,
+              blocked_students_count: 0,
+            },
+          }),
+        });
+      }
+      if (state.dashboardCatalogMode === 'mixed_active') {
+        const nowIso = new Date().toISOString();
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            programs_by_status: { draft: 0, published: 0, live: 1, completed: 0, archived: 1 },
+            active_enrolments_total: 2,
+            sessions_today: [
+              {
+                id: 'sess-live-1',
+                day_number: 1,
+                title: 'Active Morning Clarity Live',
+                scheduled_at: nowIso,
+                status: 'scheduled',
+                program_title: 'Active 21-Day Live Challenge',
+                program_slug: 'active-live-challenge',
+                program_type: 'challenge',
+                program_status: 'live',
+                has_link: false,
+                live_url: null,
+              },
+            ],
+            missing_links_count: 1,
+            overall_attendance_rate: 0,
+            payment_interest_by_program: [],
+            top_programs: [
+              {
+                program_id: 'prog-live-1',
+                title: 'Active 21-Day Live Challenge',
+                category: 'mental',
+                type: 'challenge',
+                status: 'live',
+                enrolments_count: 2,
+              },
+            ],
+            needs_attention: {
+              missing_links_count: 1,
+              pending_reviews_count: 0,
+              pending_deletion_requests_count: 0,
+              blocked_students_count: 0,
+            },
+          }),
+        });
+      }
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -1690,6 +1885,48 @@ test.describe('Razorpay Checkout, Strict Course Authorization & Admin Payments E
     await expect(notice).toHaveText(/Full refund successful\. Enrollment access revoked\./i, {
       timeout: 10000,
     });
+
+    await adminCtx.close();
+  });
+
+  test('8. Admin Studio Overview excludes archived, soft-deleted, draft, and completed sessions & renders empty state on empty catalog', async ({
+    browser,
+  }) => {
+    const state: ScenarioState = {
+      currentUserKey: 'admin',
+      studentAPurchasedCourse: false,
+      studentARefundedCourse: false,
+      dashboardCatalogMode: 'archived_only',
+      pendingCaptureMode: false,
+      createOrderPayloads: [],
+      lastOrderId: ORDER_UUID,
+    };
+
+    const adminCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const adminPage = await adminCtx.newPage();
+    await installMockBackend(adminPage, state);
+    await seedMockSession(adminPage, 'admin', 'sb-admin-auth', ADMIN_URL);
+
+    // 1. Catalogue containing only archived, deleted, and completed programmes -> widget, banner alert & overview show empty states
+    await adminPage.goto(`${ADMIN_URL}/`);
+    await expect(adminPage.getByText(/No Live Sessions Scheduled for Today/i)).toBeVisible({ timeout: 15000 });
+    await expect(adminPage.getByText(/Archived Morning Session|Soft Deleted Live Session|Completed Cohort Session/i)).toHaveCount(0);
+    await expect(adminPage.getByText(/Action Required • Session Starts in < 2 Hours/i)).toHaveCount(0);
+    await expect(adminPage.getByText(/No live cohort sessions scheduled for today/i)).toBeVisible();
+
+    // 2. Empty production catalogue -> widget & dashboard counters show clean zero/empty states
+    state.dashboardCatalogMode = 'empty';
+    await adminPage.reload();
+    await expect(adminPage.getByText(/No Live Sessions Scheduled for Today/i)).toBeVisible({ timeout: 15000 });
+    await expect(adminPage.getByText(/Action Required • Session Starts in < 2 Hours/i)).toHaveCount(0);
+    await expect(adminPage.getByText(/No live cohort sessions scheduled for today/i)).toBeVisible();
+
+    // 3. Mixed catalogue -> only the non-deleted published/live challenge and unexpired enrollments render
+    state.dashboardCatalogMode = 'mixed_active';
+    await adminPage.reload();
+    await expect(adminPage.getByText('Active Morning Clarity Live').first()).toBeVisible({ timeout: 15000 });
+    await expect(adminPage.getByText(/2 Active Enrolled Students/i)).toBeVisible();
+    await expect(adminPage.getByText(/Archived Morning Session|Soft Deleted Live Session|Completed Cohort Session/i)).toHaveCount(0);
 
     await adminCtx.close();
   });

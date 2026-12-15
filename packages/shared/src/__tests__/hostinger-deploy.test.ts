@@ -108,6 +108,30 @@ describe('Hostinger CI/CD deployment scripts and backup pruning', () => {
     expect(pruneRegressionScript).toContain('run_case_suite_with_shell sh');
   });
 
+  it('targets abrainoconscious.com with strict production SEO mode for landing while preserving student/admin targets and forbidden domain guard', () => {
+    expect(hostingerScript).toContain('ALLOWED_DOMAIN="abrainoconscious.com"');
+    expect(hostingerScript).toContain('SITE_URL="https://abrainoconscious.com"');
+    expect(hostingerScript).toContain('ALLOWED_DOMAIN="app.abrainoconscious.com"');
+    expect(hostingerScript).toContain('ALLOWED_DOMAIN="admin.abrainoconscious.com"');
+    expect(hostingerScript).toContain('FORBIDDEN_DOMAIN="lightpink-capybara-371501.hostingersite.com"');
+    expect(hostingerScript).not.toContain('winged-blue-lion-59.hostingersite.com');
+
+    expect(deployWorkflow).toMatch(
+      /landing:\s*\{[\s\S]*?siteUrl:\s*'https:\/\/abrainoconscious\.com'[\s\S]*?hostingMode:\s*'production'/
+    );
+    expect(deployWorkflow).toMatch(
+      /student:\s*\{[\s\S]*?siteUrl:\s*'https:\/\/app\.abrainoconscious\.com'[\s\S]*?hostingMode:\s*'production'/
+    );
+    expect(deployWorkflow).toMatch(
+      /admin:\s*\{[\s\S]*?siteUrl:\s*'https:\/\/admin\.abrainoconscious\.com'[\s\S]*?hostingMode:\s*'production'/
+    );
+    expect(deployWorkflow).not.toContain('winged-blue-lion-59.hostingersite.com');
+    expect(deployWorkflow).not.toContain("hostingMode: 'temporary-hostinger'");
+
+    expect(pruneRegressionScript).toContain('domains/abrainoconscious.com/public_html');
+    expect(pruneRegressionScript).not.toContain('winged-blue-lion-59.hostingersite.com');
+  });
+
   if (process.platform !== 'win32') {
     it('passes the POSIX shell REMOTE_PRUNE regression suite on Linux runners', () => {
       const output = execFileSync('sh', [TEST_HOSTINGER_DEPLOY_SH], { encoding: 'utf8' });

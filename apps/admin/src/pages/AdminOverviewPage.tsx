@@ -8,6 +8,8 @@ import {
   formatDateIST,
   formatInrFromPaise,
   formatPaise,
+  isActiveCatalogProgram,
+  isEligibleLiveControlProgram,
 } from '@abrainoconscious/shared';
 import { AdminTodaySessionWidget } from '../components/AdminTodaySessionWidget';
 import {
@@ -62,11 +64,22 @@ export const AdminOverviewPage: React.FC = () => {
     archived: 0,
   };
   const activeEnrolments = stats?.active_enrolments_total || 0;
-  const sessionsToday = stats?.sessions_today || [];
+  const sessionsToday = (stats?.sessions_today || []).filter((s: any) => {
+    if (!s.program_status && !s.program_type) return true;
+    return isEligibleLiveControlProgram({
+      type: s.program_type || 'challenge',
+      status: s.program_status || 'published',
+      deleted_at: null,
+    });
+  });
   const missingLinksCount = stats?.missing_links_count || 0;
   const attendanceRate = stats?.overall_attendance_rate || 0;
-  const paymentInterest = stats?.payment_interest_by_program || [];
-  const topPrograms = stats?.top_programs || [];
+  const paymentInterest = (stats?.payment_interest_by_program || []).filter((item: any) =>
+    item?.program_status ? isActiveCatalogProgram({ status: item.program_status, deleted_at: null }) : true
+  );
+  const topPrograms = (stats?.top_programs || []).filter((prog: any) =>
+    isActiveCatalogProgram({ status: prog?.status, deleted_at: null })
+  );
   const needsAttention = stats?.needs_attention || {
     missing_links_count: 0,
     pending_reviews_count: 0,

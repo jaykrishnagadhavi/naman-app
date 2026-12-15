@@ -16,6 +16,7 @@ import {
   extractRobotsMetadataFromFiles,
   resolveLandingVerificationConfig,
   evaluateLandingRobotsResponse,
+  evaluateLandingCanonicalUrl,
   evaluateSitemapResponse,
   evaluateRestrictedRobotsResponse,
   formatResponseDiagnostic,
@@ -214,8 +215,15 @@ describe('Landing Temporary Hostinger CDN vs Strict Production SEO Verification'
     expect(tempCfg.originRobotsSha256Verified).toBe(true);
 
     // Reject temporary mode on production, unrelated Hostinger domains, student, and admin targets
+    expect(() =>
+      resolveLandingVerificationConfig({
+        activeTargets: ['landing'],
+        landingUrl: `https://${PRODUCTION_LANDING_DOMAIN}`,
+        hostingMode: 'temporary-hostinger',
+      })
+    ).toThrow(/prohibited on production domain/);
+
     for (const badHost of [
-      `https://${PRODUCTION_LANDING_DOMAIN}`,
       'https://other-site.hostingersite.com',
       'https://lightpink-capybara-371501.hostingersite.com',
       'http://127.0.0.1:8181',
@@ -421,6 +429,57 @@ describe('Landing Temporary Hostinger CDN vs Strict Production SEO Verification'
         body: HOSTINGER_CDN_OVERRIDE,
       }).ok
     ).toBe(false);
+
+    // Reject staging or www URLs inside sitemap.xml
+    expect(
+      evaluateSitemapResponse({
+        status: 200,
+        headers: { 'content-type': 'application/xml' },
+        body: `<?xml version="1.0"?><urlset><url><loc>https://${TEMPORARY_LANDING_DOMAIN}/</loc></url><url><loc>https://abrainoconscious.com/</loc></url></urlset>`,
+      }).ok
+    ).toBe(false);
+    expect(
+      evaluateSitemapResponse({
+        status: 200,
+        headers: { 'content-type': 'application/xml' },
+        body: '<?xml version="1.0"?><urlset><url><loc>https://www.abrainoconscious.com/</loc></url><url><loc>https://abrainoconscious.com/</loc></url></urlset>',
+      }).ok
+    ).toBe(false);
+  });
+
+  it('enforces strict HTTPS canonical URLs pointing to abrainoconscious.com in production mode', () => {
+    expect(
+      evaluateLandingCanonicalUrl({
+        canonicalHref: 'https://abrainoconscious.com/',
+        routePath: '/',
+        hostingMode: 'production',
+      }).ok
+    ).toBe(true);
+
+    expect(
+      evaluateLandingCanonicalUrl({
+        canonicalHref: 'https://abrainoconscious.com/privacy',
+        routePath: '/privacy',
+        hostingMode: 'production',
+      }).ok
+    ).toBe(true);
+
+    for (const invalidCanonical of [
+      null,
+      'http://abrainoconscious.com/',
+      'https://www.abrainoconscious.com/',
+      `https://${TEMPORARY_LANDING_DOMAIN}/`,
+      'https://abrainoconscious.com/?utm_source=test',
+      'https://abrainoconscious.com/terms',
+    ]) {
+      expect(
+        evaluateLandingCanonicalUrl({
+          canonicalHref: invalidCanonical,
+          routePath: '/',
+          hostingMode: 'production',
+        }).ok
+      ).toBe(false);
+    }
   });
 
   it('extracts robotsSha256 cleanly from release metadata and runs smoke-test-prod.mjs against a local HTTP server', async () => {
@@ -598,6 +657,31 @@ describe('Landing Temporary Hostinger CDN vs Strict Production SEO Verification'
       expect(stderrCaptured).toContain('HTTP 500');
       expect(stderrCaptured).toContain('content-type="text/html"');
       expect(stderrCaptured).toContain('Origin Error');
+
+      let tempProdRejected = false;
+      try {
+        await execFile(
+          process.execPath,
+          [
+            SMOKE_SCRIPT,
+            '--target',
+            'landing',
+            '--landing',
+            'https://abrainoconscious.com',
+            '--hosting-mode',
+            'temporary-hostinger',
+            '--skip-browser',
+            '--version-json',
+            versionPath,
+          ],
+          { encoding: 'utf8' }
+        );
+      } catch (err: unknown) {
+        tempProdRejected = true;
+        const e = err as { stderr?: string };
+        expect(String(e.stderr || '')).toContain('prohibited on production domain');
+      }
+      expect(tempProdRejected).toBe(true);
     } finally {
       server.close();
       fs.rmSync(tmpDir, { recursive: true, force: true });

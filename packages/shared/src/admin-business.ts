@@ -417,11 +417,13 @@ export async function fetchAdminAttendanceReport(
   }
 
   // Fallback calculation
+  const nowIso = new Date().toISOString();
   const { count: totalEnrolled } = await supabase
     .from('enrollments')
     .select('*', { count: 'exact', head: true })
     .eq('program_id', params.programId)
-    .eq('status', 'active');
+    .eq('status', 'active')
+    .or(`access_until.is.null,access_until.gt.${nowIso}`);
 
   const { data: sessions } = await supabase
     .from('program_sessions')
@@ -462,6 +464,211 @@ export async function fetchAdminAttendanceReport(
   };
 }
 
+export const ELIGIBLE_LIVE_CONTROL_PROGRAM_STATUSES = ['published', 'live'] as const;
+
+export interface LiveControlProgramRef {
+  id?: string;
+  title?: string | null;
+  slug?: string | null;
+  type?: string | null;
+  status?: string | null;
+  deleted_at?: string | null;
+}
+
+export interface AdminTodaySessionItem {
+  id: string;
+  program_id: string;
+  program_title: string;
+  program_slug: string;
+  day_number: number;
+  title: string;
+  description: string | null;
+  scheduled_at: string;
+  live_platform: 'zoom' | 'meet' | 'youtube' | 'other';
+  status: 'scheduled' | 'live' | 'ended';
+  task_title: string | null;
+  task_body: string | null;
+  resources: Array<{ title: string; url: string }>;
+  live_url: string | null;
+  recording_url: string | null;
+  link_published_at: string | null;
+  recording_visible: boolean;
+  enrolled_count: number;
+}
+
+export function isActiveCatalogProgram(prog?: LiveControlProgramRef | null): boolean {
+  if (!prog) return false;
+  if (prog.deleted_at !== null && prog.deleted_at !== undefined) return false;
+  return prog.status === 'published' || prog.status === 'live';
+}
+
+export function isEligibleLiveControlProgram(prog?: LiveControlProgramRef | null): boolean {
+  return isActiveCatalogProgram(prog) && prog?.type === 'challenge';
+}
+
+export function isValidActiveEnrollment(
+  enrollment?: { status?: string | null; access_until?: string | null } | null,
+  now = new Date()
+): boolean {
+  if (!enrollment || enrollment.status !== 'active') return false;
+  if (!enrollment.access_until) return true;
+  const expiresAt = new Date(enrollment.access_until).getTime();
+  return Number.isFinite(expiresAt) && expiresAt > now.getTime();
+}
+
+function getISTDateKey(value: Date | string): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+  }).format(value instanceof Date ? value : new Date(value));
+}
+
+export function selectAdminLiveControlSessions(
+  sessionRows: any[],
+  options: {
+    linksMap?: Map<string, any>;
+    enrollmentMap?: Map<string, number>;
+    now?: Date;
+  } = {}
+): AdminTodaySessionItem[] {
+  const { linksMap = new Map(), enrollmentMap = new Map(), now = new Date() } = options;
+
+  const eligibleRows = (sessionRows || []).filter((row) => {
+    const prog = Array.isArray(row?.programs) ? row.programs[0] : row?.programs;
+    return isEligibleLiveControlProgram(prog);
+  });
+
+  if (eligibleRows.length === 0) {
+    return [];
+  }
+
+  const formatted: AdminTodaySessionItem[] = eligibleRows.map((row) => {
+    const link = linksMap.get(row.id);
+    const prog = Array.isArray(row.programs) ? row.programs[0] : row.programs;
+    return {
+      id: row.id,
+      program_id: row.program_id,
+      program_title: prog?.title || 'Challenge Program',
+      program_slug: prog?.slug || '',
+      day_number: row.day_number,
+      title: row.title,
+      description: row.description,
+      scheduled_at: row.scheduled_at,
+      live_platform: row.live_platform,
+      status: row.status,
+      task_title: row.task_title,
+      task_body: row.task_body,
+      resources: Array.isArray(row.resources) ? row.resources : [],
+      live_url: link?.live_url || null,
+      recording_url: link?.recording_url || null,
+      link_published_at: link?.link_published_at || null,
+      recording_visible: link?.recording_visible ?? false,
+      enrolled_count: enrollmentMap.get(row.program_id) || 0,
+    };
+  });
+
+  const istDateStr = getISTDateKey(now);
+  const todaySessions = formatted.filter((s) => {
+    return getISTDateKey(s.scheduled_at) === istDateStr || s.status === 'live';
+  });
+
+  if (todaySessions.length > 0) {
+    return todaySessions;
+  }
+
+  // Fallback strictly selects future non-ended sessions of eligible published/live challenges
+  const nowMs = now.getTime();
+  return formatted
+    .filter((s) => s.status !== 'ended' && new Date(s.scheduled_at).getTime() >= nowMs)
+    .slice(0, 3);
+}
+
+/**
+ * Fetch today's or nearest upcoming live-control sessions strictly for non-deleted
+ * published or live challenge programmes and count valid unexpired active enrollments.
+ */
+export async function fetchAdminLiveControlSessions(
+  supabase: SupabaseClient,
+  params: { programId?: string; now?: Date } = {}
+): Promise<AdminTodaySessionItem[]> {
+  const now = params.now || new Date();
+
+  let query = supabase
+    .from('program_sessions')
+    .select(`
+      id,
+      program_id,
+      day_number,
+      title,
+      description,
+      scheduled_at,
+      live_platform,
+      status,
+      task_title,
+      task_body,
+      resources,
+      programs!inner (
+        id,
+        title,
+        slug,
+        type,
+        status,
+        deleted_at
+      )
+    `)
+    .is('programs.deleted_at', null)
+    .eq('programs.type', 'challenge')
+    .in('programs.status', ['published', 'live'])
+    .order('scheduled_at', { ascending: true });
+
+  if (params.programId) {
+    query = query.eq('program_id', params.programId);
+  }
+
+  const { data: sessionRows, error: fetchErr } = await query;
+  if (fetchErr) throw fetchErr;
+
+  const eligibleRows = (sessionRows || []).filter((row: any) => {
+    const prog = Array.isArray(row?.programs) ? row.programs[0] : row?.programs;
+    return isEligibleLiveControlProgram(prog);
+  });
+
+  if (eligibleRows.length === 0) {
+    return [];
+  }
+
+  const sessionIds = eligibleRows.map((s: any) => s.id);
+  const { data: linksRows, error: linksErr } = await supabase
+    .from('session_links')
+    .select('*')
+    .in('session_id', sessionIds);
+  if (linksErr) throw linksErr;
+
+  const linksMap = new Map((linksRows || []).map((l: any) => [l.session_id, l]));
+
+  const programIds = Array.from(new Set(eligibleRows.map((s: any) => s.program_id)));
+  const nowIso = now.toISOString();
+  const { data: enrollmentRows, error: enrollErr } = await supabase
+    .from('enrollments')
+    .select('program_id, status, access_until')
+    .eq('status', 'active')
+    .in('program_id', programIds)
+    .or(`access_until.is.null,access_until.gt.${nowIso}`);
+  if (enrollErr) throw enrollErr;
+
+  const enrollmentMap = new Map<string, number>();
+  for (const enr of enrollmentRows || []) {
+    if (isValidActiveEnrollment(enr, now)) {
+      enrollmentMap.set(enr.program_id, (enrollmentMap.get(enr.program_id) || 0) + 1);
+    }
+  }
+
+  return selectAdminLiveControlSessions(eligibleRows, {
+    linksMap,
+    enrollmentMap,
+    now,
+  });
+}
+
 /**
  * Fetch real admin dashboard overview statistics
  */
@@ -480,10 +687,13 @@ export async function fetchAdminDashboardStats(
     // Fall back to direct queries
   }
 
-  // Fallback: Real queries
+  // Fallback: Real queries strictly aligned with RPC rules
+  const now = new Date();
+  const nowIso = now.toISOString();
+
   const { data: programs } = await supabase
     .from('programs')
-    .select('id, status, title, category, type, price_paise')
+    .select('id, status, title, category, type, price_paise, deleted_at, created_at')
     .is('deleted_at', null);
 
   const statusMap = { draft: 0, published: 0, live: 0, completed: 0, archived: 0 };
@@ -493,19 +703,48 @@ export async function fetchAdminDashboardStats(
     }
   });
 
-  const { count: activeEnrolments } = await supabase
-    .from('enrollments')
-    .select('*', { count: 'exact', head: true })
-    .eq('status', 'active');
+  const activePrograms = (programs || []).filter((p: any) => isActiveCatalogProgram(p));
+  const activeProgramIds = new Set(activePrograms.map((p: any) => p.id));
+
+  let activeEnrolmentsCount = 0;
+  const perProgramEnrollments = new Map<string, number>();
+  if (activeProgramIds.size > 0) {
+    const { data: enrolmentRows } = await supabase
+      .from('enrollments')
+      .select('program_id, status, access_until')
+      .eq('status', 'active')
+      .in('program_id', Array.from(activeProgramIds))
+      .or(`access_until.is.null,access_until.gt.${nowIso}`);
+
+    for (const enr of enrolmentRows || []) {
+      if (activeProgramIds.has(enr.program_id) && isValidActiveEnrollment(enr, now)) {
+        activeEnrolmentsCount++;
+        perProgramEnrollments.set(
+          enr.program_id,
+          (perProgramEnrollments.get(enr.program_id) || 0) + 1
+        );
+      }
+    }
+  }
 
   const { data: interestList } = await supabase
     .from('payment_interest')
-    .select('program_id, programs(title)');
+    .select('program_id, programs(title, status, deleted_at, type, price_paise)');
 
-  const interestMap = new Map<string, { program_title: string; count: number }>();
+  const interestMap = new Map<
+    string,
+    { program_title: string; program_type: string; price_paise: number; count: number }
+  >();
   (interestList || []).forEach((item: any) => {
-    const title = (item.programs as any)?.title || 'Program';
-    const existing = interestMap.get(item.program_id) || { program_title: title, count: 0 };
+    const prog = Array.isArray(item.programs) ? item.programs[0] : item.programs;
+    if (!isActiveCatalogProgram(prog)) return;
+    const title = prog?.title || 'Program';
+    const existing = interestMap.get(item.program_id) || {
+      program_title: title,
+      program_type: prog?.type || 'program',
+      price_paise: prog?.price_paise || 0,
+      count: 0,
+    };
     existing.count++;
     interestMap.set(item.program_id, existing);
   });
@@ -513,6 +752,8 @@ export async function fetchAdminDashboardStats(
   const paymentInterest = Array.from(interestMap.entries()).map(([program_id, data]) => ({
     program_id,
     program_title: data.program_title,
+    program_type: data.program_type,
+    price_paise: data.price_paise,
     count: data.count,
   }));
 
@@ -531,23 +772,28 @@ export async function fetchAdminDashboardStats(
     .select('*', { count: 'exact', head: true })
     .eq('status', 'pending');
 
-  return {
-    programs_by_status: statusMap,
-    signups_chart: [],
-    enrolments_chart: [],
-    active_enrolments_total: activeEnrolments || 0,
-    sessions_today: [],
-    missing_links_count: 0,
-    overall_attendance_rate: 0,
-    payment_interest_by_program: paymentInterest,
-    top_programs: (programs || []).slice(0, 5).map((p: any) => ({
+  const topPrograms = activePrograms
+    .map((p: any) => ({
       program_id: p.id,
       title: p.title,
       category: p.category,
       type: p.type,
       status: p.status,
-      enrolments_count: 0,
-    })),
+      enrolments_count: perProgramEnrollments.get(p.id) || 0,
+    }))
+    .sort((a: any, b: any) => b.enrolments_count - a.enrolments_count)
+    .slice(0, 5);
+
+  return {
+    programs_by_status: statusMap,
+    signups_chart: [],
+    enrolments_chart: [],
+    active_enrolments_total: activeEnrolmentsCount,
+    sessions_today: [],
+    missing_links_count: 0,
+    overall_attendance_rate: 0,
+    payment_interest_by_program: paymentInterest,
+    top_programs: topPrograms,
     needs_attention: {
       missing_links_count: 0,
       pending_reviews_count: reviewsCount || 0,

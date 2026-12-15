@@ -189,9 +189,9 @@ jobs:
               manifestApp: 'landing',
               distDir: 'apps/landing/dist',
               zipName: 'landing.zip',
-              siteUrl: 'https://winged-blue-lion-59.hostingersite.com',
+              siteUrl: 'https://abrainoconscious.com',
               smokeFlag: '--landing',
-              hostingMode: 'temporary-hostinger',
+              hostingMode: 'production',
             },
             student: {
               manifestApp: 'web',

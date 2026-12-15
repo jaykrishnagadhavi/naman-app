@@ -258,11 +258,13 @@ export const AdminAnnouncementsPage: React.FC = () => {
         .map((r) => r.program_id)
         .filter((id): id is string => Boolean(id));
 
+      const nowIso = new Date().toISOString();
       const { data: enrRows } = await supabase
         .from('enrollments')
         .select('program_id')
         .eq('status', 'active')
-        .in('program_id', programIds);
+        .in('program_id', programIds)
+        .or(`access_until.is.null,access_until.gt.${nowIso}`);
 
       const programEnrMap = new Map<string, number>();
       for (const enr of enrRows || []) {

@@ -28,35 +28,18 @@ import {
   Button,
 } from '@abrainoconscious/ui';
 import {
+  fetchAdminLiveControlSessions,
   formatIST,
   validateLiveUrl,
   detectLivePlatform,
   isSessionStartingSoonWithoutLink,
   isAccountSuspendedError,
+  type AdminTodaySessionItem,
   type AppErrorDetails,
   extractAppError,
 } from '@abrainoconscious/shared';
 
-export interface TodaySessionData {
-  id: string;
-  program_id: string;
-  program_title: string;
-  program_slug: string;
-  day_number: number;
-  title: string;
-  description: string | null;
-  scheduled_at: string;
-  live_platform: 'zoom' | 'meet' | 'youtube' | 'other';
-  status: 'scheduled' | 'live' | 'ended';
-  task_title: string | null;
-  task_body: string | null;
-  resources: Array<{ title: string; url: string }>;
-  live_url: string | null;
-  recording_url: string | null;
-  link_published_at: string | null;
-  recording_visible: boolean;
-  enrolled_count: number;
-}
+export type TodaySessionData = AdminTodaySessionItem;
 
 export interface AdminTodaySessionWidgetProps {
   programId?: string; // If provided, limits to this program; otherwise shows today's active challenge sessions
@@ -93,119 +76,24 @@ export const AdminTodaySessionWidget: React.FC<AdminTodaySessionWidgetProps> = (
   // Student Preview modal state
   const [showStudentPreview, setShowStudentPreview] = useState(false);
 
-  // Fetch today's sessions
+  // Fetch today's or upcoming live-control sessions for non-deleted published/live challenges
   const fetchTodaySessions = useCallback(async () => {
     try {
       setLoading(true);
       setError(null);
 
-      // Query challenges
-      let query = supabase
-        .from('program_sessions')
-        .select(`
-          id,
-          program_id,
-          day_number,
-          title,
-          description,
-          scheduled_at,
-          live_platform,
-          status,
-          task_title,
-          task_body,
-          resources,
-          programs!inner (
-            id,
-            title,
-            slug,
-            type,
-            status
-          )
-        `)
-        .order('scheduled_at', { ascending: true });
-
-      if (programId) {
-        query = query.eq('program_id', programId);
-      }
-
-      const { data: sessionRows, error: fetchErr } = await query;
-      if (fetchErr) throw fetchErr;
-
-      if (!sessionRows || sessionRows.length === 0) {
-        setSessions([]);
-        setLoading(false);
-        return;
-      }
-
-      // Filter for today's sessions or nearest upcoming live session
-      // In IST, "today" covers from start of today to end of today in IST
-      const now = new Date();
-      const istDateStr = new Intl.DateTimeFormat('en-CA', {
-        timeZone: 'Asia/Kolkata',
-      }).format(now); // YYYY-MM-DD
-
-      // Fetch links for these sessions
-      const sessionIds = sessionRows.map((s) => s.id);
-      const { data: linksRows } = await supabase
-        .from('session_links')
-        .select('*')
-        .in('session_id', sessionIds);
-
-      const linksMap = new Map((linksRows || []).map((l) => [l.session_id, l]));
-
-      // Fetch enrollment count per program
-      const programIds = Array.from(new Set(sessionRows.map((s) => s.program_id)));
-      const { data: enrollmentCounts } = await supabase
-        .from('enrollments')
-        .select('program_id')
-        .eq('status', 'active')
-        .in('program_id', programIds);
-
-      const enrollmentMap = new Map<string, number>();
-      for (const enr of enrollmentCounts || []) {
-        enrollmentMap.set(enr.program_id, (enrollmentMap.get(enr.program_id) || 0) + 1);
-      }
-
-      const formatted: TodaySessionData[] = sessionRows.map((row) => {
-        const link = linksMap.get(row.id);
-        const prog = Array.isArray(row.programs) ? row.programs[0] : row.programs;
-        return {
-          id: row.id,
-          program_id: row.program_id,
-          program_title: prog?.title || 'Challenge Program',
-          program_slug: prog?.slug || '',
-          day_number: row.day_number,
-          title: row.title,
-          description: row.description,
-          scheduled_at: row.scheduled_at,
-          live_platform: row.live_platform,
-          status: row.status,
-          task_title: row.task_title,
-          task_body: row.task_body,
-          resources: Array.isArray(row.resources) ? (row.resources as any) : [],
-          live_url: link?.live_url || null,
-          recording_url: link?.recording_url || null,
-          link_published_at: link?.link_published_at || null,
-          recording_visible: link?.recording_visible ?? false,
-          enrolled_count: enrollmentMap.get(row.program_id) || 0,
-        };
+      const finalSessions = await fetchAdminLiveControlSessions(supabase, {
+        programId,
       });
-
-      // Filter for sessions matching today in IST, or the next scheduled/live session
-      const todaySessions = formatted.filter((s) => {
-        const sessionDateIST = new Intl.DateTimeFormat('en-CA', {
-          timeZone: 'Asia/Kolkata',
-        }).format(new Date(s.scheduled_at));
-        return sessionDateIST === istDateStr || s.status === 'live';
-      });
-
-      // If no session matches today exactly, fall back to the closest scheduled upcoming session
-      const finalSessions = todaySessions.length > 0 ? todaySessions : formatted.slice(0, 3);
 
       setSessions(finalSessions);
-      if (finalSessions.length > 0 && !selectedSessionId) {
-        setSelectedSessionId(finalSessions[0].id);
-        setLinkInput(finalSessions[0].live_url || '');
+      if (finalSessions.length === 0) {
+        setSelectedSessionId(null);
+        setLinkInput('');
+      } else {
+        setSelectedSessionId((prev) =>
+          prev && finalSessions.some((s) => s.id === prev) ? prev : finalSessions[0].id
+        );
       }
     } catch (err) {
       console.error('Failed to load today sessions:', err);
@@ -213,13 +101,13 @@ export const AdminTodaySessionWidget: React.FC<AdminTodaySessionWidgetProps> = (
     } finally {
       setLoading(false);
     }
-  }, [supabase, programId, selectedSessionId]);
+  }, [supabase, programId]);
 
   useEffect(() => {
     fetchTodaySessions();
   }, [fetchTodaySessions]);
 
-  // Realtime subscription on program_sessions and session_links
+  // Realtime subscription on program_sessions, session_links, programs, and enrollments
   useEffect(() => {
     const channel = supabase
       .channel('admin-today-sessions-channel')
@@ -233,6 +121,20 @@ export const AdminTodaySessionWidget: React.FC<AdminTodaySessionWidgetProps> = (
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'session_links' },
+        () => {
+          fetchTodaySessions();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'programs' },
+        () => {
+          fetchTodaySessions();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'enrollments' },
         () => {
           fetchTodaySessions();
         }

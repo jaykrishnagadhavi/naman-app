@@ -90,6 +90,13 @@ export function evaluateLandingRobotsResponse(input: {
   originRobotsSha256Verified?: boolean;
 }): RobotsEvaluationResult;
 
+export function evaluateLandingCanonicalUrl(input: {
+  canonicalHref: string | null | undefined;
+  routePath?: string;
+  hostingMode?: string;
+  pageUrl?: string;
+}): { ok: boolean; message: string; detail: string };
+
 export function evaluateSitemapResponse(input: {
   status: number;
   headers?: Record<string, unknown>;

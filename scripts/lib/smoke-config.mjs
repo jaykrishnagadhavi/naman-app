@@ -510,6 +510,11 @@ export function resolveLandingVerificationConfig({
   }
 
   if (normalizedMode === 'temporary-hostinger') {
+    if (hostname === PRODUCTION_LANDING_DOMAIN) {
+      throw new Error(
+        `Temporary-domain exception is strictly prohibited on production domain "${PRODUCTION_LANDING_DOMAIN}".`
+      );
+    }
     if (hostname !== TEMPORARY_LANDING_DOMAIN) {
       throw new Error(
         `Temporary-domain mode is strictly restricted to "${TEMPORARY_LANDING_DOMAIN}"; refusing host "${hostname}".`
@@ -682,21 +687,112 @@ export function evaluateLandingRobotsResponse({
 }
 
 /**
+ * Strictly validates landing canonical URL tags on production and public routes.
+ */
+export function evaluateLandingCanonicalUrl({
+  canonicalHref,
+  routePath = '/',
+  hostingMode = 'production',
+  pageUrl = '',
+}) {
+  const raw = String(canonicalHref || '').trim();
+  if (!raw) {
+    return {
+      ok: false,
+      message: `Landing ${routePath} missing <link rel="canonical"> tag`,
+      detail: `pageUrl=${pageUrl} canonical=null`,
+    };
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return {
+      ok: false,
+      message: `Landing ${routePath} rendered malformed canonical URL`,
+      detail: `canonical=${raw}`,
+    };
+  }
+
+  const canonicalHost = parsed.hostname.toLowerCase();
+  if (parsed.protocol !== 'https:') {
+    return {
+      ok: false,
+      message: `Landing ${routePath} canonical URL must use HTTPS`,
+      detail: `canonical=${raw}`,
+    };
+  }
+  if (
+    canonicalHost === TEMPORARY_LANDING_DOMAIN ||
+    canonicalHost === `www.${PRODUCTION_LANDING_DOMAIN}`
+  ) {
+    return {
+      ok: false,
+      message: `Landing ${routePath} canonical URL must not target staging or www host`,
+      detail: `canonical=${raw}`,
+    };
+  }
+  if (
+    String(hostingMode || 'production').trim().toLowerCase() === 'production' &&
+    canonicalHost !== PRODUCTION_LANDING_DOMAIN
+  ) {
+    return {
+      ok: false,
+      message: `Landing ${routePath} canonical URL must point to ${PRODUCTION_LANDING_DOMAIN}`,
+      detail: `canonical=${raw}`,
+    };
+  }
+  if (parsed.search || parsed.hash) {
+    return {
+      ok: false,
+      message: `Landing ${routePath} canonical URL must not contain query params or fragments`,
+      detail: `canonical=${raw}`,
+    };
+  }
+
+  const expectedPath = routePath === '/' ? '/' : routePath.replace(/\/$/, '');
+  if (parsed.pathname !== expectedPath) {
+    return {
+      ok: false,
+      message: `Landing ${routePath} canonical path mismatch (expected ${expectedPath})`,
+      detail: `canonical=${raw}`,
+    };
+  }
+
+  return {
+    ok: true,
+    message: `Landing ${routePath} canonical URL valid (${raw})`,
+    detail: `canonical=${raw}`,
+  };
+}
+
+/**
  * Evaluates landing /sitemap.xml response strictly (must stay canonical even on staging).
  */
 export function evaluateSitemapResponse({ status, headers = {}, body = '' }) {
   const detail = formatResponseDiagnostic({ status, headers, body });
+  const rawBody = String(body || '');
   const contentType = String(headers['content-type'] || headers['Content-Type'] || '').trim();
   const isXmlMime = /xml/i.test(contentType);
-  const hasUrlset = String(body || '').includes('<urlset');
-  const hasCanonicalDomain = String(body || '').includes(`https://${PRODUCTION_LANDING_DOMAIN}/`);
+  const hasUrlset = rawBody.includes('<urlset');
+  const hasCanonicalDomain = rawBody.includes(`https://${PRODUCTION_LANDING_DOMAIN}/`);
+  const hasForbiddenDomain =
+    rawBody.includes(TEMPORARY_LANDING_DOMAIN) ||
+    rawBody.includes(`https://www.${PRODUCTION_LANDING_DOMAIN}`);
 
-  if (status === 200 && isXmlMime && !hasHtmlMarkers(body) && hasUrlset && hasCanonicalDomain) {
+  if (
+    status === 200 &&
+    isXmlMime &&
+    !hasHtmlMarkers(rawBody) &&
+    hasUrlset &&
+    hasCanonicalDomain &&
+    !hasForbiddenDomain
+  ) {
     return {
       ok: true,
       message: 'landing /sitemap.xml valid XML',
       detail,
-
     };
   }
 

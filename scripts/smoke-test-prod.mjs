@@ -3,14 +3,14 @@
  * scripts/smoke-test-prod.mjs
  *
  * Non-destructive production or Apache Docker smoke verifier for ABrainoConscious static apps:
- *  - landing (https://abrainoconscious.com or temporary https://winged-blue-lion-59.hostingersite.com)
+ *  - landing (https://abrainoconscious.com)
  *  - student app (https://app.abrainoconscious.com)
  *  - admin studio (https://admin.abrainoconscious.com)
  *
  * Supports checking all three sites together or an individual deployment target (--target landing|student|admin).
  *
  * Usage:
- *   pnpm smoke:prod -- --target landing --landing https://winged-blue-lion-59.hostingersite.com --expected-commit <sha> --manifest release/hostinger/release-manifest.json
+ *   pnpm smoke:prod -- --target landing --landing https://abrainoconscious.com --hosting-mode production --expected-commit <sha> --manifest release/hostinger/release-manifest.json
  *   pnpm smoke:prod -- --target student --app https://app.abrainoconscious.com --expected-commit <sha> --manifest downloaded-artifact/release/release-manifest.json
  *   pnpm smoke:prod -- --target admin --admin https://admin.abrainoconscious.com --expected-commit <sha> --expected-email-auth true --expected-payments false --expected-video-courses false
  *   pnpm smoke:prod -- --landing http://127.0.0.1:8181 --app http://127.0.0.1:8182 --admin http://127.0.0.1:8183 --allow-http --test-apache-redirects --manifest release/hostinger/release-manifest.json
@@ -27,6 +27,7 @@ import {
   extractRobotsMetadataFromFiles,
   resolveLandingVerificationConfig,
   evaluateLandingRobotsResponse,
+  evaluateLandingCanonicalUrl,
   evaluateSitemapResponse,
   evaluateRestrictedRobotsResponse,
   formatResponseDiagnostic,
@@ -526,11 +527,20 @@ async function runBrowserChecks(runner, opts, activeTargets, expectedFlagsByTarg
         );
         const h1 = await page.locator('h1').first().textContent();
         runner.assert(Boolean(h1 && h1.trim().length > 5), 'Landing renders hero heading');
+        await page.locator('link[rel="canonical"]').waitFor({ state: 'attached', timeout: 5000 }).catch(() => {});
         const canonicalHref = await page.locator('link[rel="canonical"]').getAttribute('href').catch(() => null);
+        const canonicalEval = evaluateLandingCanonicalUrl({
+          canonicalHref,
+          routePath: '/',
+          hostingMode: landingConfig.hostingMode,
+          pageUrl: page.url(),
+        });
+        runner.assert(canonicalEval.ok, canonicalEval.message, canonicalEval.detail);
+        const metaRobots = await page.locator('meta[name="robots"]').getAttribute('content').catch(() => null);
         runner.assert(
-          Boolean(canonicalHref && canonicalHref.startsWith('https://')),
-          'Landing renders valid HTTPS canonical link tag',
-          `canonical=${canonicalHref}`
+          !metaRobots || !/noindex/i.test(metaRobots),
+          'Landing / is indexable (no noindex meta robots tag)',
+          `metaRobots=${metaRobots}`
         );
         const html = await page.content();
         runner.assert(
@@ -544,6 +554,15 @@ async function runBrowserChecks(runner, opts, activeTargets, expectedFlagsByTarg
           await page.locator('body').waitFor({ state: 'visible' });
           const text = await page.locator('body').innerText();
           runner.assert(text.length > 80, `Landing ${routePath} renders content cleanly`);
+          await page.locator('link[rel="canonical"]').waitFor({ state: 'attached', timeout: 5000 }).catch(() => {});
+          const routeCanonical = await page.locator('link[rel="canonical"]').getAttribute('href').catch(() => null);
+          const routeCanonicalEval = evaluateLandingCanonicalUrl({
+            canonicalHref: routeCanonical,
+            routePath,
+            hostingMode: landingConfig.hostingMode,
+            pageUrl: page.url(),
+          });
+          runner.assert(routeCanonicalEval.ok, routeCanonicalEval.message, routeCanonicalEval.detail);
         });
       }
     }
@@ -908,6 +927,14 @@ async function main() {
 
   if (!opts.skipBrowser) {
     await runBrowserChecks(runner, opts, activeTargets, expectedFlagsByTarget);
+  }
+
+  if (activeTargets.includes('landing') && landingConfig.hostingMode === 'production') {
+    runner.assert(
+      !landingRobotsEval?.warning && runner.warned === 0,
+      'Strict production SEO mode permits zero Hostinger temporary-domain warnings',
+      runner.warnings.join(' | ')
+    );
   }
 
   if (opts.seoWarningFile) {

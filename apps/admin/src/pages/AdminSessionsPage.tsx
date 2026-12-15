@@ -154,7 +154,11 @@ export const AdminSessionsPage: React.FC = () => {
 
         const urlProgramId = searchParams.get('program');
         const matched = list.find((c) => c.id === urlProgramId);
-        const activeProg = matched || (list.length > 0 ? list[0] : null);
+        const preferred =
+          list.find((c) => c.status === 'live' || c.status === 'published') ||
+          list.find((c) => c.status === 'draft') ||
+          (list.length > 0 ? list[0] : null);
+        const activeProg = matched || preferred;
 
         if (activeProg) {
           setSelectedProgramId(activeProg.id);
