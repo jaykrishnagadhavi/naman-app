@@ -10,6 +10,8 @@ import type {
   EnrolledSession,
 } from './types';
 import { fetchProgramPublicDetail } from './catalog';
+import { extractAppError, isAccountSuspendedError } from './errors';
+import { formatDateIST } from './utils';
 
 /**
  * Fetch all programs the current student is actively enrolled in,
@@ -565,22 +567,250 @@ export async function toggleTaskCompletion(
   return completed;
 }
 
+export interface FreeEnrollmentResult {
+  ok: boolean;
+  already_enrolled?: boolean;
+  enrollment_id?: string;
+  program_id?: string;
+  program_title?: string;
+  slug?: string;
+  error?: string;
+  code?: string;
+  details?: string;
+  hint?: string;
+}
+
+export class FreeEnrollmentError extends Error {
+  code?: string;
+  details?: string;
+  hint?: string;
+
+  constructor(
+    message: string,
+    options?: { code?: string; details?: string; hint?: string }
+  ) {
+    super(message);
+    this.name = 'FreeEnrollmentError';
+    this.code = options?.code;
+    this.details = options?.details;
+    this.hint = options?.hint;
+  }
+}
+
+export type ProgramEnrollmentClosedReason =
+  | 'program_ended'
+  | 'deadline_passed'
+  | 'seats_full'
+  | 'not_open';
+
+export interface ProgramEnrollmentAvailability {
+  open: boolean;
+  reason: ProgramEnrollmentClosedReason | null;
+  formattedDeadline?: string;
+}
+
+/**
+ * Evaluates whether a program is open for student enrollment on the client.
+ * Server-side RPC / Edge checks (`enroll_free`, `create-order`) remain authoritative.
+ */
+export function getProgramEnrollmentAvailability(
+  program:
+    | {
+        status?: string | null;
+        enrollment_deadline?: string | null;
+        ends_at?: string | null;
+        max_seats?: number | null;
+        seats_left?: number | null;
+      }
+    | null
+    | undefined,
+  nowMs = Date.now()
+): ProgramEnrollmentAvailability {
+  if (!program) {
+    return { open: false, reason: 'not_open' };
+  }
+  if (program.status === 'ended') {
+    return { open: false, reason: 'program_ended' };
+  }
+  if (program.status && program.status !== 'published' && program.status !== 'live') {
+    return { open: false, reason: 'not_open' };
+  }
+  if (program.ends_at) {
+    const endsMs = new Date(program.ends_at).getTime();
+    if (!Number.isNaN(endsMs) && endsMs <= nowMs) {
+      return { open: false, reason: 'program_ended' };
+    }
+  }
+  if (program.enrollment_deadline) {
+    const deadlineMs = new Date(program.enrollment_deadline).getTime();
+    if (!Number.isNaN(deadlineMs) && deadlineMs <= nowMs) {
+      return {
+        open: false,
+        reason: 'deadline_passed',
+        formattedDeadline: formatDateIST(program.enrollment_deadline),
+      };
+    }
+  }
+  if (
+    program.max_seats !== null &&
+    typeof program.seats_left === 'number' &&
+    program.seats_left <= 0
+  ) {
+    return { open: false, reason: 'seats_full' };
+  }
+  return { open: true, reason: null };
+}
+
+/**
+ * Maps database, authorization, or network failures from `enroll_free` to
+ * clear, user-friendly copy suitable for production display without exposing SQL internals.
+ */
+export function mapFreeEnrollmentError(err: unknown): string {
+  const parsed = extractAppError(err, '');
+  const combined = `${parsed.message} ${parsed.details || ''} ${parsed.hint || ''}`.toLowerCase();
+  const code = (parsed.code || '').toUpperCase();
+
+  if (isAccountSuspendedError(err) || combined.includes('suspended') || combined.includes('blocked')) {
+    return 'Your account access is currently suspended. Please contact support for assistance.';
+  }
+  if (combined.includes('revoked') || combined.includes('refunded')) {
+    return 'Your previous access to this program was revoked or refunded. Please contact support.';
+  }
+  if (
+    combined.includes('authentication required') ||
+    combined.includes('not authenticated') ||
+    combined.includes('jwt expired') ||
+    combined.includes('session expired') ||
+    code === '42501'
+  ) {
+    return 'Please sign in with an active session to complete your enrollment.';
+  }
+  if (combined.includes('deadline') || code === 'ENROLLMENT_DEADLINE_PASSED') {
+    return 'The enrollment deadline for this program has passed.';
+  }
+  if (combined.includes('already ended') || combined.includes('has ended') || code === 'PROGRAM_ENDED') {
+    return 'This program has already ended and enrollment is closed.';
+  }
+  if (
+    combined.includes('cohort is full') ||
+    combined.includes('no seats remaining') ||
+    combined.includes('seats are full') ||
+    code === 'SEATS_FULL'
+  ) {
+    return 'All seats for this cohort are full.';
+  }
+  if (combined.includes('not currently open') || code === 'NOT_OPEN') {
+    return 'This program is not currently open for enrollment.';
+  }
+  if (combined.includes('requires payment') || combined.includes('cannot be enrolled for free')) {
+    return 'This program requires payment and cannot be enrolled for free.';
+  }
+  if (combined.includes('program not found') || code === 'P0002' || code === 'INVALID_PROGRAM_ID') {
+    return 'This program could not be found or is no longer available.';
+  }
+  if (
+    combined.includes('failed to fetch') ||
+    combined.includes('networkerror') ||
+    combined.includes('network request failed') ||
+    combined.includes('load failed') ||
+    combined.includes('timeout') ||
+    combined.includes('unable to reach enrollment service') ||
+    code === 'NETWORK_ERROR'
+  ) {
+    return 'Unable to connect to the enrollment service. Please check your internet connection and try again.';
+  }
+
+  return 'We could not complete your free enrollment right now. Please try again or contact support.';
+}
+
 /**
  * Atomic free program enrollment via SECURITY DEFINER `enroll_free` RPC.
  */
 export async function enrollInFreeProgram(
   supabase: SupabaseClient,
   programId: string
-): Promise<{ ok: boolean; slug?: string; error?: string }> {
+): Promise<FreeEnrollmentResult> {
+  if (!programId || !programId.trim()) {
+    return {
+      ok: false,
+      error: 'Program ID is required for enrollment.',
+      code: 'INVALID_PROGRAM_ID',
+    };
+  }
+
   try {
     const { data, error } = await supabase.rpc('enroll_free', { p_program_id: programId });
     if (error) {
-      return { ok: false, error: error.message || 'Free enrollment failed' };
+      const parsed = extractAppError(error, 'Free enrollment failed');
+      return {
+        ok: false,
+        error: parsed.message,
+        code: parsed.code,
+        details: parsed.details,
+        hint: parsed.hint,
+      };
     }
-    return { ok: true, slug: data?.slug || data?.program_slug };
-  } catch (err: any) {
-    return { ok: false, error: err.message || 'Free enrollment failed' };
+
+    if (data && typeof data === 'object' && (data as Record<string, unknown>).ok === false) {
+      const row = data as Record<string, unknown>;
+      return {
+        ok: false,
+        error:
+          typeof row.error === 'string' && row.error.trim()
+            ? row.error
+            : typeof row.message === 'string' && row.message.trim()
+              ? row.message
+              : 'Free enrollment failed',
+        code: typeof row.code === 'string' ? row.code : undefined,
+        details: typeof row.details === 'string' ? row.details : undefined,
+        hint: typeof row.hint === 'string' ? row.hint : undefined,
+      };
+    }
+
+    const payload = (data && typeof data === 'object' ? data : {}) as Record<string, any>;
+    return {
+      ok: true,
+      already_enrolled: Boolean(payload.already_enrolled),
+      enrollment_id: payload.enrollment_id,
+      program_id: payload.program_id,
+      program_title: payload.program_title,
+      slug: payload.slug || payload.program_slug,
+    };
+  } catch (err: unknown) {
+    const parsed = extractAppError(
+      err,
+      'Unable to reach enrollment service. Please check your connection and try again.'
+    );
+    return {
+      ok: false,
+      error: parsed.message,
+      code: parsed.code || 'NETWORK_ERROR',
+      details: parsed.details,
+      hint: parsed.hint,
+    };
   }
+}
+
+/**
+ * Calls `enrollInFreeProgram` and throws a structured `FreeEnrollmentError` whenever
+ * enrollment fails, so mutation hooks enter error state cleanly instead of failing silently.
+ */
+export async function enrollInFreeProgramOrThrow(
+  supabase: SupabaseClient,
+  programId: string
+): Promise<FreeEnrollmentResult> {
+  const res = await enrollInFreeProgram(supabase, programId);
+  if (!res.ok) {
+    throw new FreeEnrollmentError(
+      res.error || 'We could not complete your free enrollment.',
+      {
+        code: res.code,
+        details: res.details,
+        hint: res.hint,
+      }
+    );
+  }
+  return res;
 }
 
 /**

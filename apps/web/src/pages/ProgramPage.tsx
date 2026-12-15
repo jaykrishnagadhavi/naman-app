@@ -18,6 +18,7 @@ import { isWebPaymentsEnabled, isWebVideoCoursesEnabled } from '../lib/env';
 import {
   fetchProgramPublicDetail,
   fetchProgramEnrolled,
+  getProgramEnrollmentAvailability,
   requestSessionLiveLink,
   requestSessionRecording,
   toggleTaskCompletion,
@@ -272,7 +273,12 @@ export const ProgramPage: React.FC = () => {
     if (!program) return;
     if (isEnrolled) {
       navigate('/my-programs');
-    } else if (user) {
+      return;
+    }
+    if (!getProgramEnrollmentAvailability(program).open) {
+      return;
+    }
+    if (user) {
       navigate(`/checkout/${program.slug}`);
     } else {
       navigate(`/signup?program=${program.slug}`);
@@ -327,8 +333,10 @@ export const ProgramPage: React.FC = () => {
   }
 
   const pillarInfo = PILLARS[program.category];
+  const programAvailability = getProgramEnrollmentAvailability(program);
   const seatsLow = typeof program.seats_left === 'number' && program.seats_left <= 10 && program.seats_left > 0;
-  const isSoldOut = typeof program.seats_left === 'number' && program.seats_left === 0;
+  const isSoldOut = programAvailability.reason === 'seats_full';
+  const isEnrollmentClosed = !programAvailability.open;
 
   // ============================================================================
   // MODE 1: REVOKED OR EXPIRED ACCESS STATE
@@ -1091,9 +1099,25 @@ export const ProgramPage: React.FC = () => {
           <div className="rounded-2xl border border-amber-500/40 bg-[#0E2024] p-6 text-white space-y-5 shadow-2xl">
             {/* Countdown / Seats Warning */}
             {program.enrollment_deadline && (
-              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-300">
-                <span className="font-bold block mb-1">Admissions Close In:</span>
-                <CountdownTimer targetDate={program.enrollment_deadline} />
+              <div
+                className={`rounded-xl border p-3 text-xs ${
+                  programAvailability.reason === 'deadline_passed' ||
+                  programAvailability.reason === 'program_ended'
+                    ? 'border-red-500/30 bg-red-500/10 text-red-300'
+                    : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+                }`}
+              >
+                {programAvailability.reason === 'deadline_passed' ||
+                programAvailability.reason === 'program_ended' ? (
+                  <span className="font-bold block">
+                    Admissions Closed ({formatDateIST(program.enrollment_deadline)})
+                  </span>
+                ) : (
+                  <>
+                    <span className="font-bold block mb-1">Admissions Close In:</span>
+                    <CountdownTimer targetDate={program.enrollment_deadline} />
+                  </>
+                )}
               </div>
             )}
 
@@ -1117,11 +1141,17 @@ export const ProgramPage: React.FC = () => {
               size="lg"
               variant="cta"
               onClick={handleJoinClick}
-              disabled={isSoldOut}
+              disabled={isEnrollmentClosed}
               className="w-full font-bold shadow-lg text-sm"
             >
               {isSoldOut ? (
                 'COHORT SOLD OUT'
+              ) : programAvailability.reason === 'program_ended' ? (
+                'COHORT ENDED'
+              ) : programAvailability.reason === 'deadline_passed' ? (
+                'ENROLLMENT CLOSED'
+              ) : programAvailability.reason === 'not_open' ? (
+                'ENROLLMENT UNAVAILABLE'
               ) : program.price_paise === 0 ? (
                 'JOIN FOR FREE →'
               ) : !paymentsEnabled ? (

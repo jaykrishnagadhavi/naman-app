@@ -27,6 +27,9 @@ interface ScenarioState {
   currentUserKey: 'studentA' | 'studentB' | 'admin' | 'staff';
   studentAPurchasedCourse: boolean;
   studentARefundedCourse: boolean;
+  studentAEnrolledFree?: boolean;
+  paymentsEnabledOverride?: boolean;
+  enrollFreeOutcome?: 'succeed' | 'deadline_passed' | 'full' | 'auth_failed' | 'network_error';
   pendingCaptureMode: boolean;
   gatewayVerifyUnavailable?: boolean;
   batchReconcileExecuted?: boolean;
@@ -62,6 +65,7 @@ const USERS = {
 };
 
 const COURSE_ID = 'c2222222-2222-2222-2222-222222222222';
+const FREE_CHALLENGE_ID = 'f2222222-2222-2222-2222-222222222222';
 const BUNDLE_ID = 'b2222222-2222-2222-2222-222222222222';
 const LESSON_ID = 'l2222222-2222-2222-2222-222222222222';
 const ORDER_UUID = '0ad22222-2222-2222-2222-222222222222';
@@ -327,10 +331,67 @@ async function installMockBackend(page: Page, state: ScenarioState) {
         body: JSON.stringify({
           brand_name: 'ABrainoConscious',
           maintenance_mode: false,
-          payments_enabled: true,
+          payments_enabled: state.paymentsEnabledOverride ?? true,
           razorpay_mode: 'test',
           gst_enabled: false,
           gst_rate_percent: 0,
+        }),
+      });
+    }
+
+    if (u.pathname.includes('/rest/v1/rpc/enroll_free')) {
+      const outcome = state.enrollFreeOutcome || 'succeed';
+      if (outcome === 'network_error') {
+        return route.abort('failed');
+      }
+      if (outcome === 'deadline_passed') {
+        return route.fulfill({
+          status: 400,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            code: 'P0001',
+            message: 'Enrollment deadline for this program has passed',
+            details: null,
+            hint: null,
+          }),
+        });
+      }
+      if (outcome === 'full') {
+        return route.fulfill({
+          status: 400,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            code: 'P0001',
+            message: 'Cohort is full. No seats remaining',
+            details: null,
+            hint: null,
+          }),
+        });
+      }
+      if (outcome === 'auth_failed') {
+        return route.fulfill({
+          status: 403,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            code: '42501',
+            message: 'Your access to this program was revoked or refunded. Please contact support.',
+            details: null,
+            hint: null,
+          }),
+        });
+      }
+      state.studentAEnrolledFree = true;
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          already_enrolled: false,
+          enrollment_id: 'enr-free-1',
+          program_id: FREE_CHALLENGE_ID,
+          program_title: '21-Day Free Focus Challenge',
+          slug: 'free-challenge',
+          program_slug: 'free-challenge',
         }),
       });
     }
@@ -340,46 +401,113 @@ async function installMockBackend(page: Page, state: ScenarioState) {
         state.currentUserKey === 'studentA' &&
         state.studentAPurchasedCourse &&
         !state.studentARefundedCourse;
+      const hasFree = state.currentUserKey === 'studentA' && Boolean(state.studentAEnrolledFree);
+      const list = [];
+      if (hasCourse) {
+        list.push({
+          enrollment_id: 'enr-mock-1',
+          enrolled_at: '2026-12-14T10:00:00Z',
+          status: 'active',
+          source: 'paid',
+          is_expired: false,
+          program: {
+            id: COURSE_ID,
+            type: 'course',
+            category: 'mental',
+            title: 'Deep Focus Course',
+            slug: 'deep-focus-course',
+            short_description: 'Deep work mastery',
+            status: 'published',
+          },
+          course_progress: {
+            total_lessons: 2,
+            completed_lessons: 0,
+            progress_percent: 0,
+            continue_lesson: {
+              id: LESSON_ID,
+              title: 'Lesson 1',
+              position_seconds: 0,
+              duration_seconds: 300,
+            },
+          },
+        });
+      }
+      if (hasFree) {
+        list.push({
+          enrollment_id: 'enr-free-1',
+          enrolled_at: '2026-12-15T10:00:00Z',
+          status: 'active',
+          source: 'coupon_free',
+          is_expired: false,
+          program: {
+            id: FREE_CHALLENGE_ID,
+            type: 'challenge',
+            category: 'mental',
+            title: '21-Day Free Focus Challenge',
+            slug: 'free-challenge',
+            short_description: 'Open free challenge',
+            status: 'published',
+          },
+          total_sessions: 1,
+          completed_sessions: 0,
+        });
+      }
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
-        body: JSON.stringify(
-          hasCourse
-            ? [
-                {
-                  enrollment_id: 'enr-mock-1',
-                  enrolled_at: '2026-12-14T10:00:00Z',
-                  status: 'active',
-                  source: 'paid',
-                  is_expired: false,
-                  program: {
-                    id: COURSE_ID,
-                    type: 'course',
-                    category: 'mental',
-                    title: 'Deep Focus Course',
-                    slug: 'deep-focus-course',
-                    short_description: 'Deep work mastery',
-                    status: 'published',
-                  },
-                  course_progress: {
-                    total_lessons: 2,
-                    completed_lessons: 0,
-                    progress_percent: 0,
-                    continue_lesson: {
-                      id: LESSON_ID,
-                      title: 'Lesson 1',
-                      position_seconds: 0,
-                      duration_seconds: 300,
-                    },
-                  },
-                },
-              ]
-            : []
-        ),
+        body: JSON.stringify(list),
       });
     }
 
     if (u.pathname.includes('/rest/v1/rpc/get_program_public')) {
+      let requestedSlug = 'deep-focus-course';
+      try {
+        requestedSlug = ((req.postDataJSON() as { p_slug?: string })?.p_slug || requestedSlug).trim();
+      } catch {
+        // default
+      }
+
+      if (
+        ['free-challenge', 'expired-challenge', 'ended-challenge', 'full-challenge'].includes(
+          requestedSlug
+        )
+      ) {
+        const isExpired = requestedSlug === 'expired-challenge';
+        const isEnded = requestedSlug === 'ended-challenge';
+        const isFull = requestedSlug === 'full-challenge';
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            id: FREE_CHALLENGE_ID,
+            slug: requestedSlug,
+            type: 'challenge',
+            category: 'mental',
+            title: '21-Day Free Focus Challenge',
+            short_description: 'Free challenge cohort.',
+            description: '<p>Free cohort curriculum.</p>',
+            price_paise: 0,
+            compare_at_price_paise: null,
+            status: 'published',
+            starts_at: new Date(Date.now() + 86400000).toISOString(),
+            ends_at: isEnded
+              ? new Date(Date.now() - 3600000).toISOString()
+              : new Date(Date.now() + 21 * 86400000).toISOString(),
+            enrollment_deadline: isExpired
+              ? new Date(Date.now() - 3600000).toISOString()
+              : new Date(Date.now() + 12 * 3600000).toISOString(),
+            is_enrolled: Boolean(state.studentAEnrolledFree && requestedSlug === 'free-challenge'),
+            max_seats: 50,
+            seats_left: isFull ? 0 : 12,
+            sessions: [],
+            modules: [],
+            reviews: [],
+            rating_summary: { average_rating: 5, review_count: 0 },
+            related_programs: [],
+          }),
+        });
+      }
+
       const hasCourse =
         state.currentUserKey === 'studentA' &&
         state.studentAPurchasedCourse &&
@@ -962,5 +1090,88 @@ test.describe('Razorpay Checkout, Strict Course Authorization & Admin Payments E
     await expect(adminPage.getByText(/Checked 1 order/i)).toBeVisible({ timeout: 10000 });
     expect(state.batchReconcileExecuted).toBe(true);
     await adminCtx.close();
+  });
+
+  test('5. Free enrollment prevents expired/ended/full submissions, surfaces ErrorDetailsAlert on failures, and redirects cleanly on success even when payments are paused', async ({
+    browser,
+  }) => {
+    const state: ScenarioState = {
+      currentUserKey: 'studentA',
+      studentAPurchasedCourse: false,
+      studentARefundedCourse: false,
+      studentAEnrolledFree: false,
+      paymentsEnabledOverride: false,
+      enrollFreeOutcome: 'deadline_passed',
+      pendingCaptureMode: false,
+      createOrderPayloads: [],
+      lastOrderId: ORDER_UUID,
+    };
+
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await ctx.newPage();
+    await installMockBackend(page, state);
+    await seedMockSession(page, 'studentA', 'sb-web-auth', WEB_URL);
+
+    // 1. Expired deadline -> ProgramPage disables enrollment & CheckoutPage blocks attempt
+    await page.goto(`${WEB_URL}/programs/expired-challenge`);
+    await expect(page.getByText(/Admissions Closed/i)).toBeVisible({ timeout: 15000 });
+    await expect(page.getByRole('button', { name: /ENROLLMENT CLOSED/i })).toBeDisabled();
+
+    await page.goto(`${WEB_URL}/checkout/expired-challenge`);
+    await expect(page.getByRole('heading', { name: /Enrollment Deadline Passed/i })).toBeVisible({
+      timeout: 15000,
+    });
+    await expect(page.locator('#terms-check')).toHaveCount(0);
+
+    // 2. Ended challenge & Full capacity -> CheckoutPage blocks enrollment cleanly
+    await page.goto(`${WEB_URL}/checkout/ended-challenge`);
+    await expect(page.getByRole('heading', { name: /Cohort Has Ended/i })).toBeVisible({
+      timeout: 15000,
+    });
+    await expect(page.locator('#terms-check')).toHaveCount(0);
+
+    await page.goto(`${WEB_URL}/checkout/full-challenge`);
+    await expect(page.getByRole('heading', { name: /Cohort Seats Are Full/i })).toBeVisible({
+      timeout: 15000,
+    });
+    await expect(page.locator('#terms-check')).toHaveCount(0);
+
+    // 3. Authoritative DB / Network failures during free enrollment -> rendered cleanly via ErrorDetailsAlert (never silent)
+    await page.goto(`${WEB_URL}/checkout/free-challenge`);
+    await expect(page.locator('#terms-check')).toBeVisible({ timeout: 15000 });
+    await page.check('#terms-check');
+
+    // 3a. Server-side expired deadline rejection
+    state.enrollFreeOutcome = 'deadline_passed';
+    await page.getByRole('button', { name: /Confirm Free Enrollment/i }).click();
+    const alert = page.getByRole('alert');
+    await expect(alert).toBeVisible({ timeout: 10000 });
+    await expect(alert).toContainText(/Enrollment deadline/i);
+    expect(page.url()).toContain('/checkout/free-challenge');
+
+    // 3b. Authorization rejection (revoked/refunded)
+    state.enrollFreeOutcome = 'auth_failed';
+    await page.getByRole('button', { name: /Confirm Free Enrollment/i }).click();
+    await expect(page.getByRole('alert')).toContainText(/revoked or refunded/i, { timeout: 10000 });
+
+    // 3c. Full capacity race rejection
+    state.enrollFreeOutcome = 'full';
+    await page.getByRole('button', { name: /Confirm Free Enrollment/i }).click();
+    await expect(page.getByRole('alert')).toContainText(/seats/i, { timeout: 10000 });
+
+    // 3d. Network failure
+    state.enrollFreeOutcome = 'network_error';
+    await page.getByRole('button', { name: /Confirm Free Enrollment/i }).click();
+    await expect(page.getByRole('alert')).toBeVisible({ timeout: 10000 });
+    expect(page.url()).toContain('/checkout/free-challenge');
+
+    // 4. Retry succeeds cleanly even when payments are disabled -> invalidates caches & navigates to /my-programs?welcome=free-challenge
+    state.enrollFreeOutcome = 'succeed';
+    await page.getByRole('button', { name: /Confirm Free Enrollment/i }).click();
+    await page.waitForURL(/\/my-programs\?welcome=free-challenge/, { timeout: 15000 });
+    await expect(page.getByText(/Enrollment Confirmed/i)).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText('21-Day Free Focus Challenge').first()).toBeVisible();
+
+    await ctx.close();
   });
 });

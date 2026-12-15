@@ -5,6 +5,11 @@ import {
   requestSessionLiveLink,
   toggleTaskCompletion,
   registerPaymentInterest,
+  enrollInFreeProgram,
+  enrollInFreeProgramOrThrow,
+  FreeEnrollmentError,
+  getProgramEnrollmentAvailability,
+  mapFreeEnrollmentError,
 } from '../enrolled';
 
 describe('Step 8 Enrolled Student Queries & Security', () => {
@@ -245,6 +250,213 @@ describe('Step 8 Enrolled Student Queries & Security', () => {
       email: 'student@example.com',
       phone: '+91 98765 43210',
       user_id: 'u-1',
+    });
+  });
+
+  describe('Free Program Enrollment & Availability', () => {
+    it('enrollInFreeProgram and enrollInFreeProgramOrThrow succeed and return slug + metadata', async () => {
+      const mockRpc = vi.fn().mockResolvedValue({
+        data: {
+          ok: true,
+          already_enrolled: false,
+          enrollment_id: 'enr-1',
+          program_id: 'prog-1',
+          program_title: '21-Day Mindset Reset',
+          slug: '21-day-mindset-reset',
+        },
+        error: null,
+      });
+      const mockSupabase = { rpc: mockRpc } as any;
+
+      const res = await enrollInFreeProgram(mockSupabase, 'prog-1');
+      expect(res).toEqual({
+        ok: true,
+        already_enrolled: false,
+        enrollment_id: 'enr-1',
+        program_id: 'prog-1',
+        program_title: '21-Day Mindset Reset',
+        slug: '21-day-mindset-reset',
+      });
+      expect(mockRpc).toHaveBeenCalledWith('enroll_free', { p_program_id: 'prog-1' });
+
+      const thrownRes = await enrollInFreeProgramOrThrow(mockSupabase, 'prog-1');
+      expect(thrownRes.ok).toBe(true);
+      expect(thrownRes.slug).toBe('21-day-mindset-reset');
+    });
+
+    it('propagates expired deadline, ended challenge, full capacity, and auth RPC errors instead of resolving silently', async () => {
+      const rpcErrorCases = [
+        {
+          label: 'expired deadline',
+          rpcError: {
+            code: 'P0001',
+            message: 'Enrollment deadline for this program has passed',
+            details: null,
+            hint: null,
+          },
+          expectedUserCopy: /enrollment deadline for this program has passed/i,
+        },
+        {
+          label: 'program ended',
+          rpcError: {
+            code: 'P0001',
+            message: 'This program has already ended',
+          },
+          expectedUserCopy: /already ended/i,
+        },
+        {
+          label: 'full capacity',
+          rpcError: {
+            code: 'P0001',
+            message: 'Cohort is full. No seats remaining',
+          },
+          expectedUserCopy: /seats for this cohort are full/i,
+        },
+        {
+          label: 'unauthenticated caller',
+          rpcError: {
+            code: '42501',
+            message: 'Authentication required to enroll',
+          },
+          expectedUserCopy: /sign in with an active session/i,
+        },
+        {
+          label: 'revoked/refunded access',
+          rpcError: {
+            code: '42501',
+            message: 'Your access to this program was revoked or refunded. Please contact support.',
+          },
+          expectedUserCopy: /revoked or refunded/i,
+        },
+        {
+          label: 'suspended account',
+          rpcError: {
+            code: '42501',
+            message: 'ACCOUNT_SUSPENDED: Your account has been suspended.',
+          },
+          expectedUserCopy: /account access is currently suspended/i,
+        },
+      ];
+
+      for (const tc of rpcErrorCases) {
+        const mockSupabase = {
+          rpc: vi.fn().mockResolvedValue({ data: null, error: tc.rpcError }),
+        } as any;
+
+        const res = await enrollInFreeProgram(mockSupabase, 'prog-1');
+        expect(res.ok, tc.label).toBe(false);
+        expect(res.code, tc.label).toBe(tc.rpcError.code);
+        expect(res.error, tc.label).toBe(tc.rpcError.message);
+
+        let caught: unknown = null;
+        try {
+          await enrollInFreeProgramOrThrow(mockSupabase, 'prog-1');
+        } catch (err) {
+          caught = err;
+        }
+        expect(caught, tc.label).toBeInstanceOf(FreeEnrollmentError);
+        expect((caught as FreeEnrollmentError).code).toBe(tc.rpcError.code);
+        expect((caught as FreeEnrollmentError).message).toBe(tc.rpcError.message);
+        expect(mapFreeEnrollmentError(caught)).toMatch(tc.expectedUserCopy);
+      }
+
+      // Also propagate explicit `{ ok: false }` payloads if returned without PostgREST error
+      const okFalseSupabase = {
+        rpc: vi.fn().mockResolvedValue({
+          data: { ok: false, error: 'Cohort is full. No seats remaining', code: 'SEATS_FULL' },
+          error: null,
+        }),
+      } as any;
+      await expect(enrollInFreeProgramOrThrow(okFalseSupabase, 'prog-1')).rejects.toMatchObject({
+        name: 'FreeEnrollmentError',
+        code: 'SEATS_FULL',
+        message: 'Cohort is full. No seats remaining',
+      });
+    });
+
+    it('propagates network errors cleanly as FreeEnrollmentError with friendly copy', async () => {
+      const mockSupabase = {
+        rpc: vi.fn().mockRejectedValue(new TypeError('Failed to fetch')),
+      } as any;
+
+      const res = await enrollInFreeProgram(mockSupabase, 'prog-1');
+      expect(res.ok).toBe(false);
+      expect(res.code).toBe('NETWORK_ERROR');
+
+      let caught: unknown = null;
+      try {
+        await enrollInFreeProgramOrThrow(mockSupabase, 'prog-1');
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(FreeEnrollmentError);
+      expect(mapFreeEnrollmentError(caught)).toMatch(/unable to connect to the enrollment service/i);
+    });
+
+    it('getProgramEnrollmentAvailability accurately detects open vs deadline_passed, program_ended, seats_full, and not_open', () => {
+      const baseNow = new Date('2026-12-15T12:00:00Z').getTime();
+
+      expect(
+        getProgramEnrollmentAvailability(
+          {
+            status: 'published',
+            enrollment_deadline: '2026-12-20T12:00:00Z',
+            ends_at: '2027-01-05T12:00:00Z',
+            max_seats: 100,
+            seats_left: 10,
+          },
+          baseNow
+        )
+      ).toEqual({ open: true, reason: null });
+
+      const expired = getProgramEnrollmentAvailability(
+        {
+          status: 'published',
+          enrollment_deadline: '2026-12-15T11:59:59Z',
+          ends_at: '2027-01-05T12:00:00Z',
+          max_seats: 100,
+          seats_left: 10,
+        },
+        baseNow
+      );
+      expect(expired.open).toBe(false);
+      expect(expired.reason).toBe('deadline_passed');
+      expect(expired.formattedDeadline).toContain('IST');
+
+      expect(
+        getProgramEnrollmentAvailability(
+          {
+            status: 'live',
+            enrollment_deadline: null,
+            ends_at: '2026-12-15T10:00:00Z',
+            max_seats: null,
+            seats_left: null,
+          },
+          baseNow
+        )
+      ).toEqual({ open: false, reason: 'program_ended' });
+
+      expect(
+        getProgramEnrollmentAvailability(
+          {
+            status: 'published',
+            enrollment_deadline: '2026-12-20T12:00:00Z',
+            ends_at: '2027-01-05T12:00:00Z',
+            max_seats: 50,
+            seats_left: 0,
+          },
+          baseNow
+        )
+      ).toEqual({ open: false, reason: 'seats_full' });
+
+      expect(
+        getProgramEnrollmentAvailability(
+          {
+            status: 'archived',
+          },
+          baseNow
+        )
+      ).toEqual({ open: false, reason: 'not_open' });
     });
   });
 });

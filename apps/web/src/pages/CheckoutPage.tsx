@@ -6,12 +6,15 @@ import { useAuth, Button, ErrorDetailsAlert } from '@abrainoconscious/ui';
 import {
   calculateOrderBreakdown,
   createCheckoutOrder,
-  enrollInFreeProgram,
+  enrollInFreeProgramOrThrow,
   fetchProgramPublicDetail,
   fetchPublicSiteSettings,
   formatInrFromPaise,
   formatPaise,
+  FreeEnrollmentError,
+  getProgramEnrollmentAvailability,
   loadRazorpayCheckoutScript,
+  mapFreeEnrollmentError,
   reconcileStudentOrAdminOrders,
   registerPaymentInterest,
   validateCouponCode,
@@ -219,25 +222,51 @@ export const CheckoutPage: React.FC = () => {
   // Free challenge enrollment mutation
   const freeEnrollMutation = useMutation({
     mutationFn: async () => {
-      if (!program?.id) throw new Error('Program ID unavailable');
-      return enrollInFreeProgram(supabase, program.id);
-    },
-    onSuccess: async (res) => {
-      if (res.ok) {
-        await queryClient.invalidateQueries({ queryKey: ['my-enrolled-programs'] });
-        await queryClient.invalidateQueries({ queryKey: ['home-my-programs'] });
-        await queryClient.invalidateQueries({ queryKey: ['public-program', slug] });
-        await queryClient.invalidateQueries({ queryKey: ['enrolled-program', slug] });
-        navigate(`/my-programs?welcome=${slug}`);
+      if (!program?.id) {
+        throw new FreeEnrollmentError('Program ID unavailable.', { code: 'INVALID_PROGRAM_ID' });
       }
+      const currentAvailability = getProgramEnrollmentAvailability(program);
+      if (!currentAvailability.open) {
+        if (currentAvailability.reason === 'deadline_passed') {
+          throw new FreeEnrollmentError('Enrollment deadline for this program has passed.', {
+            code: 'ENROLLMENT_DEADLINE_PASSED',
+          });
+        }
+        if (currentAvailability.reason === 'program_ended') {
+          throw new FreeEnrollmentError('This program has already ended.', {
+            code: 'PROGRAM_ENDED',
+          });
+        }
+        if (currentAvailability.reason === 'seats_full') {
+          throw new FreeEnrollmentError('Cohort is full. No seats remaining.', {
+            code: 'SEATS_FULL',
+          });
+        }
+        throw new FreeEnrollmentError('Program is not currently open for enrollment.', {
+          code: 'NOT_OPEN',
+        });
+      }
+      return enrollInFreeProgramOrThrow(supabase, program.id);
+    },
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['my-enrolled-programs'] }),
+        queryClient.invalidateQueries({ queryKey: ['home-my-programs'] }),
+        queryClient.invalidateQueries({ queryKey: ['public-program', slug] }),
+        queryClient.invalidateQueries({ queryKey: ['enrolled-program', slug] }),
+        queryClient.invalidateQueries({ queryKey: ['checkout-program', slug] }),
+      ]);
+      navigate(`/my-programs?welcome=${slug}`);
     },
   });
 
   const isFree = itemType === 'program' && program?.price_paise === 0;
-  const isSeatsFull =
-    itemType === 'program' &&
-    program?.max_seats !== null &&
-    program?.seats_left === 0;
+  const programAvailability =
+    itemType === 'program' ? getProgramEnrollmentAvailability(program) : { open: true, reason: null };
+  const isSeatsFull = programAvailability.reason === 'seats_full';
+  const isDeadlinePassed = programAvailability.reason === 'deadline_passed';
+  const hasProgramEnded = programAvailability.reason === 'program_ended';
+  const isProgramClosed = itemType === 'program' && !programAvailability.open;
   const isEnrolled = itemType === 'program' && Boolean(program?.is_enrolled);
 
   const backendPaymentsEnabled = siteSettings?.payments_enabled ?? false;
@@ -745,12 +774,26 @@ export const CheckoutPage: React.FC = () => {
                   Open Learning Dashboard &rarr;
                 </Button>
               </div>
-            ) : /* Case 2: Seats Full */ isSeatsFull ? (
+            ) : /* Case 2: Enrollment Closed (Ended, Deadline Passed, Full, or Not Open) */ isProgramClosed ? (
               <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-6 text-center space-y-3">
                 <AlertCircle className="h-10 w-10 text-red-400 mx-auto" />
-                <h2 className="font-serif text-lg font-bold text-white">Cohort Seats Are Full</h2>
+                <h2 className="font-serif text-lg font-bold text-white">
+                  {hasProgramEnded
+                    ? 'Cohort Has Ended'
+                    : isDeadlinePassed
+                      ? 'Enrollment Deadline Passed'
+                      : isSeatsFull
+                        ? 'Cohort Seats Are Full'
+                        : 'Enrollment Unavailable'}
+                </h2>
                 <p className="text-xs text-[#A0B1B5]">
-                  Registration has reached capacity. Explore other open cohorts in the library.
+                  {hasProgramEnded
+                    ? 'This cohort has already ended and enrollment is closed. Explore other open cohorts in the library.'
+                    : isDeadlinePassed
+                      ? `Registration for this cohort closed${programAvailability.formattedDeadline && programAvailability.formattedDeadline !== '—' ? ` on ${programAvailability.formattedDeadline}` : ''}. Explore other upcoming cohorts in the library.`
+                      : isSeatsFull
+                        ? 'Registration has reached capacity. Explore other open cohorts in the library.'
+                        : 'This program is not currently open for enrollment. Explore other available cohorts in the library.'}
                 </p>
                 <Button variant="outline" size="sm" onClick={() => navigate('/explore')}>
                   Browse Other Cohorts
@@ -771,8 +814,10 @@ export const CheckoutPage: React.FC = () => {
 
                 {freeEnrollMutation.isError && (
                   <ErrorDetailsAlert
-                    title="Enrolment Failed"
+                    title="Enrollment Failed"
                     error={freeEnrollMutation.error}
+                    fallbackMessage={mapFreeEnrollmentError(freeEnrollMutation.error)}
+                    onDismiss={() => freeEnrollMutation.reset()}
                   />
                 )}
 
