@@ -32,7 +32,7 @@ export function walkFiles(dir: string, relBase?: string): WalkedFileEntry[];
 export function scanTextForSecretLeaks(
   text: string,
   relPath: string,
-  options?: { expectedRef?: string }
+  options?: { expectedRef?: string; allowLiveRazorpayKeyId?: boolean }
 ): SecretLeakFinding[];
 export function verifyHtaccessSecurity(htaccessText: string, appId: string): string[];
 export function readZipCentralEntries(zipPath: string): string[];

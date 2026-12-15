@@ -62,6 +62,7 @@ describe('Production Release Credential & Bundle Security Scanner', () => {
     });
     const dbUri = ['postgresql://postgres:', 'SuperSecretPass99', '@db.internal:5432/postgres'].join('');
     const envLiteral = `SUPABASE_SERVICE_ROLE_KEY = "real-secret-token-value-123456"`;
+    const cronSecretLiteral = `RECONCILE_CRON_SECRET = "cron-scheduler-secret-value-abcdef-123456"`;
 
     const cases = [
       { name: 'Supabase sb_secret_*', text: `const k="${fakeSupaSecret}"`, leak: fakeSupaSecret, cat: 'supabase_secret_key' },
@@ -76,6 +77,7 @@ describe('Production Release Credential & Bundle Security Scanner', () => {
       { name: 'Google OAuth secret', text: `const o="${fakeGoogleSecret}"`, leak: fakeGoogleSecret, cat: 'google_oauth_secret' },
       { name: 'DB URI password', text: `const u="${dbUri}"`, leak: 'SuperSecretPass99', cat: 'credential_uri' },
       { name: 'Secret literal assignment', text: envLiteral, leak: 'real-secret-token-value-123456', cat: 'server_secret_assignment' },
+      { name: 'Cron secret assignment', text: cronSecretLiteral, leak: 'cron-scheduler-secret-value-abcdef-123456', cat: 'server_secret_assignment' },
     ];
 
     for (const c of cases) {
@@ -139,6 +141,19 @@ describe('Production Release Credential & Bundle Security Scanner', () => {
       );
 
       expect(scanBuiltDist(landingApp, distDir).length).toBeGreaterThan(0);
+
+      const razorpayLiveKey = ['rzp_live', '1234567890abcdef'].join('_');
+      const razorpayTestKey = ['rzp_test', '1234567890abcdef'].join('_');
+      expect(
+        scanTextForSecretLeaks(`const tk="${razorpayTestKey}"`, 'dist/assets/index.js').some(
+          (f) => f.category === 'razorpay_test_key'
+        )
+      ).toBe(true);
+      expect(
+        scanTextForSecretLeaks(`const lk="${razorpayLiveKey}"`, 'dist/assets/index.js', {
+          allowLiveRazorpayKeyId: true,
+        })
+      ).toEqual([]);
 
       fs.writeFileSync(
         path.join(distDir, 'assets', 'leaked.js'),

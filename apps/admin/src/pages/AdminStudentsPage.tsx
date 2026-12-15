@@ -23,6 +23,7 @@ import {
   fetchAdminStudentDetail,
   handleAccountDeletionRequest,
   formatDateIST,
+  formatInrFromPaise,
   generateCsv,
   downloadCsv,
   GrowthPillarEnum,
@@ -1231,8 +1232,24 @@ export const AdminStudentsPage: React.FC = () => {
                     <div className="text-[10px] text-[#8D9FA4] uppercase mt-0.5">Tasks Completed</div>
                   </div>
                   <div className="rounded-lg border border-[#1A373E] bg-[#040C0E] p-3 text-center">
-                    <div className="text-xl font-bold text-white">₹0</div>
-                    <div className="text-[10px] text-[#8D9FA4] uppercase mt-0.5">Total Paid</div>
+                    <div className="text-xl font-bold text-white">
+                      {currentAdminProfile?.role === 'admin'
+                        ? formatInrFromPaise(
+                            (activeStudentDetail.orders || [])
+                              .filter((o: any) => o.status === 'paid' || o.status === 'refunded')
+                              .reduce(
+                                (sum: number, o: any) =>
+                                  sum +
+                                  Math.max(
+                                    0,
+                                    Number(o.amount_paise || 0) - Number(o.refunded_amount_paise || 0)
+                                  ),
+                                0
+                              )
+                          )
+                        : '—'}
+                    </div>
+                    <div className="text-[10px] text-[#8D9FA4] uppercase mt-0.5">Net Paid</div>
                   </div>
                 </div>
 

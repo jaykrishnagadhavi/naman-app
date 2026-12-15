@@ -31,22 +31,25 @@ export const HomePage: React.FC = () => {
 
   // 0. Fetch Enrolled Programs (for authenticated students)
   const { data: myPrograms = [] } = useQuery<MyProgramItem[]>({
-    queryKey: ['home-my-programs', user?.id],
-    queryFn: () => fetchMyPrograms(supabase),
+    queryKey: ['home-my-programs', user?.id ?? 'guest'],
+    queryFn: async () => {
+      const list = await fetchMyPrograms(supabase);
+      return list.filter((p) => p.status === 'active' && !p.is_expired);
+    },
     enabled: Boolean(user),
     staleTime: 1000 * 30,
   });
 
   // 1. Fetch Trending Programs (Ranked)
   const { data: trending = [], isLoading: trendingLoading } = useQuery<CatalogItem[]>({
-    queryKey: ['home-trending-programs'],
+    queryKey: ['home-trending-programs', user?.id ?? 'guest'],
     queryFn: () => fetchTrendingPrograms(supabase, 10),
     staleTime: 1000 * 60 * 5,
   });
 
   // 2. Fetch All Published Programs
   const { data: catalogResult, isLoading: catalogLoading } = useQuery({
-    queryKey: ['home-catalog-programs'],
+    queryKey: ['home-catalog-programs', user?.id ?? 'guest'],
     queryFn: () => fetchCatalog(supabase, { limit: 50, sort: 'sort_order' }),
     staleTime: 1000 * 60 * 5,
   });

@@ -30,16 +30,19 @@ import {
 const args = new Set(process.argv.slice(2));
 const skipChecks = args.has('--skip-tests') || args.has('--skip-checks');
 
-function runPnpm(pnpmArgs) {
+function runPnpm(pnpmArgs, extraEnv = {}) {
+  const spawnEnv = { ...process.env, ...extraEnv };
   if (process.platform === 'win32') {
     execFileSync('cmd.exe', ['/d', '/s', '/c', 'pnpm', ...pnpmArgs], {
       cwd: ROOT_DIR,
       stdio: 'inherit',
+      env: spawnEnv,
     });
   } else {
     execFileSync('pnpm', pnpmArgs, {
       cwd: ROOT_DIR,
       stdio: 'inherit',
+      env: spawnEnv,
     });
   }
 }
@@ -137,8 +140,20 @@ function validateProdEnvMap(appId, envMap) {
   const emailAuthEnabled = parseSwitch('VITE_EMAIL_AUTH_ENABLED');
   const paymentsEnabled = parseSwitch('VITE_PAYMENTS_ENABLED');
   const videoCoursesEnabled = parseSwitch('VITE_VIDEO_COURSES_ENABLED');
-  if (paymentsEnabled === true) {
-    errors.push('VITE_PAYMENTS_ENABLED must be false while checkout is paused');
+  const rzpKey = str('VITE_RAZORPAY_KEY_ID');
+  if (rzpKey.startsWith('rzp_test_')) {
+    errors.push('VITE_RAZORPAY_KEY_ID must never contain an rzp_test_* key in production builds');
+  }
+  if (paymentsEnabled === false && rzpKey.startsWith('rzp_live_')) {
+    errors.push('VITE_RAZORPAY_KEY_ID must be empty when VITE_PAYMENTS_ENABLED=false');
+  }
+  if (paymentsEnabled === true && appId === 'web' && (!rzpKey || !rzpKey.startsWith('rzp_live_'))) {
+    errors.push('VITE_RAZORPAY_KEY_ID must be a valid rzp_live_* key when VITE_PAYMENTS_ENABLED=true');
+  }
+  for (const forbiddenSecret of ['RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET', 'RECONCILE_CRON_SECRET', 'SUPABASE_SERVICE_ROLE_KEY']) {
+    if (process.env[forbiddenSecret] || envMap[forbiddenSecret]) {
+      errors.push(`${forbiddenSecret} must never be loaded into client build environments`);
+    }
   }
   if (videoCoursesEnabled === true) {
     errors.push('VITE_VIDEO_COURSES_ENABLED must be false while video infrastructure is deferred');
@@ -319,8 +334,9 @@ function main() {
     const distDir = path.join(app.dir, 'dist');
     fs.rmSync(distDir, { recursive: true, force: true });
 
-    runPnpm(['--filter', app.pkg, 'exec', 'tsc', '--noEmit']);
-    runPnpm(['--filter', app.pkg, 'exec', 'vite', 'build', '--mode', 'production']);
+    const appBuildEnv = app.id === 'web' ? {} : { VITE_RAZORPAY_KEY_ID: '' };
+    runPnpm(['--filter', app.pkg, 'exec', 'tsc', '--noEmit'], appBuildEnv);
+    runPnpm(['--filter', app.pkg, 'exec', 'vite', 'build', '--mode', 'production'], appBuildEnv);
 
     const indexHtmlPath = path.join(distDir, 'index.html');
     const indexHtml = fs.existsSync(indexHtmlPath) ? fs.readFileSync(indexHtmlPath, 'utf8') : '';

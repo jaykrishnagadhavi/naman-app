@@ -524,30 +524,29 @@ test.describe('Step 11 (Lean): Protected Student Video Player & Anti-Piracy E2E'
     await ctx.close();
   });
 
-  test('6. Drip lock, guest free preview prompt, non-enrolled paid refusal, and blocked account refusal', async ({ browser }) => {
+  test('6. Drip lock, strict paid lockout (even legacy preview), non-enrolled refusal, and blocked account refusal', async ({ browser }) => {
     await resetStudentVideoState(ARJUN_ID);
     const { data: previewStudent } = await adminSupabase.from('profiles').select('id').eq('email', PRIYA_EMAIL).single();
     if (previewStudent) await adminSupabase.from('user_devices').delete().eq('user_id', previewStudent.id);
 
-    // 6a. Guest visiting Watch -> free preview signup/signin prompt; ProgramPage free preview dialog
+    // 6a. Guest visiting Watch -> must sign in; ProgramPage lessons remain locked (no preview bypass)
     const guestCtx = await createDeviceContext(browser, 'guest');
     const guestPage = await guestCtx.newPage();
     await guestPage.goto(`${WEB_URL}/courses/${COURSE_SLUG}/watch/${LESSON_1_PREVIEW}`);
     await expect(guestPage.getByText('Create Free Account')).toBeVisible({ timeout: 15000 });
-    await expect(guestPage.getByText(/Free preview lessons are available/i)).toBeVisible();
+    await expect(guestPage.getByText(/Please sign in with your enrolled account/i)).toBeVisible();
 
     await guestPage.goto(`${WEB_URL}/programs/${COURSE_SLUG}`);
-    await guestPage.getByText('02. The Friction Index: Why Starting Is 80% of the Battle').first().click();
-    await expect(guestPage.getByText('Sign In to Watch Free Preview')).toBeVisible({ timeout: 10000 });
+    await expect(guestPage.getByText('Free Preview')).toHaveCount(0);
     await guestCtx.close();
 
-    // 6b. Logged-in non-enrolled Priya -> Lesson 1 free preview plays, Lesson 3 paid refused
+    // 6b. Logged-in non-enrolled Priya -> legacy is_free_preview AND normal paid lessons are BOTH refused
     const priyaCtx = await createDeviceContext(browser, 'priya-free');
     const priyaPage = await priyaCtx.newPage();
     await loginStudent(priyaPage, PRIYA_EMAIL);
 
     await priyaPage.goto(`${WEB_URL}/courses/${COURSE_SLUG}/watch/${LESSON_2_PREVIEW}`);
-    await expect(priyaPage.getByTestId('player-watermark')).toBeVisible({ timeout: 15000 });
+    await expect(priyaPage.getByText('Course Enrolment Required').first()).toBeVisible({ timeout: 15000 });
 
     await priyaPage.goto(`${WEB_URL}/courses/${COURSE_SLUG}/watch/${LESSON_3_PAID}`);
     await expect(priyaPage.getByText('Course Enrolment Required').first()).toBeVisible({ timeout: 15000 });

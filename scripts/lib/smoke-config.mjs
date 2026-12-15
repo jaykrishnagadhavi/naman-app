@@ -532,6 +532,7 @@ export function evaluateSitemapResponse({ status, headers = {}, body = '' }) {
       ok: true,
       message: 'landing /sitemap.xml valid XML',
       detail,
+
     };
   }
 

@@ -159,6 +159,7 @@ export function validateProductionClientEnv(
     'VIDEO_TOKEN_SECRET',
     'VIDEO_MASTER_KEY',
     'SERVICE_ROLE_TOKEN',
+    'RECONCILE_CRON_SECRET',
   ]) {
     if (`VITE_${forbiddenServerKey}` in rawEnv && str(`VITE_${forbiddenServerKey}`) !== '') {
       errors.push(`Forbidden server secret VITE_${forbiddenServerKey} detected in frontend environment`);
@@ -221,7 +222,17 @@ export function validateProductionClientEnv(
     errors.push(`VITE_ROOT_DOMAIN must equal "${expectedDomain}" (got "${rootDomain}")`);
   }
 
-  // Switch validation for Step 14 launch posture
+  // Reject any Razorpay test key or secret token embedded into a production client bundle
+  if (razorpayKeyId.startsWith('rzp_test_')) {
+    errors.push('Test Razorpay key (rzp_test_*) must never be embedded in a production build');
+  }
+  for (const forbiddenSecretKey of ['RAZORPAY_KEY_SECRET', 'RAZORPAY_WEBHOOK_SECRET', 'RECONCILE_CRON_SECRET', 'SUPABASE_SERVICE_ROLE_KEY']) {
+    if (rawEnv[forbiddenSecretKey]) {
+      errors.push(`Server secret ${forbiddenSecretKey} must never exist in client build environment`);
+    }
+  }
+
+  // Switch validation for Step 14 / controlled Razorpay activation
   const emailAuth = parseEnvBoolean(rawEnv.VITE_EMAIL_AUTH_ENABLED, false);
   const paymentsOn = parseEnvBoolean(rawEnv.VITE_PAYMENTS_ENABLED, false);
   const videoOn = parseEnvBoolean(rawEnv.VITE_VIDEO_COURSES_ENABLED, false);
@@ -236,8 +247,12 @@ export function validateProductionClientEnv(
   if (!paymentsOn && razorpayKeyId.startsWith('rzp_live_')) {
     errors.push('Live Razorpay key should not be embedded while VITE_PAYMENTS_ENABLED is false');
   }
-  if (paymentsOn && (!razorpayKeyId || razorpayKeyId.includes('placeholder'))) {
+  const requiresRazorpayKey = options.appName === 'web';
+  if (paymentsOn && requiresRazorpayKey && (!razorpayKeyId || razorpayKeyId.includes('placeholder'))) {
     errors.push('VITE_RAZORPAY_KEY_ID is required when VITE_PAYMENTS_ENABLED=true');
+  }
+  if (paymentsOn && requiresRazorpayKey && razorpayKeyId && !razorpayKeyId.startsWith('rzp_live_')) {
+    errors.push('Live production builds with VITE_PAYMENTS_ENABLED=true require an rzp_live_* VITE_RAZORPAY_KEY_ID');
   }
 
   if (options.requireVideoDisabled && videoOn) {

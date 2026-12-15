@@ -46,4 +46,9 @@ enabled = false
 [functions.end-playback]
 verify_jwt = false
 
+[functions.razorpay-webhook]
+verify_jwt = false
+
+[functions.reconcile-scheduled-payments]
+verify_jwt = false
 

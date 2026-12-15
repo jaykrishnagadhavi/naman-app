@@ -12,7 +12,7 @@ describe('Step 11 (Lean) Shared Video Playback & Progress Helpers', () => {
     vi.restoreAllMocks();
   });
 
-  it('computeLessonUnlockStatus unlocks free previews immediately regardless of section/lesson drip', () => {
+  it('computeLessonUnlockStatus enforces section/lesson drip schedules even if legacy is_free_preview is true', () => {
     const now = new Date('2026-11-25T10:00:00Z').getTime();
     const res = computeLessonUnlockStatus(
       { release_mode: 'fixed_date', release_at: '2026-12-30T00:00:00Z' },
@@ -20,8 +20,8 @@ describe('Step 11 (Lean) Shared Video Playback & Progress Helpers', () => {
       '2026-11-24T00:00:00Z',
       now
     );
-    expect(res.locked).toBe(false);
-    expect(res.daysRemaining).toBe(0);
+    expect(res.locked).toBe(true);
+    expect(res.daysRemaining).toBeGreaterThan(0);
   });
 
   it('computeLessonUnlockStatus takes later of section and lesson drip dates', () => {

@@ -59,6 +59,9 @@ export const AdminCouponsPage: React.FC = () => {
   );
   const [validUntil, setValidUntil] = useState<string>('');
   const [applicablePrograms, setApplicablePrograms] = useState<string[]>([]);
+  const [applicableBundles, setApplicableBundles] = useState<string[]>([]);
+  const [minOrderRupees, setMinOrderRupees] = useState<string>('');
+  const [maxDiscountRupees, setMaxDiscountRupees] = useState<string>('');
   const [isActive, setIsActive] = useState<boolean>(true);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -122,6 +125,19 @@ export const AdminCouponsPage: React.FC = () => {
     staleTime: 1000 * 60 * 5,
   });
 
+  const { data: bundles = [] } = useQuery({
+    queryKey: ['admin-bundles-lookup'],
+    queryFn: async () => {
+      const { data, error: bErr } = await supabase
+        .from('bundles')
+        .select('id, title, slug, price_paise')
+        .order('title', { ascending: true });
+      if (bErr) return [];
+      return data || [];
+    },
+    staleTime: 1000 * 60 * 5,
+  });
+
   // Save / Upsert Coupon Mutation
   const saveCouponMutation = useMutation({
     mutationFn: async () => {
@@ -129,6 +145,8 @@ export const AdminCouponsPage: React.FC = () => {
 
       // Value conversion: If flat, value entered in Rupees is stored in Paise
       const valPaise = discountType === 'flat' ? rupeesToPaise(Number(discountValue)) : Number(discountValue);
+      const minOrderPaise = minOrderRupees.trim() ? rupeesToPaise(Number(minOrderRupees)) : 0;
+      const maxDiscountPaise = maxDiscountRupees.trim() ? rupeesToPaise(Number(maxDiscountRupees)) : null;
 
       // Validate with Zod
       const validated: CouponFormValues = CouponFormSchema.parse({
@@ -140,6 +158,9 @@ export const AdminCouponsPage: React.FC = () => {
         valid_from: new Date(validFrom).toISOString(),
         valid_until: validUntil ? new Date(validUntil).toISOString() : null,
         applicable_program_ids: applicablePrograms,
+        applicable_bundle_ids: applicableBundles,
+        min_order_paise: minOrderPaise,
+        max_discount_paise: maxDiscountPaise,
         is_active: isActive,
       });
 
@@ -156,6 +177,9 @@ export const AdminCouponsPage: React.FC = () => {
             valid_from: validated.valid_from,
             valid_until: validated.valid_until,
             applicable_program_ids: validated.applicable_program_ids.length > 0 ? validated.applicable_program_ids : null,
+            applicable_bundle_ids: validated.applicable_bundle_ids.length > 0 ? validated.applicable_bundle_ids : null,
+            min_order_paise: validated.min_order_paise,
+            max_discount_paise: validated.max_discount_paise ?? null,
             is_active: validated.is_active,
             updated_at: new Date().toISOString(),
           })
@@ -187,6 +211,9 @@ export const AdminCouponsPage: React.FC = () => {
             valid_from: validated.valid_from,
             valid_until: validated.valid_until,
             applicable_program_ids: validated.applicable_program_ids.length > 0 ? validated.applicable_program_ids : null,
+            applicable_bundle_ids: validated.applicable_bundle_ids.length > 0 ? validated.applicable_bundle_ids : null,
+            min_order_paise: validated.min_order_paise,
+            max_discount_paise: validated.max_discount_paise ?? null,
             is_active: validated.is_active,
           })
           .select()
@@ -255,6 +282,9 @@ export const AdminCouponsPage: React.FC = () => {
     setValidFrom(new Date().toISOString().slice(0, 16));
     setValidUntil('');
     setApplicablePrograms([]);
+    setApplicableBundles([]);
+    setMinOrderRupees('');
+    setMaxDiscountRupees('');
     setIsActive(true);
     setFormError(null);
   };
@@ -277,6 +307,9 @@ export const AdminCouponsPage: React.FC = () => {
     setValidFrom(c.valid_from ? new Date(c.valid_from).toISOString().slice(0, 16) : '');
     setValidUntil(c.valid_until ? new Date(c.valid_until).toISOString().slice(0, 16) : '');
     setApplicablePrograms(c.applicable_program_ids || []);
+    setApplicableBundles(c.applicable_bundle_ids || []);
+    setMinOrderRupees(c.min_order_paise > 0 ? String(paiseToRupees(c.min_order_paise)) : '');
+    setMaxDiscountRupees(c.max_discount_paise ? String(paiseToRupees(c.max_discount_paise)) : '');
     setIsActive(c.is_active);
     setFormError(null);
     setEditorModalOpen(true);
@@ -719,10 +752,41 @@ export const AdminCouponsPage: React.FC = () => {
               </div>
             </div>
 
+            {/* Min Order & Max Discount Caps */}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-[#8D9FA4] mb-1">
+                  Min Order Amount (₹)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  placeholder="0 (no minimum)"
+                  value={minOrderRupees}
+                  onChange={(e) => setMinOrderRupees(e.target.value)}
+                  className="w-full rounded-lg border border-[#1A373E] bg-[#0E2024] px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500/50"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#8D9FA4] mb-1">
+                  Max Discount Cap (₹)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  placeholder="Uncapped if blank"
+                  value={maxDiscountRupees}
+                  onChange={(e) => setMaxDiscountRupees(e.target.value)}
+                  className="w-full rounded-lg border border-[#1A373E] bg-[#0E2024] px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500/50"
+                />
+              </div>
+            </div>
+
             {/* Applicable Programs Multi-select */}
             <div>
               <label className="block text-xs font-semibold text-[#8D9FA4] mb-1">
-                Applicable Programs (Leave all unchecked to apply to ALL programs)
+                Applicable Programs (Leave all programs & bundles unchecked for storewide)
               </label>
               <div className="max-h-32 overflow-y-auto rounded-lg border border-[#1A373E] bg-[#0E2024] p-2 space-y-1">
                 {programs.map((p) => {
@@ -750,6 +814,40 @@ export const AdminCouponsPage: React.FC = () => {
                 })}
               </div>
             </div>
+
+            {/* Applicable Bundles Multi-select */}
+            {bundles.length > 0 && (
+              <div>
+                <label className="block text-xs font-semibold text-[#8D9FA4] mb-1">
+                  Applicable Bundles
+                </label>
+                <div className="max-h-28 overflow-y-auto rounded-lg border border-[#1A373E] bg-[#0E2024] p-2 space-y-1">
+                  {bundles.map((b: any) => {
+                    const isChecked = applicableBundles.includes(b.id);
+                    return (
+                      <label
+                        key={b.id}
+                        className="flex items-center gap-2 p-1 rounded hover:bg-[#081619] text-xs cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={isChecked}
+                          onChange={() => {
+                            setApplicableBundles((prev) =>
+                              prev.includes(b.id)
+                                ? prev.filter((id) => id !== b.id)
+                                : [...prev, b.id]
+                            );
+                          }}
+                          className="rounded border-[#1A373E] bg-[#081619] text-amber-500 focus:ring-amber-500"
+                        />
+                        <span className="text-white">{b.title}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Active Toggle */}
             <label className="flex items-center gap-2 cursor-pointer text-xs text-white pt-1">

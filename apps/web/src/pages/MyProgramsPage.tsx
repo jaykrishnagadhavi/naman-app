@@ -41,8 +41,11 @@ export const MyProgramsPage: React.FC = () => {
     refetch,
     isFetching,
   } = useQuery<MyProgramItem[]>({
-    queryKey: ['my-enrolled-programs'],
-    queryFn: () => fetchMyPrograms(supabase),
+    queryKey: ['my-enrolled-programs', user?.id ?? 'guest'],
+    queryFn: async () => {
+      const list = await fetchMyPrograms(supabase);
+      return list.filter((item) => item.status === 'active' && !item.is_expired);
+    },
     enabled: Boolean(user),
     staleTime: 1000 * 30,
   });
@@ -164,7 +167,7 @@ export const MyProgramsPage: React.FC = () => {
             Mental Clarity, Academic Focus, and Personal Momentum.
           </p>
           <Button variant="cta" onClick={() => navigate('/explore')}>
-            Browse Library &rarr;
+            Explore Courses &rarr;
           </Button>
         </div>
       ) : (

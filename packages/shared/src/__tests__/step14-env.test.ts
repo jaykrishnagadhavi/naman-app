@@ -104,6 +104,43 @@ describe('Step 14 Production Client Env Guard', () => {
       requireVideoDisabled: true,
     });
     expect(errors.length).toBeGreaterThanOrEqual(3);
+
+    // Controlled payment activation checks
+    const paymentsMissingKey = validateProductionClientEnv(
+      { ...VALID_PROD_ENV, VITE_PAYMENTS_ENABLED: 'true', VITE_RAZORPAY_KEY_ID: '' },
+      { appName: 'web', requirePaymentsDisabled: false, requireVideoDisabled: true }
+    );
+    expect(paymentsMissingKey.some((e) => e.includes('VITE_RAZORPAY_KEY_ID'))).toBe(true);
+
+    const paymentsWithTestKey = validateProductionClientEnv(
+      { ...VALID_PROD_ENV, VITE_PAYMENTS_ENABLED: 'true', VITE_RAZORPAY_KEY_ID: 'rzp_test_1234567890' },
+      { appName: 'web', requirePaymentsDisabled: false, requireVideoDisabled: true }
+    );
+    expect(paymentsWithTestKey.some((e) => e.includes('rzp_test_*'))).toBe(true);
+
+    const paymentsValidLive = validateProductionClientEnv(
+      { ...VALID_PROD_ENV, VITE_PAYMENTS_ENABLED: 'true', VITE_RAZORPAY_KEY_ID: 'rzp_live_1234567890' },
+      { appName: 'web', requirePaymentsDisabled: false, requireVideoDisabled: true }
+    );
+    expect(paymentsValidLive).toEqual([]);
+
+    const landingWithoutRazorpayKey = validateProductionClientEnv(
+      { ...VALID_PROD_ENV, VITE_PAYMENTS_ENABLED: 'true', VITE_RAZORPAY_KEY_ID: '' },
+      { appName: 'landing', requirePaymentsDisabled: false, requireVideoDisabled: true }
+    );
+    expect(landingWithoutRazorpayKey).toEqual([]);
+
+    const landingWithTestKey = validateProductionClientEnv(
+      { ...VALID_PROD_ENV, VITE_PAYMENTS_ENABLED: 'true', VITE_RAZORPAY_KEY_ID: 'rzp_test_1234567890' },
+      { appName: 'landing', requirePaymentsDisabled: false, requireVideoDisabled: true }
+    );
+    expect(landingWithTestKey.some((e) => e.includes('rzp_test_*'))).toBe(true);
+
+    const withCronSecret = validateProductionClientEnv(
+      { ...VALID_PROD_ENV, VITE_RECONCILE_CRON_SECRET: 'cron_secret_value_should_never_be_in_vite_env_0001' },
+      { appName: 'admin', requireEmailAuthDisabled: false, requirePaymentsDisabled: false, requireVideoDisabled: true }
+    );
+    expect(withCronSecret.some((e) => e.includes('VITE_RECONCILE_CRON_SECRET'))).toBe(true);
   });
 
   it('keeps tracked .env.example files free of live Supabase refs, secrets, and localhost video domains', () => {

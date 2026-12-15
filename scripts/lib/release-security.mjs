@@ -75,7 +75,7 @@ export function walkFiles(dir, relBase = '') {
 }
 
 const SERVER_SECRET_ASSIGNMENT_RE =
-  /\b(?:SUPABASE_SERVICE_ROLE_KEY|SERVICE_ROLE_TOKEN|RESEND_API_KEY|RAZORPAY_KEY_SECRET|RAZORPAY_WEBHOOK_SECRET|VIDEO_TOKEN_SECRET|VIDEO_MASTER_KEY|TURNSTILE_SECRET_KEY|SMTP_PASSWORD|SMTP_PASS|AWS_SECRET_ACCESS_KEY)\b\s*[:=]\s*["'`]([^"'`\r\n]{12,})["'`]/g;
+  /\b(?:SUPABASE_SERVICE_ROLE_KEY|SERVICE_ROLE_TOKEN|RESEND_API_KEY|RAZORPAY_KEY_SECRET|RAZORPAY_WEBHOOK_SECRET|RECONCILE_CRON_SECRET|VIDEO_TOKEN_SECRET|VIDEO_MASTER_KEY|TURNSTILE_SECRET_KEY|SMTP_PASSWORD|SMTP_PASS|AWS_SECRET_ACCESS_KEY)\b\s*[:=]\s*["'`]([^"'`\r\n]{12,})["'`]/g;
 
 /**
  * Scans compiled or static bundle text for real leaked credentials while allowing
@@ -83,7 +83,11 @@ const SERVER_SECRET_ASSIGNMENT_RE =
  * keys, and ordinary domain identifiers (e.g., `compare_at_price_paise`).
  * Never includes raw secret values in returned diagnostics.
  */
-export function scanTextForSecretLeaks(text, relPath, { expectedRef = EXPECTED_REF } = {}) {
+export function scanTextForSecretLeaks(
+  text,
+  relPath,
+  { expectedRef = EXPECTED_REF, allowLiveRazorpayKeyId = false } = {}
+) {
   const findings = [];
   const addFinding = (category, detail) => {
     findings.push({
@@ -109,7 +113,11 @@ export function scanTextForSecretLeaks(text, relPath, { expectedRef = EXPECTED_R
     addFinding('resend_api_key', 'matches Resend API key token format');
   }
 
-  if (/\brzp_live_[A-Za-z0-9]{10,}\b/.test(text)) {
+  if (/\brzp_test_[A-Za-z0-9]{10,}\b/.test(text)) {
+    addFinding('razorpay_test_key', 'matches test Razorpay key token format in production artifact');
+  }
+
+  if (!allowLiveRazorpayKeyId && /\brzp_live_[A-Za-z0-9]{10,}\b/.test(text)) {
     addFinding('razorpay_live_key', 'matches live Razorpay key token format');
   }
 
@@ -194,6 +202,16 @@ export function verifyHtaccessSecurity(htaccessText, appId) {
   if (!/<FilesMatch\b[^>]*\.env/i.test(htaccessText)) {
     errors.push(`[${appId}] .htaccess missing <FilesMatch> denial rule for dotfiles/manifests`);
   }
+  if (/\*\.(?:razorpay)\.com/i.test(htaccessText)) {
+    errors.push(`[${appId}] .htaccess CSP must not use wildcard *.razorpay.com`);
+  }
+  if (appId === 'web') {
+    if (!htaccessText.includes('https://checkout.razorpay.com') || !htaccessText.includes('https://api.razorpay.com')) {
+      errors.push(`[web] .htaccess CSP missing documented Razorpay Checkout origins`);
+    }
+  } else if (htaccessText.includes('razorpay.com')) {
+    errors.push(`[${appId}] .htaccess CSP must not include Razorpay payment origins on non-checkout app`);
+  }
   return errors;
 }
 
@@ -260,6 +278,7 @@ export function scanBuiltDist(app, overrideDistDir) {
     }
   }
 
+  let paymentsEnabled = false;
   try {
     const versionData = JSON.parse(fs.readFileSync(path.join(distDir, 'version.json'), 'utf8'));
     if (versionData?.app && versionData.app !== app.id) {
@@ -276,6 +295,7 @@ export function scanBuiltDist(app, overrideDistDir) {
         `[${app.id}] dist/version.json missing strict boolean featureFlags (emailAuthEnabled, paymentsEnabled, videoCoursesEnabled)`
       );
     }
+    paymentsEnabled = flags.paymentsEnabled;
   } catch (err) {
     if (err instanceof Error && err.message.startsWith(`[${app.id}]`)) {
       throw err;
@@ -329,7 +349,8 @@ export function scanBuiltDist(app, overrideDistDir) {
     if (!isText) continue;
 
     const text = fs.readFileSync(file.abs, 'utf8');
-    for (const secretFinding of scanTextForSecretLeaks(text, `dist/${file.rel}`)) {
+    const allowLiveRazorpayKeyId = paymentsEnabled && app.id === 'web' && !file.rel.startsWith('version.');
+    for (const secretFinding of scanTextForSecretLeaks(text, `dist/${file.rel}`, { allowLiveRazorpayKeyId })) {
       issues.push(secretFinding.message);
     }
 

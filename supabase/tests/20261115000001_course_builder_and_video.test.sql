@@ -202,11 +202,11 @@ SELECT is_empty(
   'Anonymous callers cannot select unpublished lessons'
 );
 
--- Test 10: Free preview is viewable by anonymous caller
+-- Test 10: Legacy is_free_preview flag does NOT bypass enrollment for anonymous caller
 SELECT is(
   can_view_lesson('c0000000-0000-0000-0000-000000000001'::uuid),
-  true,
-  'can_view_lesson returns true for free preview lesson to anonymous caller'
+  false,
+  'can_view_lesson returns false for anonymous caller even on legacy is_free_preview lesson'
 );
 
 -- Test 11: Non-preview lesson is NOT viewable by anonymous caller

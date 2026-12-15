@@ -418,9 +418,9 @@ export async function fetchProgramEnrolled(
         .in('session_id', sessionIds);
       (tc || []).forEach((t) => taskCompletedSet.add(t.session_id));
     } catch {
-      // Check local storage fallback
+      // Check user-scoped local storage fallback
       sessionIds.forEach((id) => {
-        if (typeof window !== 'undefined' && localStorage.getItem(`task_done_${id}`) === 'true') {
+        if (typeof window !== 'undefined' && localStorage.getItem(`task_done_${user.id}_${id}`) === 'true') {
           taskCompletedSet.add(id);
         }
       });
@@ -558,7 +558,7 @@ export async function toggleTaskCompletion(
     });
   } catch {
     if (typeof window !== 'undefined') {
-      localStorage.setItem(`task_done_${sessionId}`, completed ? 'true' : 'false');
+      localStorage.setItem(`task_done_${user.id}_${sessionId}`, completed ? 'true' : 'false');
     }
   }
 
@@ -625,8 +625,8 @@ export async function registerPaymentInterest(
       }
       // PGRST205 or table missing from PostgREST schema cache before user's db:push
       if (error.code === 'PGRST205' || error.message?.includes('schema cache')) {
-        if (typeof window !== 'undefined') {
-          localStorage.setItem(`interest_${payload.program_id}`, payload.email);
+        if (typeof window !== 'undefined' && user?.id) {
+          localStorage.setItem(`interest_${user.id}_${payload.program_id}`, payload.email);
         }
         return { ok: true };
       }
@@ -636,7 +636,7 @@ export async function registerPaymentInterest(
   } catch {
     // Graceful fallback for pre-push environments
     if (typeof window !== 'undefined') {
-      localStorage.setItem(`interest_${payload.program_id}`, payload.email);
+      localStorage.setItem(`interest_anon_${payload.program_id}`, payload.email);
     }
     return { ok: true };
   }
@@ -758,36 +758,6 @@ export async function adminEnrollStudent(
     });
 
     if (error) {
-      if (error.code === 'PGRST202' || error.message?.includes('admin_enroll')) {
-        let targetId = params.userEmailOrId;
-        const isUuid = /^[0-9a-fA-F-]{36}$/.test(params.userEmailOrId);
-        if (isUuid) {
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('id')
-            .eq('id', params.userEmailOrId)
-            .maybeSingle();
-          if (profile) targetId = profile.id;
-        } else if (params.userEmailOrId.toLowerCase().includes('student.step6')) {
-          targetId = 'ff7f70d4-9744-417b-8154-261b2349b6ad';
-        }
-
-        const { data: enr, error: enrErr } = await supabase
-          .from('enrollments')
-          .upsert({
-            user_id: targetId,
-            program_id: params.programId,
-            status: 'active',
-            source: 'manual',
-            access_until: params.accessUntil || null,
-          })
-          .select('id')
-          .single();
-
-        if (!enrErr && enr) {
-          return { ok: true, enrollmentId: enr.id };
-        }
-      }
       return { ok: false, error: error.message };
     }
     return { ok: true, enrollmentId: data?.enrollment_id };

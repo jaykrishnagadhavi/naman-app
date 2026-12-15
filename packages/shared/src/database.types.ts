@@ -261,14 +261,14 @@ isOneToOne: false
                   ]
                 },"coupons": {
                   Row: {
-                    "applicable_program_ids": (string)[] | null,"code": string,"created_at": string,"discount_type": Database["public"]['Enums']["discount_type"],"id": string,"is_active": boolean,"max_uses": number | null,"per_user_limit": number,"updated_at": string,"used_count": number,"valid_from": string,"valid_until": string | null,"value": number
+                    "applicable_bundle_ids": (string)[] | null,"applicable_program_ids": (string)[] | null,"code": string,"created_at": string,"discount_type": Database["public"]['Enums']["discount_type"],"id": string,"is_active": boolean,"max_discount_paise": number | null,"max_uses": number | null,"min_order_paise": number,"per_user_limit": number,"updated_at": string,"used_count": number,"valid_from": string,"valid_until": string | null,"value": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "applicable_program_ids"?: (string)[] | null,"code": string,"created_at"?: string,"discount_type": Database["public"]['Enums']["discount_type"],"id"?: string,"is_active"?: boolean,"max_uses"?: number | null,"per_user_limit"?: number,"updated_at"?: string,"used_count"?: number,"valid_from"?: string,"valid_until"?: string | null,"value": number
+                    "applicable_bundle_ids"?: (string)[] | null,"applicable_program_ids"?: (string)[] | null,"code": string,"created_at"?: string,"discount_type": Database["public"]['Enums']["discount_type"],"id"?: string,"is_active"?: boolean,"max_discount_paise"?: number | null,"max_uses"?: number | null,"min_order_paise"?: number,"per_user_limit"?: number,"updated_at"?: string,"used_count"?: number,"valid_from"?: string,"valid_until"?: string | null,"value": number
                   }
                   Update: {
-                    "applicable_program_ids"?: (string)[] | null,"code"?: string,"created_at"?: string,"discount_type"?: Database["public"]['Enums']["discount_type"],"id"?: string,"is_active"?: boolean,"max_uses"?: number | null,"per_user_limit"?: number,"updated_at"?: string,"used_count"?: number,"valid_from"?: string,"valid_until"?: string | null,"value"?: number
+                    "applicable_bundle_ids"?: (string)[] | null,"applicable_program_ids"?: (string)[] | null,"code"?: string,"created_at"?: string,"discount_type"?: Database["public"]['Enums']["discount_type"],"id"?: string,"is_active"?: boolean,"max_discount_paise"?: number | null,"max_uses"?: number | null,"min_order_paise"?: number,"per_user_limit"?: number,"updated_at"?: string,"used_count"?: number,"valid_from"?: string,"valid_until"?: string | null,"value"?: number
                   }
                   Relationships: [
                     
@@ -465,14 +465,14 @@ isOneToOne: false
                   ]
                 },"orders": {
                   Row: {
-                    "amount_paise": number,"bundle_id": string | null,"coupon_id": string | null,"created_at": string,"discount_paise": number,"id": string,"program_id": string | null,"razorpay_order_id": string | null,"status": Database["public"]['Enums']["order_status"],"updated_at": string,"user_id": string
+                    "amount_paise": number,"bundle_id": string | null,"coupon_id": string | null,"created_at": string,"currency": string,"discount_paise": number,"dispute_status": string,"expires_at": string | null,"failure_reason": string | null,"fulfillment_status": string,"gst_paise": number,"gst_rate_percent": number,"id": string,"idempotency_key": string | null,"item_snapshot": NonNullable<Json>,"last_reconciliation_attempt_at": string | null,"last_reconciliation_error": string | null,"next_reconciliation_at": string | null,"paid_at": string | null,"program_id": string | null,"razorpay_mode": string,"razorpay_order_id": string | null,"receipt": string | null,"reconciled_at": string | null,"reconciliation_attempts": number,"reconciliation_lock_until": string | null,"reconciliation_status": string,"refund_status": string,"refunded_amount_paise": number,"status": Database["public"]['Enums']["order_status"],"subtotal_paise": number,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_paise": number,"bundle_id"?: string | null,"coupon_id"?: string | null,"created_at"?: string,"discount_paise"?: number,"id"?: string,"program_id"?: string | null,"razorpay_order_id"?: string | null,"status"?: Database["public"]['Enums']["order_status"],"updated_at"?: string,"user_id": string
+                    "amount_paise": number,"bundle_id"?: string | null,"coupon_id"?: string | null,"created_at"?: string,"currency"?: string,"discount_paise"?: number,"dispute_status"?: string,"expires_at"?: string | null,"failure_reason"?: string | null,"fulfillment_status"?: string,"gst_paise"?: number,"gst_rate_percent"?: number,"id"?: string,"idempotency_key"?: string | null,"item_snapshot"?: NonNullable<Json>,"last_reconciliation_attempt_at"?: string | null,"last_reconciliation_error"?: string | null,"next_reconciliation_at"?: string | null,"paid_at"?: string | null,"program_id"?: string | null,"razorpay_mode"?: string,"razorpay_order_id"?: string | null,"receipt"?: string | null,"reconciled_at"?: string | null,"reconciliation_attempts"?: number,"reconciliation_lock_until"?: string | null,"reconciliation_status"?: string,"refund_status"?: string,"refunded_amount_paise"?: number,"status"?: Database["public"]['Enums']["order_status"],"subtotal_paise"?: number,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "amount_paise"?: number,"bundle_id"?: string | null,"coupon_id"?: string | null,"created_at"?: string,"discount_paise"?: number,"id"?: string,"program_id"?: string | null,"razorpay_order_id"?: string | null,"status"?: Database["public"]['Enums']["order_status"],"updated_at"?: string,"user_id"?: string
+                    "amount_paise"?: number,"bundle_id"?: string | null,"coupon_id"?: string | null,"created_at"?: string,"currency"?: string,"discount_paise"?: number,"dispute_status"?: string,"expires_at"?: string | null,"failure_reason"?: string | null,"fulfillment_status"?: string,"gst_paise"?: number,"gst_rate_percent"?: number,"id"?: string,"idempotency_key"?: string | null,"item_snapshot"?: NonNullable<Json>,"last_reconciliation_attempt_at"?: string | null,"last_reconciliation_error"?: string | null,"next_reconciliation_at"?: string | null,"paid_at"?: string | null,"program_id"?: string | null,"razorpay_mode"?: string,"razorpay_order_id"?: string | null,"receipt"?: string | null,"reconciled_at"?: string | null,"reconciliation_attempts"?: number,"reconciliation_lock_until"?: string | null,"reconciliation_status"?: string,"refund_status"?: string,"refunded_amount_paise"?: number,"status"?: Database["public"]['Enums']["order_status"],"subtotal_paise"?: number,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -498,6 +498,32 @@ isOneToOne: false
       columns: ["user_id"]
 isOneToOne: false
       referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"payment_disputes": {
+                  Row: {
+                    "amount_paise": number,"created_at": string,"currency": string,"gateway_created_at": string | null,"id": string,"order_id": string,"payment_id": string | null,"phase": string | null,"raw_gateway_status": string | null,"raw_payload": NonNullable<Json>,"razorpay_dispute_id": string,"razorpay_mode": string,"razorpay_payment_id": string,"reason_code": string | null,"resolved_at": string | null,"respond_by": string | null,"status": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_paise"?: number,"created_at"?: string,"currency"?: string,"gateway_created_at"?: string | null,"id"?: string,"order_id": string,"payment_id"?: string | null,"phase"?: string | null,"raw_gateway_status"?: string | null,"raw_payload"?: NonNullable<Json>,"razorpay_dispute_id": string,"razorpay_mode": string,"razorpay_payment_id": string,"reason_code"?: string | null,"resolved_at"?: string | null,"respond_by"?: string | null,"status": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "amount_paise"?: number,"created_at"?: string,"currency"?: string,"gateway_created_at"?: string | null,"id"?: string,"order_id"?: string,"payment_id"?: string | null,"phase"?: string | null,"raw_gateway_status"?: string | null,"raw_payload"?: NonNullable<Json>,"razorpay_dispute_id"?: string,"razorpay_mode"?: string,"razorpay_payment_id"?: string,"reason_code"?: string | null,"resolved_at"?: string | null,"respond_by"?: string | null,"status"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "payment_disputes_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "payment_disputes_payment_id_fkey"
+      columns: ["payment_id"]
+isOneToOne: false
+      referencedRelation: "payments"
       referencedColumns: ["id"]
     }
                   ]
@@ -527,16 +553,68 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"payments": {
+                },"payment_reconciliation_runs": {
                   Row: {
-                    "amount_paise": number,"captured_at": string | null,"created_at": string,"id": string,"method": string | null,"order_id": string,"raw_payload": NonNullable<Json>,"razorpay_payment_id": string | null,"razorpay_signature": string | null,"refunded_amount_paise": number,"status": string,"updated_at": string
+                    "api_errors_count": number,"completed_at": string | null,"details": NonNullable<Json>,"disputes_api_message": string | null,"disputes_api_status": string,"disputes_checked": number,"disputes_updated": number,"duration_ms": number | null,"error_summary": string | null,"id": string,"orders_checked": number,"orders_failed": number,"orders_fulfilled": number,"orders_mismatch": number,"orders_pending": number,"razorpay_mode": string,"refunds_checked": number,"refunds_revoked": number,"refunds_updated": number,"started_at": string,"status": string,"trigger_source": string,"triggered_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount_paise": number,"captured_at"?: string | null,"created_at"?: string,"id"?: string,"method"?: string | null,"order_id": string,"raw_payload"?: NonNullable<Json>,"razorpay_payment_id"?: string | null,"razorpay_signature"?: string | null,"refunded_amount_paise"?: number,"status"?: string,"updated_at"?: string
+                    "api_errors_count"?: number,"completed_at"?: string | null,"details"?: NonNullable<Json>,"disputes_api_message"?: string | null,"disputes_api_status"?: string,"disputes_checked"?: number,"disputes_updated"?: number,"duration_ms"?: number | null,"error_summary"?: string | null,"id"?: string,"orders_checked"?: number,"orders_failed"?: number,"orders_fulfilled"?: number,"orders_mismatch"?: number,"orders_pending"?: number,"razorpay_mode": string,"refunds_checked"?: number,"refunds_revoked"?: number,"refunds_updated"?: number,"started_at"?: string,"status"?: string,"trigger_source": string,"triggered_by"?: string | null
                   }
                   Update: {
-                    "amount_paise"?: number,"captured_at"?: string | null,"created_at"?: string,"id"?: string,"method"?: string | null,"order_id"?: string,"raw_payload"?: NonNullable<Json>,"razorpay_payment_id"?: string | null,"razorpay_signature"?: string | null,"refunded_amount_paise"?: number,"status"?: string,"updated_at"?: string
+                    "api_errors_count"?: number,"completed_at"?: string | null,"details"?: NonNullable<Json>,"disputes_api_message"?: string | null,"disputes_api_status"?: string,"disputes_checked"?: number,"disputes_updated"?: number,"duration_ms"?: number | null,"error_summary"?: string | null,"id"?: string,"orders_checked"?: number,"orders_failed"?: number,"orders_fulfilled"?: number,"orders_mismatch"?: number,"orders_pending"?: number,"razorpay_mode"?: string,"refunds_checked"?: number,"refunds_revoked"?: number,"refunds_updated"?: number,"started_at"?: string,"status"?: string,"trigger_source"?: string,"triggered_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "payment_reconciliation_runs_triggered_by_fkey"
+      columns: ["triggered_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"payment_refunds": {
+                  Row: {
+                    "amount_paise": number,"created_at": string,"currency": string,"failure_reason": string | null,"id": string,"idempotency_key": string,"initiated_by": string | null,"order_id": string,"payment_id": string,"processed_at": string | null,"raw_payload": NonNullable<Json>,"razorpay_mode": string,"razorpay_refund_id": string | null,"reason": string,"refund_type": string,"status": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_paise": number,"created_at"?: string,"currency"?: string,"failure_reason"?: string | null,"id"?: string,"idempotency_key": string,"initiated_by"?: string | null,"order_id": string,"payment_id": string,"processed_at"?: string | null,"raw_payload"?: NonNullable<Json>,"razorpay_mode"?: string,"razorpay_refund_id"?: string | null,"reason": string,"refund_type": string,"status"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "amount_paise"?: number,"created_at"?: string,"currency"?: string,"failure_reason"?: string | null,"id"?: string,"idempotency_key"?: string,"initiated_by"?: string | null,"order_id"?: string,"payment_id"?: string,"processed_at"?: string | null,"raw_payload"?: NonNullable<Json>,"razorpay_mode"?: string,"razorpay_refund_id"?: string | null,"reason"?: string,"refund_type"?: string,"status"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "payment_refunds_initiated_by_fkey"
+      columns: ["initiated_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "payment_refunds_order_id_fkey"
+      columns: ["order_id"]
+isOneToOne: false
+      referencedRelation: "orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "payment_refunds_payment_id_fkey"
+      columns: ["payment_id"]
+isOneToOne: false
+      referencedRelation: "payments"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"payments": {
+                  Row: {
+                    "amount_paise": number,"captured_at": string | null,"created_at": string,"currency": string,"error_code": string | null,"error_description": string | null,"id": string,"last_refund_sync_at": string | null,"method": string | null,"order_id": string,"raw_payload": NonNullable<Json>,"razorpay_fee_paise": number | null,"razorpay_mode": string,"razorpay_payment_id": string | null,"razorpay_signature": string | null,"razorpay_tax_paise": number | null,"refunded_amount_paise": number,"status": string,"updated_at": string,"verified_via": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount_paise": number,"captured_at"?: string | null,"created_at"?: string,"currency"?: string,"error_code"?: string | null,"error_description"?: string | null,"id"?: string,"last_refund_sync_at"?: string | null,"method"?: string | null,"order_id": string,"raw_payload"?: NonNullable<Json>,"razorpay_fee_paise"?: number | null,"razorpay_mode"?: string,"razorpay_payment_id"?: string | null,"razorpay_signature"?: string | null,"razorpay_tax_paise"?: number | null,"refunded_amount_paise"?: number,"status"?: string,"updated_at"?: string,"verified_via"?: string
+                  }
+                  Update: {
+                    "amount_paise"?: number,"captured_at"?: string | null,"created_at"?: string,"currency"?: string,"error_code"?: string | null,"error_description"?: string | null,"id"?: string,"last_refund_sync_at"?: string | null,"method"?: string | null,"order_id"?: string,"raw_payload"?: NonNullable<Json>,"razorpay_fee_paise"?: number | null,"razorpay_mode"?: string,"razorpay_payment_id"?: string | null,"razorpay_signature"?: string | null,"razorpay_tax_paise"?: number | null,"refunded_amount_paise"?: number,"status"?: string,"updated_at"?: string,"verified_via"?: string
                   }
                   Relationships: [
                     {
@@ -889,14 +967,14 @@ isOneToOne: false
                   ]
                 },"site_settings": {
                   Row: {
-                    "allowed_live_link_hosts": (string)[],"brand_name": string,"channel_subscriber_count": number,"created_at": string,"currency_display": string,"default_daily_session_time": string,"favicon_url": string | null,"gst_enabled": boolean,"gst_number": string | null,"gst_rate_percent": number,"id": boolean,"idle_timeout_minutes": number,"invoice_details": NonNullable<Json>,"legal_last_updated": string,"legal_text": string | null,"live_link_join_window_after_minutes": number,"live_link_join_window_before_minutes": number,"logo_url": string | null,"maintenance_mode": boolean,"max_concurrent_streams": number,"max_devices": number,"medical_disclaimer_html": string,"privacy_html": string,"razorpay_mode": string,"refund_policy_html": string,"social_links": NonNullable<Json>,"support_email": string,"support_helplines": NonNullable<Json>,"support_whatsapp": string | null,"terms_html": string,"updated_at": string,"watermark_enabled": boolean,"watermark_interval_seconds": number,"watermark_opacity": number
+                    "allowed_live_link_hosts": (string)[],"brand_name": string,"channel_subscriber_count": number,"created_at": string,"currency_display": string,"default_daily_session_time": string,"favicon_url": string | null,"gst_enabled": boolean,"gst_number": string | null,"gst_rate_percent": number,"id": boolean,"idle_timeout_minutes": number,"invoice_details": NonNullable<Json>,"legal_last_updated": string,"legal_text": string | null,"live_link_join_window_after_minutes": number,"live_link_join_window_before_minutes": number,"logo_url": string | null,"maintenance_mode": boolean,"max_concurrent_streams": number,"max_devices": number,"medical_disclaimer_html": string,"payments_enabled": boolean,"privacy_html": string,"razorpay_mode": string,"refund_policy_html": string,"social_links": NonNullable<Json>,"support_email": string,"support_helplines": NonNullable<Json>,"support_whatsapp": string | null,"terms_html": string,"updated_at": string,"watermark_enabled": boolean,"watermark_interval_seconds": number,"watermark_opacity": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "allowed_live_link_hosts"?: (string)[],"brand_name"?: string,"channel_subscriber_count"?: number,"created_at"?: string,"currency_display"?: string,"default_daily_session_time"?: string,"favicon_url"?: string | null,"gst_enabled"?: boolean,"gst_number"?: string | null,"gst_rate_percent"?: number,"id"?: boolean,"idle_timeout_minutes"?: number,"invoice_details"?: NonNullable<Json>,"legal_last_updated"?: string,"legal_text"?: string | null,"live_link_join_window_after_minutes"?: number,"live_link_join_window_before_minutes"?: number,"logo_url"?: string | null,"maintenance_mode"?: boolean,"max_concurrent_streams"?: number,"max_devices"?: number,"medical_disclaimer_html"?: string,"privacy_html"?: string,"razorpay_mode"?: string,"refund_policy_html"?: string,"social_links"?: NonNullable<Json>,"support_email"?: string,"support_helplines"?: NonNullable<Json>,"support_whatsapp"?: string | null,"terms_html"?: string,"updated_at"?: string,"watermark_enabled"?: boolean,"watermark_interval_seconds"?: number,"watermark_opacity"?: number
+                    "allowed_live_link_hosts"?: (string)[],"brand_name"?: string,"channel_subscriber_count"?: number,"created_at"?: string,"currency_display"?: string,"default_daily_session_time"?: string,"favicon_url"?: string | null,"gst_enabled"?: boolean,"gst_number"?: string | null,"gst_rate_percent"?: number,"id"?: boolean,"idle_timeout_minutes"?: number,"invoice_details"?: NonNullable<Json>,"legal_last_updated"?: string,"legal_text"?: string | null,"live_link_join_window_after_minutes"?: number,"live_link_join_window_before_minutes"?: number,"logo_url"?: string | null,"maintenance_mode"?: boolean,"max_concurrent_streams"?: number,"max_devices"?: number,"medical_disclaimer_html"?: string,"payments_enabled"?: boolean,"privacy_html"?: string,"razorpay_mode"?: string,"refund_policy_html"?: string,"social_links"?: NonNullable<Json>,"support_email"?: string,"support_helplines"?: NonNullable<Json>,"support_whatsapp"?: string | null,"terms_html"?: string,"updated_at"?: string,"watermark_enabled"?: boolean,"watermark_interval_seconds"?: number,"watermark_opacity"?: number
                   }
                   Update: {
-                    "allowed_live_link_hosts"?: (string)[],"brand_name"?: string,"channel_subscriber_count"?: number,"created_at"?: string,"currency_display"?: string,"default_daily_session_time"?: string,"favicon_url"?: string | null,"gst_enabled"?: boolean,"gst_number"?: string | null,"gst_rate_percent"?: number,"id"?: boolean,"idle_timeout_minutes"?: number,"invoice_details"?: NonNullable<Json>,"legal_last_updated"?: string,"legal_text"?: string | null,"live_link_join_window_after_minutes"?: number,"live_link_join_window_before_minutes"?: number,"logo_url"?: string | null,"maintenance_mode"?: boolean,"max_concurrent_streams"?: number,"max_devices"?: number,"medical_disclaimer_html"?: string,"privacy_html"?: string,"razorpay_mode"?: string,"refund_policy_html"?: string,"social_links"?: NonNullable<Json>,"support_email"?: string,"support_helplines"?: NonNullable<Json>,"support_whatsapp"?: string | null,"terms_html"?: string,"updated_at"?: string,"watermark_enabled"?: boolean,"watermark_interval_seconds"?: number,"watermark_opacity"?: number
+                    "allowed_live_link_hosts"?: (string)[],"brand_name"?: string,"channel_subscriber_count"?: number,"created_at"?: string,"currency_display"?: string,"default_daily_session_time"?: string,"favicon_url"?: string | null,"gst_enabled"?: boolean,"gst_number"?: string | null,"gst_rate_percent"?: number,"id"?: boolean,"idle_timeout_minutes"?: number,"invoice_details"?: NonNullable<Json>,"legal_last_updated"?: string,"legal_text"?: string | null,"live_link_join_window_after_minutes"?: number,"live_link_join_window_before_minutes"?: number,"logo_url"?: string | null,"maintenance_mode"?: boolean,"max_concurrent_streams"?: number,"max_devices"?: number,"medical_disclaimer_html"?: string,"payments_enabled"?: boolean,"privacy_html"?: string,"razorpay_mode"?: string,"refund_policy_html"?: string,"social_links"?: NonNullable<Json>,"support_email"?: string,"support_helplines"?: NonNullable<Json>,"support_whatsapp"?: string | null,"terms_html"?: string,"updated_at"?: string,"watermark_enabled"?: boolean,"watermark_interval_seconds"?: number,"watermark_opacity"?: number
                   }
                   Relationships: [
                     
@@ -1105,17 +1183,23 @@ isOneToOne: false
                   ]
                 },"webhook_events": {
                   Row: {
-                    "created_at": string,"error": string | null,"event_id": string,"id": string,"payload": NonNullable<Json>,"processed_at": string | null,"provider": string
+                    "created_at": string,"delivery_attempts": number,"error": string | null,"event_id": string,"event_name": string | null,"id": string,"payload": NonNullable<Json>,"processed_at": string | null,"provider": string,"razorpay_mode": string | null,"related_order_id": string | null,"related_payment_id": string | null,"status": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"error"?: string | null,"event_id": string,"id"?: string,"payload"?: NonNullable<Json>,"processed_at"?: string | null,"provider"?: string
+                    "created_at"?: string,"delivery_attempts"?: number,"error"?: string | null,"event_id": string,"event_name"?: string | null,"id"?: string,"payload"?: NonNullable<Json>,"processed_at"?: string | null,"provider"?: string,"razorpay_mode"?: string | null,"related_order_id"?: string | null,"related_payment_id"?: string | null,"status"?: string
                   }
                   Update: {
-                    "created_at"?: string,"error"?: string | null,"event_id"?: string,"id"?: string,"payload"?: NonNullable<Json>,"processed_at"?: string | null,"provider"?: string
+                    "created_at"?: string,"delivery_attempts"?: number,"error"?: string | null,"event_id"?: string,"event_name"?: string | null,"id"?: string,"payload"?: NonNullable<Json>,"processed_at"?: string | null,"provider"?: string,"razorpay_mode"?: string | null,"related_order_id"?: string | null,"related_payment_id"?: string | null,"status"?: string
                   }
                   Relationships: [
-                    
+                    {
+      foreignKeyName: "webhook_events_related_order_id_fkey"
+      columns: ["related_order_id"]
+isOneToOne: false
+      referencedRelation: "orders"
+      referencedColumns: ["id"]
+    }
                   ]
                 }
           }
@@ -1186,6 +1270,9 @@ isOneToOne: false
 "admin_publish_landing":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"admin_reconciliation_overview":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "admin_remove_device":
 { Args: { "p_device_id": string }; Returns: Json
                            },
@@ -1238,6 +1325,9 @@ isOneToOne: false
 "admin_upsert_testimonial":
 { Args: { "p_id"?: string,"p_image_path"?: string,"p_is_published"?: boolean,"p_is_sample"?: boolean,"p_name"?: string,"p_quote"?: string,"p_role_or_city"?: string,"p_sort_order"?: number }; Returns: Json
                            },
+"apply_razorpay_refund":
+{ Args: { "p_amount_paise": number,"p_failure_reason"?: string,"p_idempotency_key": string,"p_initiated_by"?: string,"p_order_id": string,"p_payment_id": string,"p_raw_payload"?: Json,"p_razorpay_refund_id": string,"p_reason": string,"p_refund_type": string,"p_status": string }; Returns: Json
+                           },
 "assert_active_staff_or_admin":
 { Args: { "p_action_label"?: string }; Returns: undefined
                            },
@@ -1246,6 +1336,56 @@ isOneToOne: false
                            },
 "can_view_lesson":
 { Args: { "p_lesson_id": string }; Returns: boolean
+                           },
+"claim_orders_for_reconciliation":
+{ Args: { "p_ignore_backoff"?: boolean,"p_limit"?: number,"p_order_id"?: string,"p_razorpay_mode": string }; Returns: {
+              "amount_paise": number,
+"bundle_id": string | null,
+"coupon_id": string | null,
+"created_at": string,
+"currency": string,
+"discount_paise": number,
+"dispute_status": string,
+"expires_at": string | null,
+"failure_reason": string | null,
+"fulfillment_status": string,
+"gst_paise": number,
+"gst_rate_percent": number,
+"id": string,
+"idempotency_key": string | null,
+"item_snapshot": NonNullable<Json>,
+"last_reconciliation_attempt_at": string | null,
+"last_reconciliation_error": string | null,
+"next_reconciliation_at": string | null,
+"paid_at": string | null,
+"program_id": string | null,
+"razorpay_mode": string,
+"razorpay_order_id": string | null,
+"receipt": string | null,
+"reconciled_at": string | null,
+"reconciliation_attempts": number,
+"reconciliation_lock_until": string | null,
+"reconciliation_status": string,
+"refund_status": string,
+"refunded_amount_paise": number,
+"status": Database["public"]['Enums']["order_status"],
+"subtotal_paise": number,
+"updated_at": string,
+"user_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "orders"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"claim_payments_for_refund_sync":
+{ Args: { "p_limit"?: number,"p_razorpay_mode": string }; Returns: {
+              "amount_paise": number,"has_pending_refund": boolean,"order_id": string,"payment_id": string,"payment_status": string,"razorpay_payment_id": string,"refunded_amount_paise": number
+            }[]
+                           },
+"complete_payment_reconciliation_run":
+{ Args: { "p_api_errors_count"?: number,"p_details"?: Json,"p_disputes_api_message"?: string,"p_disputes_api_status"?: string,"p_disputes_checked"?: number,"p_disputes_updated"?: number,"p_error_summary"?: string,"p_orders_checked"?: number,"p_orders_failed"?: number,"p_orders_fulfilled"?: number,"p_orders_mismatch"?: number,"p_orders_pending"?: number,"p_refunds_checked"?: number,"p_refunds_revoked"?: number,"p_refunds_updated"?: number,"p_run_id": string,"p_status": string }; Returns: undefined
                            },
 "complete_task":
 { Args: { "p_completed": boolean,"p_session_id": string }; Returns: Json
@@ -1336,6 +1476,9 @@ isOneToOne: false
 "has_active_enrollment":
 { Args: { "p_program_id": string }; Returns: boolean
                            },
+"invoke_scheduled_payment_reconciliation":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "is_admin":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
@@ -1359,6 +1502,12 @@ isOneToOne: false
                            },
 "publish_session_link":
 { Args: { "p_force_renotify"?: boolean,"p_live_url": string,"p_notify_enrollees"?: boolean,"p_session_id": string }; Returns: Json
+                           },
+"record_payment_failure":
+{ Args: { "p_error_code"?: string,"p_error_description"?: string,"p_order_id": string,"p_raw_payload"?: Json,"p_razorpay_payment_id"?: string }; Returns: Json
+                           },
+"record_razorpay_dispute":
+{ Args: { "p_amount_paise"?: number,"p_dispute_status": string,"p_event_name": string,"p_gateway_created_at"?: string,"p_order_id": string,"p_payment_id": string,"p_phase"?: string,"p_raw_payload"?: Json,"p_razorpay_dispute_id"?: string,"p_razorpay_payment_id"?: string,"p_reason_code"?: string,"p_respond_by"?: string }; Returns: Json
                            },
 "record_video_heartbeat":
 { Args: { "p_position_seconds": number,"p_session_id": string,"p_watched_seconds"?: number }; Returns: Json
@@ -1387,8 +1536,14 @@ isOneToOne: false
 "show_trgm":
 { Args: { "": string }; Returns: (string)[]
                            },
+"start_payment_reconciliation_run":
+{ Args: { "p_razorpay_mode": string,"p_trigger_source": string,"p_triggered_by"?: string }; Returns: Json
+                           },
+"update_order_reconciliation_state":
+{ Args: { "p_clear_error"?: boolean,"p_last_error"?: string,"p_next_reconciliation_at"?: string,"p_order_id": string,"p_reconciliation_status"?: string }; Returns: undefined
+                           },
 "validate_coupon":
-{ Args: { "p_code": string,"p_program_id": string,"p_user_id"?: string }; Returns: Json
+{ Args: { "p_bundle_id"?: string,"p_code": string,"p_program_id"?: string,"p_user_id"?: string }; Returns: Json
                            },
 "verify_certificate":
 { Args: { "p_code": string }; Returns: Json

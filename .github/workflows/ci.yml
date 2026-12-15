@@ -90,6 +90,14 @@ jobs:
           CI: 'true'
         run: pnpm exec playwright test e2e/auth-lifecycle.spec.ts e2e/audit-regression.spec.ts
 
+      - name: Run Payment & Course Authorization E2E Tests (Mocked Razorpay Checkout)
+        env:
+          CI: 'true'
+          VITE_EMAIL_AUTH_ENABLED: 'true'
+          VITE_PAYMENTS_ENABLED: 'true'
+          VITE_VIDEO_COURSES_ENABLED: 'true'
+        run: pnpm exec playwright test e2e/payments-and-authorization.spec.ts
+
   supabase-and-video-integration:
     name: Local Supabase pgTAP, RLS Security & Video Caddy/TUS Integration
     runs-on: ubuntu-latest
@@ -125,6 +133,9 @@ jobs:
       - name: Verify Local RLS & Security Isolation
         run: node scripts/verify-security.cjs --local
 
+      - name: Verify DB Concurrency, Seat Caps & Strict Payment RLS
+        run: node scripts/step14-verify-db-security-and-concurrency.mjs
+
       - name: Install FFmpeg for Video Integration Tests
         run: |
           sudo apt-get update
@@ -156,7 +167,7 @@ jobs:
       VITE_PAYMENTS_ENABLED: ${{ vars.VITE_PAYMENTS_ENABLED }}
       VITE_VIDEO_COURSES_ENABLED: ${{ vars.VITE_VIDEO_COURSES_ENABLED }}
       VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
-      VITE_RAZORPAY_KEY_ID: ""
+      VITE_RAZORPAY_KEY_ID: ${{ vars.VITE_RAZORPAY_KEY_ID || '' }}
       VITE_VIDEO_DOMAIN: ""
     steps:
       - name: Checkout repository

@@ -30,7 +30,7 @@ import {
 export const ExplorePage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { supabase } = useAuth();
+  const { supabase, user } = useAuth();
   const rootDomain = getRootDomain();
 
   // URL state synchronization
@@ -89,7 +89,7 @@ export const ExplorePage: React.FC = () => {
     refetch,
     isFetching,
   } = useQuery({
-    queryKey: ['explore-catalog', queryParams],
+    queryKey: ['explore-catalog', user?.id ?? 'guest', queryParams],
     queryFn: () => fetchCatalog(supabase, queryParams),
     staleTime: 1000 * 60 * 5,
   });
@@ -333,7 +333,7 @@ export const ExplorePage: React.FC = () => {
                 lessonCount={prog.total_lessons || prog.total_sessions}
                 pricePaise={prog.price_paise}
                 compareAtPricePaise={prog.compare_at_price_paise || undefined}
-                progressPercent={prog.is_enrolled ? 10 : undefined}
+                progressPercent={undefined}
                 onSelect={() => navigate(`/programs/${prog.slug}`)}
                 onPreview={() => navigate(`/programs/${prog.slug}`)}
                 className="w-full"
@@ -380,7 +380,7 @@ export const ExplorePage: React.FC = () => {
                     lessonCount={prog.total_lessons || prog.total_sessions}
                     pricePaise={prog.price_paise}
                     compareAtPricePaise={prog.compare_at_price_paise || undefined}
-                    progressPercent={prog.is_enrolled ? 10 : undefined}
+                    progressPercent={undefined}
                     onSelect={() => navigate(`/programs/${prog.slug}`)}
                     onPreview={() => navigate(`/programs/${prog.slug}`)}
                   />

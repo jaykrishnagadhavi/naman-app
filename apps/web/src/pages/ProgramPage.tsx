@@ -11,13 +11,6 @@ import {
   YouTubeVideoCard,
   CountdownTimer,
   StudentSessionCard,
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogBody,
-  DialogFooter,
   sanitizeRichText,
   sanitizeHref,
 } from '@abrainoconscious/ui';
@@ -72,9 +65,8 @@ export const ProgramPage: React.FC = () => {
   // Live session join states
   const [joiningSessionId, setJoiningSessionId] = useState<string | null>(null);
   const [sessionRefusalReason, setSessionRefusalReason] = useState<string | null>(null);
-  const [previewPromptLesson, setPreviewPromptLesson] = useState<{ id: string; title: string } | null>(null);
 
-  // 1. Fetch public details (always cached)
+  // 1. Fetch public details (scoped per user so enrollment status never leaks across logins)
   const {
     data: program,
     isLoading: publicLoading,
@@ -83,7 +75,7 @@ export const ProgramPage: React.FC = () => {
     refetch: refetchPublic,
     isFetching: publicFetching,
   } = useQuery<ProgramPublicDetail | null>({
-    queryKey: ['public-program', slug],
+    queryKey: ['public-program', slug, user?.id ?? 'guest'],
     queryFn: () => (slug ? fetchProgramPublicDetail(supabase, slug) : Promise.resolve(null)),
     enabled: Boolean(slug),
     staleTime: 1000 * 60 * 5,
@@ -108,16 +100,21 @@ export const ProgramPage: React.FC = () => {
     staleTime: 1000 * 30,
   });
 
+  const enrollmentStatus = enrolledData?.enrollment?.status;
   const isExpired = Boolean(
-    enrolledData?.is_enrolled &&
-      enrolledData?.enrollment?.status === 'active' &&
-      enrolledData?.enrollment?.access_until &&
-      new Date(enrolledData.enrollment.access_until) <= new Date()
+    enrolledData?.enrollment &&
+      ((enrollmentStatus === 'active' &&
+        enrolledData.enrollment.access_until &&
+        new Date(enrolledData.enrollment.access_until) <= new Date()) ||
+        enrollmentStatus === 'expired')
   );
   const isEnrolled = Boolean(
-    enrolledData?.is_enrolled && enrolledData?.enrollment?.status === 'active' && !isExpired
+    enrolledData?.is_enrolled && enrollmentStatus === 'active' && !isExpired
   );
-  const isRevoked = Boolean(enrolledData?.is_enrolled && enrolledData?.enrollment?.status === 'revoked');
+  const isRefunded = enrollmentStatus === 'refunded';
+  const isRevoked = Boolean(
+    enrolledData?.enrollment && (enrollmentStatus === 'revoked' || isRefunded)
+  );
 
   // 3. Fetch lesson progress & drip metadata for enrolled course student
   const allLessonIds = (program?.modules || []).flatMap((m) => m.lessons || []).map((l) => l.id);
@@ -345,7 +342,8 @@ export const ProgramPage: React.FC = () => {
             <h2 className="font-serif text-2xl font-bold text-white">Your Access Has Ended</h2>
           </div>
           <p className="text-xs text-[#A0B1B5] leading-relaxed">
-            Your enrollment in <strong>{program.title}</strong> has {isExpired ? 'expired' : 'ended or been revoked'}.
+            Your enrollment in <strong>{program.title}</strong> has{' '}
+            {isExpired ? 'expired' : isRefunded ? 'been refunded and access has ended' : 'ended or been revoked'}.
             Course lessons and downloads are no longer active for this account.
           </p>
           <div className="flex items-center gap-3 pt-2">
@@ -1053,46 +1051,17 @@ export const ProgramPage: React.FC = () => {
                           return (
                             <div
                               key={les.id}
-                              onClick={() => {
-                                if (les.is_free_preview) {
-                                  if (!user) {
-                                    setPreviewPromptLesson({ id: les.id, title: les.title });
-                                  } else {
-                                    navigate(`/courses/${slug}/watch/${les.id}`);
-                                  }
-                                }
-                              }}
-                              className={cn(
-                                'flex items-center justify-between gap-3 rounded-lg bg-[#040C0E]/60 px-3 py-2 text-xs text-[#E1E8EA] transition-colors',
-                                les.is_free_preview ? 'cursor-pointer hover:bg-[#040C0E] hover:border-amber-500/40 border border-transparent' : 'cursor-default'
-                              )}
+                              className="flex items-center justify-between gap-3 rounded-lg bg-[#040C0E]/60 px-3 py-2 text-xs text-[#E1E8EA]"
                             >
                               <div className="flex items-center gap-2.5 min-w-0">
                                 <Video className="h-3.5 w-3.5 text-amber-400 shrink-0" />
                                 <span className="truncate font-medium">{les.title}</span>
                               </div>
                               <div className="flex items-center gap-2 shrink-0 text-[#8D9FA4]">
-                                {les.is_free_preview ? (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      if (!user) {
-                                        setPreviewPromptLesson({ id: les.id, title: les.title });
-                                      } else {
-                                        navigate(`/courses/${slug}/watch/${les.id}`);
-                                      }
-                                    }}
-                                    className="flex items-center gap-1.5 rounded-md bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 text-[10px] font-semibold text-amber-400 hover:bg-amber-500/20 transition-colors"
-                                  >
-                                    <Play className="h-3 w-3 fill-amber-400" /> Free Preview
-                                  </button>
-                                ) : (
-                                  <span className="flex items-center gap-1 text-[11px] font-mono text-[#556B71]">
-                                    <Lock className="h-3 w-3" />
-                                    {mins > 0 ? `${mins}m ` : ''}{secs}s
-                                  </span>
-                                )}
+                                <span className="flex items-center gap-1 text-[11px] font-mono text-[#556B71]">
+                                  <Lock className="h-3 w-3" />
+                                  {mins > 0 ? `${mins}m ` : ''}{secs}s
+                                </span>
                               </div>
                             </div>
                           );
@@ -1186,60 +1155,6 @@ export const ProgramPage: React.FC = () => {
           </div>
         </div>
       </div>
-
-      {/* Signup / Sign In Prompt for Guests Clicking Free Preview Lessons */}
-      <Dialog
-        open={Boolean(previewPromptLesson)}
-        onOpenChange={(open) => {
-          if (!open) setPreviewPromptLesson(null);
-        }}
-      >
-        <DialogContent className="max-w-md bg-[#081619] border border-[#1A373E] text-white">
-          <DialogHeader>
-            <DialogTitle className="font-serif text-lg font-bold text-white">
-              Sign In to Watch Free Preview
-            </DialogTitle>
-            <DialogDescription className="text-xs text-[#8D9FA4]">
-              Create a free account or sign in to watch{' '}
-              <span className="text-white font-semibold">
-                {previewPromptLesson?.title || 'this preview lesson'}
-              </span>
-              .
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="text-xs text-[#A0B1B5] space-y-2">
-            <p>
-              Free preview lessons are available at no cost to every signed-in learner.
-            </p>
-          </DialogBody>
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const next = `/courses/${slug}/watch/${previewPromptLesson?.id || ''}`;
-                setPreviewPromptLesson(null);
-                navigate(`/login?next=${encodeURIComponent(next)}`);
-              }}
-            >
-              Sign In
-            </Button>
-            <Button
-              type="button"
-              variant="primary"
-              size="sm"
-              onClick={() => {
-                const next = `/courses/${slug}/watch/${previewPromptLesson?.id || ''}`;
-                setPreviewPromptLesson(null);
-                navigate(`/signup?next=${encodeURIComponent(next)}`);
-              }}
-            >
-              Create Free Account
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 };

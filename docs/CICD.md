@@ -48,7 +48,7 @@ flowchart LR
    - **Triggers:** `push` (`main`), `pull_request` (`main`), `workflow_dispatch`.
    - **Permissions:** `contents: read` (minimal least-privilege token).
    - **Jobs:**
-     - `static-and-unit-checks`: Fast stateless runner (no Docker boot): `bash -n` on [hostinger-deploy.sh](file:///d:/codebase/naman-app/scripts/ci/hostinger-deploy.sh) and [local-infra.sh](file:///d:/codebase/naman-app/scripts/ci/local-infra.sh), `pnpm lint` (`eslint .`, `check:domain`, `check:schema-drift`), `pnpm db:drift`, `pnpm typecheck`, `pnpm test` (`vitest run`), Deno + `pnpm fn:test`, and Playwright Chromium auth lifecycle regression (`e2e/auth-lifecycle.spec.ts` using isolated `127.0.0.1:54321` mocks).
+     - `static-and-unit-checks`: Fast stateless runner (no Docker boot): `bash -n` on [hostinger-deploy.sh](file:///d:/codebase/naman-app/scripts/ci/hostinger-deploy.sh) and [local-infra.sh](file:///d:/codebase/naman-app/scripts/ci/local-infra.sh), `pnpm lint` (`eslint .`, `check:domain`, `check:schema-drift`), `pnpm db:drift`, `pnpm typecheck`, `pnpm test` (`vitest run`), Deno + `pnpm fn:test`, Playwright Chromium auth lifecycle & audit regression (`e2e/auth-lifecycle.spec.ts`, `e2e/audit-regression.spec.ts`), and payment/course-authorization E2E (`e2e/payments-and-authorization.spec.ts` with `VITE_PAYMENTS_ENABLED=true` against isolated mocked Razorpay & Supabase).
      - `supabase-and-video-integration`: Single shared Docker/Supabase runner avoiding duplicate `supabase start` cost. Installs `supabase/setup-cli`, runs `bash scripts/ci/local-infra.sh start-supabase` (Docker/CLI check, `supabase start`, loopback-only `supabase status -o json` + `/auth/v1/health` + `/rest/v1/videos` readiness), executes `pnpm db:test` (pgTAP) and `node scripts/verify-security.cjs --local`, installs `ffmpeg`, starts the Compose stack (`caddy`, `tusd`, `video-api`, `worker`, `redis`) wired strictly to local Supabase via [docker-compose.ci.yml](file:///d:/codebase/naman-app/services/video/docker-compose.ci.yml) (`http://host.docker.internal:54321` + masked local demo `SERVICE_ROLE_KEY`), runs all `pnpm video:test` suites with `REQUIRE_CADDY_INTEGRATION=true`, captures safe non-secret diagnostics (`diagnose`) on failure, and always cleans up (`stop`) via `if: always()`.
      - `production-build`: Runs after both `static-and-unit-checks` and `supabase-and-video-integration` pass. Validates required `vars.VITE_*` config, runs `pnpm release:hostinger -- --skip-tests` (respecting workspace build order via `vite build --mode production`), and uploads `release/hostinger/` ZIP archives + manifest/checksums for 7 days. **Zero SSH secrets exist in `ci.yml`, and production `VITE_*` variables never leak into test jobs.**
 
@@ -84,12 +84,12 @@ Injected only into build jobs (`VITE_*` variables are public client configuratio
 | `VITE_SUPABASE_ANON_KEY` | Public `sb_publishable_*` key | Public client publishable key (enforced by Postgres RLS; **never** put `service_role` here) |
 | `VITE_ROOT_DOMAIN` | `abrainoconscious.com` | Bare root domain (`https://` and `www` omitted) |
 | `VITE_EMAIL_AUTH_ENABLED` | `false` (flip to `true` after DB/Edge deploy) | Feature flag exposing student email signup/login and admin password/magic-link forms; set to `true` once [EMAIL-SETUP.md](file:///d:/codebase/naman-app/docs/EMAIL-SETUP.md) cutover is approved |
-| `VITE_PAYMENTS_ENABLED` | `false` | Keeps paid Razorpay checkout paused |
+| `VITE_PAYMENTS_ENABLED` | `false` (enable only after live go-live) | Keeps paid Razorpay checkout paused until live keys + webhook are verified |
 | `VITE_VIDEO_COURSES_ENABLED` | `false` | Keeps self-hosted video courses paused |
+| `VITE_RAZORPAY_KEY_ID` | Blank (`""`) while paused; `rzp_live_*` when `VITE_PAYMENTS_ENABLED=true` | Passed via `${{ vars.VITE_RAZORPAY_KEY_ID \|\| '' }}`; `rzp_test_*` and secrets are rejected by build & dist scanners |
 | `VITE_TURNSTILE_SITE_KEY` | *(Optional)* | Optional Cloudflare Turnstile public site key passed automatically to CI/Deploy builds if set |
 
-Configured explicitly in workflow `env:` (no repository variable needed while `false`):
-- `VITE_RAZORPAY_KEY_ID=""`
+Configured explicitly in workflow `env:` while paused:
 - `VITE_VIDEO_DOMAIN=""`
 - `VITE_TURNSTILE_SITE_KEY=${{ vars.VITE_TURNSTILE_SITE_KEY }}` (blank if unconfigured)
 

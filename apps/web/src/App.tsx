@@ -419,6 +419,14 @@ const AppContent: React.FC = () => {
             </RequireAuth>
           }
         />
+        <Route
+          path="/checkout/bundle/:slug"
+          element={
+            <RequireAuth>
+              <CheckoutPage />
+            </RequireAuth>
+          }
+        />
         <Route path="/support" element={<SupportPage />} />
         <Route path="/terms" element={<TermsPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
@@ -499,7 +507,7 @@ export const App: React.FC = () => {
     <ErrorBoundary>
       <HelmetProvider>
         <QueryClientProvider client={queryClient}>
-          <AuthProvider storageKey={WEB_AUTH_STORAGE_KEY}>
+          <AuthProvider storageKey={WEB_AUTH_STORAGE_KEY} onAuthReset={() => queryClient.clear()}>
             <BrowserRouter>
               <AppContent />
             </BrowserRouter>

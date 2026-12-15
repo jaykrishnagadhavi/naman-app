@@ -13,7 +13,7 @@ function productionEnvGuardPlugin(mode: string, appDir: string): Plugin {
         assertProductionClientEnv(merged, {
           appName: 'web',
           requireEmailAuthDisabled: false,
-          requirePaymentsDisabled: true,
+          requirePaymentsDisabled: false,
           requireVideoDisabled: true,
         });
       }

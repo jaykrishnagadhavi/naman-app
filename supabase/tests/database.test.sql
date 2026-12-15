@@ -60,11 +60,11 @@ SELECT is_empty(
   'Non-enrolled student cannot read any protected session_links'
 );
 
--- Non-enrolled student CAN read free preview lesson media
+-- Non-enrolled student cannot bypass enrollment via free preview lesson media
 SELECT is(
   (SELECT COUNT(*)::int FROM lesson_media WHERE can_view_lesson(lesson_id)),
-  2,
-  'Non-enrolled student CAN view free preview lessons (2 free previews)'
+  0,
+  'Non-enrolled student CANNOT view paid course lesson media even if flagged is_free_preview'
 );
 
 -- Non-enrolled student cannot read another student''s orders
@@ -131,7 +131,7 @@ SELECT is(
 );
 
 SELECT is(
-  (SELECT COUNT(*)::int FROM orders WHERE user_id = '33333333-3333-3333-3333-333333333333'::uuid),
+  (SELECT COUNT(*)::int FROM orders WHERE id = '0ad11111-1111-1111-1111-111111111111'::uuid AND user_id = '33333333-3333-3333-3333-333333333333'::uuid),
   1,
   'Enrolled student can view their own order'
 );

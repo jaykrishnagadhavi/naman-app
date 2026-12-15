@@ -715,7 +715,7 @@ export const App: React.FC = () => {
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
-        <AuthProvider storageKey={ADMIN_AUTH_STORAGE_KEY}>
+        <AuthProvider storageKey={ADMIN_AUTH_STORAGE_KEY} onAuthReset={() => queryClient.clear()}>
           <BrowserRouter>
             <AdminAppContent />
           </BrowserRouter>

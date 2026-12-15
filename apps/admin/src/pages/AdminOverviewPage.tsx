@@ -4,7 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth, Button, Badge, ErrorDetailsAlert } from '@abrainoconscious/ui';
 import {
   fetchAdminDashboardStats,
+  fetchAdminRevenueStats,
   formatDateIST,
+  formatInrFromPaise,
   formatPaise,
 } from '@abrainoconscious/shared';
 import { AdminTodaySessionWidget } from '../components/AdminTodaySessionWidget';
@@ -27,7 +29,8 @@ import {
 
 export const AdminOverviewPage: React.FC = () => {
   const navigate = useNavigate();
-  const { supabase } = useAuth();
+  const { supabase, profile } = useAuth();
+  const isAdmin = profile?.role === 'admin';
 
   const [dateRange, setDateRange] = useState<'7d' | '30d' | '90d' | 'all'>('30d');
 
@@ -41,6 +44,13 @@ export const AdminOverviewPage: React.FC = () => {
   } = useQuery({
     queryKey: ['admin-overview-stats', dateRange],
     queryFn: () => fetchAdminDashboardStats(supabase, dateRange),
+    staleTime: 1000 * 30,
+  });
+
+  const { data: revenueStats } = useQuery({
+    queryKey: ['admin-overview-revenue', dateRange],
+    queryFn: () => fetchAdminRevenueStats(supabase, dateRange),
+    enabled: Boolean(isAdmin),
     staleTime: 1000 * 30,
   });
 
@@ -213,16 +223,29 @@ export const AdminOverviewPage: React.FC = () => {
 
       {/* Primary Metrics Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Real Zero Revenue Card */}
-        <div className="rounded-xl border border-[#1A373E] bg-[#081619] p-5 relative overflow-hidden">
+        {/* Net Collected Revenue Card (Admin Only) */}
+        <div
+          onClick={() => isAdmin && navigate('/payments')}
+          className={`rounded-xl border border-[#1A373E] bg-[#081619] p-5 relative overflow-hidden ${
+            isAdmin ? 'cursor-pointer hover:border-amber-500/40 transition-colors' : ''
+          }`}
+        >
           <div className="flex items-center justify-between gap-2 text-[#8D9FA4] text-xs mb-1">
-            <span>Gross Revenue</span>
+            <span>{isAdmin ? `Net Revenue (${dateRange})` : 'Revenue Summary'}</span>
             <CreditCard className="h-4 w-4 text-amber-500 shrink-0" />
           </div>
-          <div className="font-serif text-3xl font-bold text-white mt-1">₹0</div>
-          <div className="text-[10px] text-amber-400/90 mt-2 flex items-center gap-1 font-medium">
-            <Sparkles className="h-3 w-3" />
-            <span>Payments coming soon</span>
+          <div className="font-serif text-3xl font-bold text-white mt-1">
+            {isAdmin
+              ? formatInrFromPaise(revenueStats?.range_net_paise ?? revenueStats?.total_revenue_paise ?? 0)
+              : 'Restricted'}
+          </div>
+          <div className="text-[10px] text-[#8D9FA4] mt-2 flex items-center gap-1 font-medium">
+            <Sparkles className="h-3 w-3 text-amber-400" />
+            <span>
+              {isAdmin
+                ? `Gross ${formatInrFromPaise(revenueStats?.range_gross_paise ?? 0)} · Refunds ${formatInrFromPaise(revenueStats?.range_refunded_paise ?? 0)}`
+                : 'Super Administrator only'}
+            </span>
           </div>
         </div>
 

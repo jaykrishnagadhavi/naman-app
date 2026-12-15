@@ -13,7 +13,7 @@
 -- 11. RLS: students cannot read other users' devices, sessions, or piracy flags
 
 BEGIN;
-SELECT plan(18);
+SELECT plan(19);
 
 -- Setup test profiles
 INSERT INTO auth.users (id, email)
@@ -109,11 +109,16 @@ SELECT is(
   'Non-enrolled reason is not_enrolled'
 );
 
--- Test 2: Free preview allows non-enrolled logged-in user
+-- Test 2: Legacy is_free_preview does NOT bypass enrollment for non-enrolled student
 SELECT is(
   (get_lesson_playback_access('11111111-1111-1111-1111-111111111143')->>'allowed')::boolean,
-  true,
-  'Free preview allows non-enrolled logged-in student'
+  false,
+  'Legacy is_free_preview lesson refuses playback when student is not enrolled'
+);
+SELECT is(
+  get_lesson_playback_access('11111111-1111-1111-1111-111111111143')->>'reason',
+  'not_enrolled',
+  'Legacy is_free_preview refuses with not_enrolled reason'
 );
 
 -- Enroll student1

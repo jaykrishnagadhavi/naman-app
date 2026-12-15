@@ -2,9 +2,9 @@ import { test, expect, type Page } from '@playwright/test';
 import { execSync } from 'node:child_process';
 import { createClient } from '@supabase/supabase-js';
 
-const LANDING_URL = 'http://127.0.0.1:5175';
-const WEB_URL = 'http://127.0.0.1:5173';
-const ADMIN_URL = 'http://127.0.0.1:5174';
+const LANDING_URL = `http://127.0.0.1:${process.env.PW_LANDING_PORT || 5175}`;
+const WEB_URL = `http://127.0.0.1:${process.env.PW_WEB_PORT || 5173}`;
+const ADMIN_URL = `http://127.0.0.1:${process.env.PW_ADMIN_PORT || 5174}`;
 
 function getLocalSupabaseConfig(): { url: string; anonKey: string; serviceKey: string } {
   const raw = execSync('supabase status -o json', {

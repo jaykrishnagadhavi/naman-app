@@ -13,7 +13,7 @@ function productionEnvGuardPlugin(mode: string, appDir: string): Plugin {
         assertProductionClientEnv(merged, {
           appName: 'admin',
           requireEmailAuthDisabled: false,
-          requirePaymentsDisabled: true,
+          requirePaymentsDisabled: false,
           requireVideoDisabled: true,
         });
       }
@@ -60,34 +60,47 @@ function static404Plugin(): Plugin {
   };
 }
 
-export default defineConfig(({ mode }) => ({
-  plugins: [react(), static404Plugin(), productionEnvGuardPlugin(mode, __dirname)],
-  server: {
-    port: 5174,
-    host: true,
-  },
-  build: {
-    sourcemap: false,
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (id.includes('@tiptap') || id.includes('prosemirror')) return 'vendor-editor';
-          if (id.includes('hls.js')) return 'vendor-hls';
-          if (id.includes('@dnd-kit')) return 'vendor-dnd';
-          if (id.includes('tus-js-client')) return 'vendor-tus';
-          if (id.includes('@supabase')) return 'vendor-supabase';
-          if (id.includes('@tanstack')) return 'vendor-query';
-          if (id.includes('@radix-ui')) return 'vendor-radix';
-          if (id.includes('react-dom') || id.includes('react-router')) return 'vendor-react';
+export default defineConfig(({ command, mode }) => {
+  if (command === 'build' && mode === 'production') {
+    const merged = { ...loadEnv(mode, __dirname, ''), ...process.env };
+    assertProductionClientEnv(merged, {
+      appName: 'admin',
+      requireEmailAuthDisabled: false,
+      requirePaymentsDisabled: false,
+      requireVideoDisabled: true,
+    });
+    // Admin Studio never executes Razorpay Checkout; strip public Key ID before Vite serializes import.meta.env
+    process.env.VITE_RAZORPAY_KEY_ID = '';
+  }
+  return {
+    plugins: [react(), static404Plugin(), productionEnvGuardPlugin(mode, __dirname)],
+    server: {
+      port: 5174,
+      host: true,
+    },
+    build: {
+      sourcemap: false,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('@tiptap') || id.includes('prosemirror')) return 'vendor-editor';
+            if (id.includes('hls.js')) return 'vendor-hls';
+            if (id.includes('@dnd-kit')) return 'vendor-dnd';
+            if (id.includes('tus-js-client')) return 'vendor-tus';
+            if (id.includes('@supabase')) return 'vendor-supabase';
+            if (id.includes('@tanstack')) return 'vendor-query';
+            if (id.includes('@radix-ui')) return 'vendor-radix';
+            if (id.includes('react-dom') || id.includes('react-router')) return 'vendor-react';
+          },
         },
       },
     },
-  },
-  resolve: {
-    alias: {
-      '@abrainoconscious/ui': path.resolve(__dirname, '../../packages/ui/src'),
-      '@abrainoconscious/shared': path.resolve(__dirname, '../../packages/shared/src'),
+    resolve: {
+      alias: {
+        '@abrainoconscious/ui': path.resolve(__dirname, '../../packages/ui/src'),
+        '@abrainoconscious/shared': path.resolve(__dirname, '../../packages/shared/src'),
+      },
     },
-  },
-}));
+  };
+});
 

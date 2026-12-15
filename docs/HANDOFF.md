@@ -83,7 +83,7 @@ Steps and their state. 'Verified' means the user confirmed it works in the brows
 | 4 | Admin shell and programs manager with image upload | Verified |
 | 5 | Admin live sessions (Generate Days, session editor, link publishing) and announcements | Verified after bug fixes (empty uuid, column mismatches, first-load error) |
 | 6 | Student home, library, program pages, checkout summary | Built; real read-only `/orders` page wired to `orders`/`payments`; `/community` and `/badges` routes hidden; verified in browser |
-| 7 | Razorpay payments | ON HOLD (no keys) |
+| 7 | Razorpay payments & strict course authorization | Implemented (forward migration `20261214000001`, 5 Edge Functions `create-order` / `verify-payment` / `razorpay-webhook` / `create-refund` / `reconcile-orders`, Test-Mode ready checkout/orders UI, Admin Payments + refunds + CSV export, and free-preview bypass removed). Remains paused in prod until `VITE_PAYMENTS_ENABLED=true` & secrets are enabled; see [PAYMENTS-RAZORPAY.md](file:///d:/codebase/naman-app/docs/PAYMENTS-RAZORPAY.md) |
 | 8 | My Programs, today's session card, inbox, notifications, free join, admin enrol and revoke | Built; `payment_interest` RLS/RPC fixed, `get_session_link`/`get_session_recording` guards & `42703` fixed; verified via pgTAP & Playwright Chromium |
 | 9 | Admin students, coupons, orders, reviews, team, settings, audit log | Built; all direct TS/Edge `audit_log` writes routed via `log_admin_audit` RPC (enforced by `db:drift`); verified in Admin Chromium QA |
 | 10 | Course builder and self-hosted video server | Original stall confirmed resolved by owner. Five generated clips reprocessed and played through in admin Chrome, with seeking and quality checks. Course builder restricted to DB-valid lesson types (`video`, `text`, `pdf`, `link`). |
@@ -133,6 +133,7 @@ Stabilise pass completed (`2026-11-27`): see [test-triage.md](file:///d:/codebas
 ## 11. Deployment & Launch References
 
 - [docs/CICD.md](file:///d:/codebase/naman-app/docs/CICD.md) — GitHub Actions CI/CD architecture, Hostinger SSH deploy/backup/rollback workflow, required GitHub Variables & Secrets, and dry-run instructions.
+- [docs/PAYMENTS-RAZORPAY.md](file:///d:/codebase/naman-app/docs/PAYMENTS-RAZORPAY.md) — Razorpay Standard Checkout architecture, independent kill-switches, CSP origins, refund/dispute rules, and Test-to-Live checklist.
 - [docs/HOSTINGER-DEPLOYMENT.md](file:///d:/codebase/naman-app/docs/HOSTINGER-DEPLOYMENT.md) — Complete Hostinger static upload, DNS, SSL, Google OAuth, Supabase Auth, and rollback runbook.
 - [docs/LAUNCH-CHECKLIST.md](file:///d:/codebase/naman-app/docs/LAUNCH-CHECKLIST.md) — Pre-flight and go-live checklist for 6 December 2026.
 - [docs/RELEASE-REPORT.md](file:///d:/codebase/naman-app/docs/RELEASE-REPORT.md) — Step 14 security, performance, test results, credentials/hygiene findings, and GO/NO-GO blockers.

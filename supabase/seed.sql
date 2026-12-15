@@ -1112,7 +1112,8 @@ INSERT INTO site_settings (
   gst_number,
   legal_text,
   maintenance_mode,
-  razorpay_mode
+  razorpay_mode,
+  payments_enabled
 )
 VALUES (
   true,
@@ -1122,7 +1123,8 @@ VALUES (
   '07AAAAA0000A1Z5',
   'All educational content and trademarks are property of ABrainoConscious. Unauthorized recording, downloading, or distribution of video courses is strictly prohibited.',
   false,
-  'test'
+  'test',
+  true
 )
 ON CONFLICT (id) DO UPDATE SET
   brand_name = EXCLUDED.brand_name,
@@ -1131,4 +1133,5 @@ ON CONFLICT (id) DO UPDATE SET
   gst_number = EXCLUDED.gst_number,
   legal_text = EXCLUDED.legal_text,
   maintenance_mode = EXCLUDED.maintenance_mode,
-  razorpay_mode = EXCLUDED.razorpay_mode;
+  razorpay_mode = EXCLUDED.razorpay_mode,
+  payments_enabled = EXCLUDED.payments_enabled;

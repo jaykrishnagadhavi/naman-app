@@ -678,6 +678,9 @@ export const CouponFormSchema = z
     valid_from: z.string({ required_error: 'Start date is required.' }),
     valid_until: z.string().nullable().optional(),
     applicable_program_ids: z.array(z.string().uuid()).default([]),
+    applicable_bundle_ids: z.array(z.string().uuid()).default([]),
+    min_order_paise: z.number().int().min(0).default(0),
+    max_discount_paise: z.number().int().positive().nullable().optional(),
     is_active: z.boolean().default(true),
   })
   .refine(

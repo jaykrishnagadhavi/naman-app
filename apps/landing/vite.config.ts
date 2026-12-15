@@ -13,7 +13,7 @@ function productionEnvGuardPlugin(mode: string, appDir: string): Plugin {
         assertProductionClientEnv(merged, {
           appName: 'landing',
           requireEmailAuthDisabled: false,
-          requirePaymentsDisabled: true,
+          requirePaymentsDisabled: false,
           requireVideoDisabled: true,
         });
       }
@@ -96,8 +96,19 @@ Sitemap: ${baseUrl}/sitemap.xml
   };
 }
 
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, __dirname, '');
+  if (command === 'build' && mode === 'production') {
+    const merged = { ...env, ...process.env };
+    assertProductionClientEnv(merged, {
+      appName: 'landing',
+      requireEmailAuthDisabled: false,
+      requirePaymentsDisabled: false,
+      requireVideoDisabled: true,
+    });
+    // Landing never executes Razorpay Checkout; strip public Key ID before Vite serializes import.meta.env
+    process.env.VITE_RAZORPAY_KEY_ID = '';
+  }
   const rootDomain = env.VITE_ROOT_DOMAIN || process.env.VITE_ROOT_DOMAIN || 'abrainoconscious.com';
 
   return {

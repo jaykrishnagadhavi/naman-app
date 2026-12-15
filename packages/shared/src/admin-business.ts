@@ -327,50 +327,39 @@ export async function adminSetBlockedStatus(
  */
 export async function fetchAdminOrders(
   supabase: SupabaseClient,
-  params: { search?: string; limit?: number; offset?: number }
-): Promise<{ total_count: number; orders: any[] }> {
-  try {
-    const { data, error } = await (supabase.rpc as any)('admin_list_orders', {
-      p_search: params.search || null,
-      p_limit: params.limit || 20,
-      p_offset: params.offset || 0,
-    });
-    if (!error && data) {
-      return data;
-    }
-  } catch {
-    // Fall back to direct query
+  params: {
+    search?: string;
+    status?: string;
+    refundStatus?: string;
+    reconciliationStatus?: string;
+    razorpayMode?: string;
+    itemType?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    limit?: number;
+    offset?: number;
   }
+): Promise<{ total_count: number; orders: any[] }> {
+  const filters: Record<string, string> = {};
+  if (params.status) filters.status = params.status;
+  if (params.refundStatus) filters.refund_status = params.refundStatus;
+  if (params.reconciliationStatus) filters.reconciliation_status = params.reconciliationStatus;
+  if (params.razorpayMode) filters.razorpay_mode = params.razorpayMode;
+  if (params.itemType) filters.item_type = params.itemType;
+  if (params.dateFrom) filters.date_from = params.dateFrom;
+  if (params.dateTo) filters.date_to = params.dateTo;
 
-  const { data, count } = await supabase
-    .from('orders')
-    .select(`
-      *,
-      profiles (
-        full_name
-      ),
-      programs (
-        title
-      )
-    `, { count: 'exact' })
-    .order('created_at', { ascending: false })
-    .range(params.offset || 0, (params.offset || 0) + (params.limit || 20) - 1);
+  const { data, error } = await (supabase.rpc as any)('admin_list_orders', {
+    p_filters: filters,
+    p_search: params.search || null,
+    p_limit: params.limit || 20,
+    p_offset: params.offset || 0,
+  });
 
-  return {
-    total_count: count || 0,
-    orders: (data || []).map((o: any) => ({
-      id: o.id,
-      user_id: o.user_id,
-      student_name: o.profiles?.full_name || 'Student',
-      program_id: o.program_id,
-      program_title: o.programs?.title || 'Program',
-      razorpay_order_id: o.razorpay_order_id,
-      amount_paise: o.amount_paise,
-      discount_paise: o.discount_paise,
-      status: o.status,
-      created_at: o.created_at,
-    })),
-  };
+  if (error) {
+    throw new Error(error.message || 'Unable to load payment orders');
+  }
+  return (data || { total_count: 0, orders: [] }) as { total_count: number; orders: any[] };
 }
 
 /**
@@ -380,32 +369,32 @@ export async function fetchAdminRevenueStats(
   supabase: SupabaseClient,
   range = '30d'
 ): Promise<{
+  range?: string;
   total_revenue_paise: number;
+  gross_revenue_paise?: number;
+  refunded_revenue_paise?: number;
+  net_revenue_paise?: number;
   today_revenue_paise: number;
   seven_days_revenue_paise: number;
   thirty_days_revenue_paise: number;
+  range_gross_paise?: number;
+  range_refunded_paise?: number;
+  range_net_paise?: number;
+  range_gateway_fee_paise?: number;
   total_orders: number;
+  captured_count?: number;
+  pending_count?: number;
+  failed_count?: number;
+  refunded_count?: number;
   conversion_rate: number;
 }> {
-  try {
-    const { data, error } = await (supabase.rpc as any)('admin_revenue_stats', {
-      p_range: range,
-    });
-    if (!error && data) {
-      return data;
-    }
-  } catch {
-    // Default zero response during payments on-hold period
+  const { data, error } = await (supabase.rpc as any)('admin_revenue_stats', {
+    p_range: range,
+  });
+  if (error || !data) {
+    throw new Error(error?.message || 'Unable to load revenue statistics');
   }
-
-  return {
-    total_revenue_paise: 0,
-    today_revenue_paise: 0,
-    seven_days_revenue_paise: 0,
-    thirty_days_revenue_paise: 0,
-    total_orders: 0,
-    conversion_rate: 0.0,
-  };
+  return data;
 }
 
 /**
@@ -604,61 +593,23 @@ export async function handleAccountDeletionRequest(
  */
 export async function validateCouponCode(
   supabase: SupabaseClient,
-  params: { code: string; programId: string; userId?: string }
+  params: { code: string; programId?: string | null; bundleId?: string | null; userId?: string }
 ): Promise<any> {
-  try {
-    const { data, error } = await (supabase.rpc as any)('validate_coupon', {
-      p_code: params.code,
-      p_program_id: params.programId,
-      p_user_id: params.userId || null,
-    });
-    if (!error && data) return data;
-  } catch {
-    // fallback
+  const { data, error } = await (supabase.rpc as any)('validate_coupon', {
+    p_code: params.code,
+    p_program_id: params.programId || null,
+    p_user_id: params.userId || null,
+    p_bundle_id: params.bundleId || null,
+  });
+
+  if (error) {
+    return {
+      valid: false,
+      error_code: error.code || 'VALIDATION_FAILED',
+      message: error.message || 'Unable to verify coupon right now.',
+    };
   }
-
-  // Fallback query
-  const clean = params.code.trim().toUpperCase();
-  const { data: coupon, error: cErr } = await supabase
-    .from('coupons')
-    .select('*')
-    .eq('code', clean)
-    .maybeSingle();
-
-  if (cErr || !coupon) {
-    return { valid: false, error_code: 'INVALID_CODE', message: 'Coupon code not found' };
-  }
-
-  if (!coupon.is_active) {
-    return { valid: false, error_code: 'INACTIVE', message: 'This coupon is not active' };
-  }
-
-  const { data: program } = await supabase
-    .from('programs')
-    .select('price_paise')
-    .eq('id', params.programId)
-    .single();
-
-  const pricePaise = program?.price_paise || 0;
-  let discountPaise = 0;
-  if (coupon.discount_type === 'percent') {
-    discountPaise = Math.round((pricePaise * coupon.value) / 100);
-  } else {
-    discountPaise = coupon.value;
-  }
-  discountPaise = Math.min(discountPaise, pricePaise);
-
-  return {
-    valid: true,
-    coupon_id: coupon.id,
-    code: coupon.code,
-    discount_type: coupon.discount_type,
-    value: coupon.value,
-    original_price_paise: pricePaise,
-    discount_paise: discountPaise,
-    final_price_paise: Math.max(0, pricePaise - discountPaise),
-    message: 'Coupon is valid!',
-  };
+  return data || { valid: false, error_code: 'INVALID_CODE', message: 'Invalid coupon code' };
 }
 
 /**

@@ -75,15 +75,19 @@ export interface AuthProviderProps {
   children: React.ReactNode;
   supabaseClient?: TypedSupabaseClient;
   storageKey?: string;
+  onAuthReset?: () => void;
 }
 
 export const AuthProvider: React.FC<AuthProviderProps> = ({
   children,
   supabaseClient,
   storageKey = WEB_AUTH_STORAGE_KEY,
+  onAuthReset,
 }) => {
   // Use the module-level singleton browser client. Never reinstantiate inside render or effects.
   const supabase = supabaseClient ?? getBrowserClient(storageKey);
+  const onAuthResetRef = useRef(onAuthReset);
+  onAuthResetRef.current = onAuthReset;
 
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
@@ -290,6 +294,9 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
       setLoading(false);
 
       if (nextUserId !== prevUserId) {
+        if (prevUserId) {
+          onAuthResetRef.current?.();
+        }
         latestUserIdRef.current = nextUserId;
         loadedProfileUserIdRef.current = null;
         setProfile(null);
@@ -532,6 +539,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({
     setProfileError(null);
     setProfileStatus('idle');
     setPasswordRecoveryPending(false);
+    onAuthResetRef.current?.();
   }, []);
 
   const signOut = useCallback(async () => {

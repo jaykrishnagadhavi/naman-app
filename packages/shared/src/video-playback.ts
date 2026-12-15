@@ -502,9 +502,6 @@ export function computeLessonUnlockStatus(
   enrolledAt: string | null | undefined,
   nowMs = Date.now()
 ): LessonUnlockStatus {
-  if (lesson.is_free_preview) {
-    return { locked: false, unlocksAt: null, daysRemaining: 0 };
-  }
   const secDate = resolveDripDate(section, enrolledAt);
   const lesDate = resolveDripDate(lesson, enrolledAt);
   const effective =

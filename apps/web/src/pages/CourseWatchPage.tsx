@@ -1084,7 +1084,7 @@ export const CourseWatchPage: React.FC = () => {
 
   // Secure attachment download via signed Storage URL after enrolment verification
   const handleDownloadAttachment = async (att: LessonAttachment, idx: number) => {
-    if (!isEnrolled && !currentLesson?.is_free_preview) {
+    if (!isEnrolled) {
       setAttachmentError('Only enrolled students can download lesson resources.');
       return;
     }
@@ -1192,11 +1192,6 @@ export const CourseWatchPage: React.FC = () => {
                       <span className="block truncate">{les.title}</span>
                       <div className="flex items-center gap-2 text-[10px] text-[#8D9FA4]">
                         <span>{formatTime(les.duration_seconds)}</span>
-                        {les.is_free_preview && (
-                          <span className="rounded bg-amber-500/15 px-1.5 py-0.2 text-[9px] text-amber-300 border border-amber-500/20">
-                            Free Preview
-                          </span>
-                        )}
                         {isLocked && les.unlock.unlocksAt && (
                           <span className="text-amber-400/90">
                             Unlocks in {les.unlock.daysRemaining}d
@@ -1250,9 +1245,7 @@ export const CourseWatchPage: React.FC = () => {
             Sign in to watch {currentLesson?.title || 'this lesson'}
           </h2>
           <p className="text-xs text-[#A0B1B5] leading-relaxed">
-            {currentLesson?.is_free_preview
-              ? 'Free preview lessons are available at no cost to signed-in learners. Create a quick free account or sign in to start watching.'
-              : 'Please sign in with your enrolled account to watch lessons from this course.'}
+            Please sign in with your enrolled account to watch lessons from this course.
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-center gap-3">
@@ -1841,7 +1834,7 @@ export const CourseWatchPage: React.FC = () => {
               <div className="space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="font-mono text-xs text-amber-400 font-bold">
-                    {currentLesson?.is_free_preview ? 'FREE PREVIEW' : 'LESSON'}
+                    LESSON
                   </span>
                   {isLessonCompleted && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-0.5 text-[10px] font-bold text-emerald-400">
