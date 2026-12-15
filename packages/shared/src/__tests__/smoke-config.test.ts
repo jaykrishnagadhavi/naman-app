@@ -12,6 +12,7 @@ import {
   TEMPORARY_LANDING_DOMAIN,
   parseStrictBooleanFlag,
   resolveExpectedFeatureFlags,
+  resolveExpectedRazorpayPolicy,
   extractRobotsMetadataFromFiles,
   resolveLandingVerificationConfig,
   evaluateLandingRobotsResponse,
@@ -599,6 +600,336 @@ describe('Landing Temporary Hostinger CDN vs Strict Production SEO Verification'
       expect(stderrCaptured).toContain('Origin Error');
     } finally {
       server.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('enforces configured Razorpay public Key ID policy exclusively for payments-enabled student deployments in smoke-test-prod.mjs', async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'abraino-smoke-rzp-'));
+    const configuredLiveKey = ['rzp_live', 'SyntheticWebKey1234'].join('_');
+    const rogueLiveKey = ['rzp_live', 'UnauthorizedKey9999'].join('_');
+    const testKey = ['rzp_test', 'TestModeKey12345678'].join('_');
+    const leakedSecret = ['Secret', 'Razorpay', 'Key', 'Value1234'].join('');
+    const configuredKeySha = crypto.createHash('sha256').update(configuredLiveKey).digest('hex');
+    const serviceRoleJwt = [
+      Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url'),
+      Buffer.from(JSON.stringify({ iss: 'supabase', ref: 'qwzmonsevvpbxvclnlhw', role: 'service_role' })).toString('base64url'),
+      Buffer.from('sig-segment-value-12345').toString('base64url'),
+    ].join('.');
+
+    try {
+      const enabledManifestPath = path.join(tmpDir, 'manifest-enabled.json');
+      const disabledManifestPath = path.join(tmpDir, 'manifest-disabled.json');
+
+      fs.writeFileSync(
+        enabledManifestPath,
+        JSON.stringify({
+          artifacts: [
+            {
+              app: 'landing',
+              featureFlags: { emailAuthEnabled: true, paymentsEnabled: true, videoCoursesEnabled: false },
+              razorpayKeyIdSha256: null,
+            },
+            {
+              app: 'web',
+              featureFlags: { emailAuthEnabled: true, paymentsEnabled: true, videoCoursesEnabled: false },
+              razorpayKeyIdSha256: configuredKeySha,
+            },
+            {
+              app: 'admin',
+              featureFlags: { emailAuthEnabled: true, paymentsEnabled: true, videoCoursesEnabled: false },
+              razorpayKeyIdSha256: null,
+            },
+          ],
+        })
+      );
+
+      fs.writeFileSync(
+        disabledManifestPath,
+        JSON.stringify({
+          artifacts: [
+            {
+              app: 'web',
+              featureFlags: { emailAuthEnabled: true, paymentsEnabled: false, videoCoursesEnabled: false },
+              razorpayKeyIdSha256: null,
+            },
+            {
+              app: 'admin',
+              featureFlags: { emailAuthEnabled: true, paymentsEnabled: false, videoCoursesEnabled: false },
+              razorpayKeyIdSha256: null,
+            },
+          ],
+        })
+      );
+
+      // Direct policy unit checks
+      const enabledFlags = resolveExpectedFeatureFlags({
+        activeTargets: ['landing', 'web', 'admin'],
+        manifestPath: enabledManifestPath,
+      });
+      const enabledPolicy = resolveExpectedRazorpayPolicy({
+        activeTargets: ['landing', 'web', 'admin'],
+        expectedFlagsByTarget: enabledFlags,
+        manifestPath: enabledManifestPath,
+        expectedRazorpayKeyId: configuredLiveKey,
+      });
+      expect(enabledPolicy.web).toEqual({
+        allowLiveRazorpayKeyId: true,
+        expectedRazorpayKeyIdSha256: configuredKeySha,
+      });
+      expect(enabledPolicy.admin).toEqual({
+        allowLiveRazorpayKeyId: false,
+        expectedRazorpayKeyIdSha256: '',
+      });
+      expect(enabledPolicy.landing).toEqual({
+        allowLiveRazorpayKeyId: false,
+        expectedRazorpayKeyIdSha256: '',
+      });
+
+      const disabledFlags = resolveExpectedFeatureFlags({
+        activeTargets: ['web', 'admin'],
+        manifestPath: disabledManifestPath,
+      });
+      const disabledPolicy = resolveExpectedRazorpayPolicy({
+        activeTargets: ['web', 'admin'],
+        expectedFlagsByTarget: disabledFlags,
+        manifestPath: disabledManifestPath,
+      });
+      expect(disabledPolicy.web).toEqual({
+        allowLiveRazorpayKeyId: false,
+        expectedRazorpayKeyIdSha256: '',
+      });
+
+      expect(() =>
+        resolveExpectedRazorpayPolicy({
+          activeTargets: ['web'],
+          expectedFlagsByTarget: { web: enabledFlags.web },
+          manifestPath: enabledManifestPath,
+          expectedRazorpayKeyId: rogueLiveKey,
+        })
+      ).toThrow(/Conflict/);
+
+      expect(() =>
+        resolveExpectedRazorpayPolicy({
+          activeTargets: ['admin'],
+          expectedFlagsByTarget: { admin: enabledFlags.admin },
+          manifestPath: enabledManifestPath,
+          expectedRazorpayKeyId: configuredLiveKey,
+        })
+      ).toThrow(/only valid for Student Portal/);
+
+      expect(() =>
+        resolveExpectedRazorpayPolicy({
+          activeTargets: ['web'],
+          expectedFlagsByTarget: { web: disabledFlags.web },
+          manifestPath: disabledManifestPath,
+          expectedRazorpayKeyId: configuredLiveKey,
+        })
+      ).toThrow(/paymentsEnabled=false/);
+
+      expect(() =>
+        resolveExpectedRazorpayPolicy({
+          activeTargets: ['web'],
+          expectedFlagsByTarget: { web: enabledFlags.web },
+          expectedRazorpayKeyId: testKey,
+        })
+      ).toThrow(/test key/);
+
+      // End-to-end smoke-test-prod.mjs HTTP verification across target + bundle scenarios
+      const jsSha = 'cafebabe';
+      let currentTarget: 'web' | 'admin' | 'landing' = 'web';
+      let currentPaymentsEnabled = true;
+      let currentJsBody = `window.__ENV={VITE_RAZORPAY_KEY_ID:"${configuredLiveKey}"};`;
+
+      const baseHeaders = {
+        'x-content-type-options': 'nosniff',
+        'x-frame-options': 'SAMEORIGIN',
+        'content-security-policy': "default-src 'self'",
+        'cross-origin-opener-policy': 'same-origin-allow-popups',
+      };
+
+      const server = http.createServer((req, res) => {
+        const reqPath = new URL(req.url || '/', 'http://127.0.0.1').pathname;
+        if (reqPath === '/robots.txt') {
+          res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+          res.end(currentTarget === 'landing' ? CANONICAL_ROBOTS : 'User-agent: *\nDisallow: /\n');
+          return;
+        }
+        if (reqPath === '/sitemap.xml' && currentTarget === 'landing') {
+          res.writeHead(200, { 'Content-Type': 'application/xml' });
+          res.end(VALID_SITEMAP);
+          return;
+        }
+        if (reqPath === '/version.json') {
+          res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
+          res.end(
+            JSON.stringify({
+              app: currentTarget,
+              commit: 'abc1234',
+              fullCommit: 'abc1234cafebabe',
+              entryScript: `assets/index-${jsSha}.js`,
+              featureFlags: {
+                emailAuthEnabled: true,
+                paymentsEnabled: currentPaymentsEnabled,
+                videoCoursesEnabled: false,
+              },
+            })
+          );
+          return;
+        }
+        if (reqPath === `/assets/index-${jsSha}.js`) {
+          res.writeHead(200, {
+            'Content-Type': 'application/javascript',
+            'Cache-Control': 'public, max-age=31536000, immutable',
+          });
+          res.end(currentJsBody);
+          return;
+        }
+        if (reqPath === `/assets/index-${jsSha}.css`) {
+          res.writeHead(200, {
+            'Content-Type': 'text/css',
+            'Cache-Control': 'public, max-age=31536000, immutable',
+          });
+          res.end('body{margin:0}');
+          return;
+        }
+        if (
+          reqPath.startsWith('/assets/') ||
+          reqPath.startsWith('/img/') ||
+          ['/'.concat('.env'), '/.htaccess', '/package.json', '/.git/config'].includes(reqPath)
+        ) {
+          res.writeHead(404, { 'Content-Type': 'text/html' });
+          res.end('<h1>404</h1>');
+          return;
+        }
+        const headers: Record<string, string> = {
+          ...baseHeaders,
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-cache',
+          ...(currentTarget === 'landing' && reqPath === '/preview'
+            ? { 'X-Robots-Tag': 'noindex, nofollow' }
+            : currentTarget !== 'landing'
+              ? { 'X-Robots-Tag': 'noindex, nofollow' }
+              : {}),
+        };
+        res.writeHead(200, headers);
+        res.end(
+          `<!DOCTYPE html><html><head><link rel="stylesheet" href="/assets/index-${jsSha}.css"></head><body><div id="root"></div><script src="/assets/index-${jsSha}.js"></script></body></html>`
+        );
+      });
+
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+      try {
+        const addr = server.address();
+        if (!addr || typeof addr === 'string') throw new Error('Unexpected address');
+        const baseUrl = `http://127.0.0.1:${addr.port}`;
+
+        const runSmoke = async (
+          targetCli: 'student' | 'admin' | 'landing',
+          manifestFile: string,
+          extraArgs: string[] = []
+        ) => {
+          const urlFlag = targetCli === 'student' ? '--app' : targetCli === 'admin' ? '--admin' : '--landing';
+          return execFile(
+            process.execPath,
+            [
+              SMOKE_SCRIPT,
+              '--target',
+              targetCli,
+              urlFlag,
+              baseUrl,
+              '--allow-http',
+              '--skip-browser',
+              '--expected-commit',
+              'abc1234',
+              '--expected-entry',
+              `assets/index-${jsSha}.js`,
+              '--manifest',
+              manifestFile,
+              '--expected-email-auth',
+              'true',
+              '--expected-payments',
+              String(currentPaymentsEnabled),
+              '--expected-video-courses',
+              'false',
+              ...extraArgs,
+            ],
+            { encoding: 'utf8' }
+          );
+        };
+
+        // 1. Payments enabled + Student Portal + matching public live Key ID -> PASSES (both with CLI key & manifest-only hash)
+        currentTarget = 'web';
+        currentPaymentsEnabled = true;
+        currentJsBody = `window.__ENV={VITE_RAZORPAY_KEY_ID:"${configuredLiveKey}"};`;
+        const { stdout: webEnabledOut } = await runSmoke('student', enabledManifestPath, [
+          '--expected-razorpay-key-id',
+          configuredLiveKey,
+        ]);
+        expect(webEnabledOut).toContain('0 warnings, 0 failed');
+
+        const { stdout: webManifestOnlyOut } = await runSmoke('student', enabledManifestPath);
+        expect(webManifestOnlyOut).toContain('0 warnings, 0 failed');
+
+        // 2. Payments enabled + Student Portal + wrong public live Key ID -> FAILS (both CLI & manifest-only)
+        currentJsBody = `window.__ENV={VITE_RAZORPAY_KEY_ID:"${rogueLiveKey}"};`;
+        await expect(
+          runSmoke('student', enabledManifestPath, ['--expected-razorpay-key-id', configuredLiveKey])
+        ).rejects.toMatchObject({
+          stderr: expect.stringContaining('unexpected_razorpay_live_key'),
+        });
+        await expect(runSmoke('student', enabledManifestPath)).rejects.toMatchObject({
+          stderr: expect.stringContaining('unexpected_razorpay_live_key'),
+        });
+
+        // 3. Payments enabled + Student Portal + rzp_test_* Key ID -> FAILS
+        currentJsBody = `window.__ENV={VITE_RAZORPAY_KEY_ID:"${configuredLiveKey}",TEST:"${testKey}"};`;
+        await expect(
+          runSmoke('student', enabledManifestPath, ['--expected-razorpay-key-id', configuredLiveKey])
+        ).rejects.toMatchObject({
+          stderr: expect.stringContaining('razorpay_test_key'),
+        });
+
+        // 4. Payments enabled + Student Portal + actual secrets (Razorpay Key Secret & service_role JWT) -> FAILS
+        currentJsBody = `window.__ENV={VITE_RAZORPAY_KEY_ID:"${configuredLiveKey}"};const RAZORPAY_KEY_SECRET="${leakedSecret}";const s="${serviceRoleJwt}";`;
+        await expect(
+          runSmoke('student', enabledManifestPath, ['--expected-razorpay-key-id', configuredLiveKey])
+        ).rejects.toMatchObject({
+          stderr: expect.stringMatching(/server_secret_assignment.*supabase_service_role_jwt|supabase_service_role_jwt/),
+        });
+
+        // 5. Payments disabled + Student Portal + live Key ID -> FAILS (clean bundle passes)
+        currentPaymentsEnabled = false;
+        currentJsBody = `window.__ENV={VITE_RAZORPAY_KEY_ID:""};`;
+        const { stdout: webDisabledOut } = await runSmoke('student', disabledManifestPath);
+        expect(webDisabledOut).toContain('0 warnings, 0 failed');
+
+        currentJsBody = `window.__ENV={VITE_RAZORPAY_KEY_ID:"${configuredLiveKey}"};`;
+        await expect(runSmoke('student', disabledManifestPath)).rejects.toMatchObject({
+          stderr: expect.stringContaining('razorpay_live_key'),
+        });
+
+        // 6. Admin Studio & Landing with payments enabled globally -> REJECTS live Key ID (passes without it)
+        currentPaymentsEnabled = true;
+        currentTarget = 'admin';
+        currentJsBody = `window.__ENV={VITE_RAZORPAY_KEY_ID:""};`;
+        const { stdout: adminCleanOut } = await runSmoke('admin', enabledManifestPath);
+        expect(adminCleanOut).toContain('0 warnings, 0 failed');
+
+        currentJsBody = `window.__ENV={VITE_RAZORPAY_KEY_ID:"${configuredLiveKey}"};`;
+        await expect(runSmoke('admin', enabledManifestPath)).rejects.toMatchObject({
+          stderr: expect.stringContaining('razorpay_live_key'),
+        });
+
+        currentTarget = 'landing';
+        currentJsBody = `window.__ENV={VITE_RAZORPAY_KEY_ID:"${configuredLiveKey}"};`;
+        await expect(runSmoke('landing', enabledManifestPath)).rejects.toMatchObject({
+          stderr: expect.stringContaining('razorpay_live_key'),
+        });
+      } finally {
+        server.close();
+      }
+    } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
   });

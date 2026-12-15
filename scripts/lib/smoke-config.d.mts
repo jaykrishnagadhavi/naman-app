@@ -29,6 +29,20 @@ export function resolveExpectedFeatureFlags(
   input: ResolveFeatureFlagsInput
 ): Record<string, ResolvedFeatureFlags>;
 
+export interface ResolvedRazorpayPolicy {
+  allowLiveRazorpayKeyId: boolean;
+  expectedRazorpayKeyIdSha256: string;
+}
+
+export function resolveExpectedRazorpayPolicy(input: {
+  activeTargets: string[];
+  expectedFlagsByTarget: Record<string, ResolvedFeatureFlags>;
+  manifestPath?: string;
+  versionJsonPath?: string;
+  expectedRazorpayKeyId?: string;
+  expectedRazorpayKeySha256?: string;
+}): Record<string, ResolvedRazorpayPolicy>;
+
 export function sanitizeResponseExcerpt(rawBody: unknown, maxChars?: number): string;
 export function formatResponseDiagnostic(input: {
   status: number;

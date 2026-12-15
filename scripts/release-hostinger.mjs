@@ -23,6 +23,7 @@ import {
   FORBIDDEN_DOMAIN_TYPO,
   APPS,
   walkFiles,
+  hashRazorpayKeyId,
   scanBuiltDist,
   verifyZipArchive,
 } from './lib/release-security.mjs';
@@ -163,9 +164,13 @@ function validateProdEnvMap(appId, envMap) {
     throw new Error(`[release:hostinger] Production env failed for ${appId}:\n  - ${errors.join('\n  - ')}`);
   }
 
+  const razorpayKeyIdSha256 =
+    paymentsEnabled === true && appId === 'web' && rzpKey ? hashRazorpayKeyId(rzpKey) : null;
+
   return {
     supabaseHost: `${EXPECTED_REF}.supabase.co`,
     anonKeyFingerprint: crypto.createHash('sha256').update(anonKey).digest('hex').slice(0, 8),
+    razorpayKeyIdSha256,
     rootDomain: EXPECTED_ROOT_DOMAIN,
     emailAuthEnabled,
     paymentsEnabled,
@@ -370,7 +375,9 @@ function main() {
     };
     fs.writeFileSync(path.join(distDir, 'version.json'), JSON.stringify(versionMetadata, null, 2) + '\n', 'utf8');
 
-    const builtFiles = scanBuiltDist(app);
+    const builtFiles = scanBuiltDist(app, undefined, {
+      expectedRazorpayKeyIdSha256: appConfig.razorpayKeyIdSha256 || '',
+    });
     const primaryZipPath = path.join(RELEASE_DIR, app.zipName);
     const versionedZipName = `${app.versionedPrefix}-${gitSha}.zip`;
     const versionedZipPath = path.join(RELEASE_DIR, versionedZipName);
@@ -397,6 +404,7 @@ function main() {
       sha256,
       robotsSha256,
       sitemapSha256,
+      razorpayKeyIdSha256: appConfig.razorpayKeyIdSha256,
       commit: gitSha,
       fullCommit: fullGitSha,
       entryScript: versionMetadata.entryScript,

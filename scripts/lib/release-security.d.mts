@@ -29,12 +29,22 @@ export const FORBIDDEN_DOMAIN_TYPO: string;
 export const APPS: readonly AppSecurityTarget[];
 
 export function walkFiles(dir: string, relBase?: string): WalkedFileEntry[];
+export function hashRazorpayKeyId(keyId: string): string;
 export function scanTextForSecretLeaks(
   text: string,
   relPath: string,
-  options?: { expectedRef?: string; allowLiveRazorpayKeyId?: boolean }
+  options?: {
+    expectedRef?: string;
+    allowLiveRazorpayKeyId?: boolean;
+    expectedRazorpayKeyId?: string;
+    expectedRazorpayKeyIdSha256?: string;
+  }
 ): SecretLeakFinding[];
 export function verifyHtaccessSecurity(htaccessText: string, appId: string): string[];
 export function readZipCentralEntries(zipPath: string): string[];
 export function verifyZipArchive(app: AppSecurityTarget, zipPath: string): string[];
-export function scanBuiltDist(app: AppSecurityTarget, overrideDistDir?: string): WalkedFileEntry[];
+export function scanBuiltDist(
+  app: AppSecurityTarget,
+  overrideDistDir?: string,
+  options?: { expectedRazorpayKeyId?: string; expectedRazorpayKeyIdSha256?: string }
+): WalkedFileEntry[];

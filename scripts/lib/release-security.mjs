@@ -6,6 +6,7 @@
  * GitHub Actions workflows, and Vitest regression tests.
  */
 
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +17,17 @@ export const EXPECTED_REF = 'qwzmonsevvpbxvclnlhw';
 export const EXPECTED_ROOT_DOMAIN = 'abrainoconscious.com';
 export const RETIRED_REFS = ['pvmbqcyodkqaplivbxiq', 'tuvwzmlmykbsnvmlkydo'];
 export const FORBIDDEN_DOMAIN_TYPO = 'abraino' + 'con' + 'cious';
+const RAZORPAY_LIVE_KEY_GLOBAL_RE = /\brzp_live_[A-Za-z0-9]{10,}\b/g;
+const RAZORPAY_LIVE_KEY_EXACT_RE = /^rzp_live_[A-Za-z0-9]{10,}$/;
+const SHA256_HEX_RE = /^[a-f0-9]{64}$/i;
+
+export function hashRazorpayKeyId(keyId) {
+  const clean = typeof keyId === 'string' ? keyId.trim() : '';
+  if (!RAZORPAY_LIVE_KEY_EXACT_RE.test(clean)) {
+    throw new Error('Invalid Razorpay Live Key ID: expected rzp_live_* public key format');
+  }
+  return crypto.createHash('sha256').update(clean).digest('hex');
+}
 
 export const APPS = [
   {
@@ -86,8 +98,30 @@ const SERVER_SECRET_ASSIGNMENT_RE =
 export function scanTextForSecretLeaks(
   text,
   relPath,
-  { expectedRef = EXPECTED_REF, allowLiveRazorpayKeyId = false } = {}
+  {
+    expectedRef = EXPECTED_REF,
+    allowLiveRazorpayKeyId = false,
+    expectedRazorpayKeyId = '',
+    expectedRazorpayKeyIdSha256 = '',
+  } = {}
 ) {
+  const cleanExpectedKey = typeof expectedRazorpayKeyId === 'string' ? expectedRazorpayKeyId.trim() : '';
+  const cleanExpectedSha =
+    typeof expectedRazorpayKeyIdSha256 === 'string'
+      ? expectedRazorpayKeyIdSha256.trim().toLowerCase()
+      : '';
+  if (cleanExpectedKey && !RAZORPAY_LIVE_KEY_EXACT_RE.test(cleanExpectedKey)) {
+    throw new Error('Invalid expectedRazorpayKeyId option: expected rzp_live_* public key format');
+  }
+  if (cleanExpectedSha && !SHA256_HEX_RE.test(cleanExpectedSha)) {
+    throw new Error('Invalid expectedRazorpayKeyIdSha256 option: expected 64-character hex digest');
+  }
+  const derivedExpectedSha = cleanExpectedKey ? hashRazorpayKeyId(cleanExpectedKey) : '';
+  if (derivedExpectedSha && cleanExpectedSha && derivedExpectedSha !== cleanExpectedSha) {
+    throw new Error('expectedRazorpayKeyId and expectedRazorpayKeyIdSha256 conflict');
+  }
+  const resolvedExpectedRazorpaySha = cleanExpectedSha || derivedExpectedSha;
+
   const findings = [];
   const addFinding = (category, detail) => {
     findings.push({
@@ -117,8 +151,21 @@ export function scanTextForSecretLeaks(
     addFinding('razorpay_test_key', 'matches test Razorpay key token format in production artifact');
   }
 
-  if (!allowLiveRazorpayKeyId && /\brzp_live_[A-Za-z0-9]{10,}\b/.test(text)) {
-    addFinding('razorpay_live_key', 'matches live Razorpay key token format');
+  const liveRazorpayMatches = [...new Set(Array.from(text.matchAll(RAZORPAY_LIVE_KEY_GLOBAL_RE), (m) => m[0]))];
+  if (liveRazorpayMatches.length > 0) {
+    if (!allowLiveRazorpayKeyId) {
+      addFinding('razorpay_live_key', 'matches live Razorpay key token format');
+    } else if (resolvedExpectedRazorpaySha) {
+      const hasUnexpectedKey = liveRazorpayMatches.some(
+        (token) => crypto.createHash('sha256').update(token).digest('hex') !== resolvedExpectedRazorpaySha
+      );
+      if (hasUnexpectedKey) {
+        addFinding(
+          'unexpected_razorpay_live_key',
+          'matches unexpected rzp_live_* token not matching configured expected public Key ID'
+        );
+      }
+    }
   }
 
   if (/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{24,}\b/.test(text) || /\bgithub_pat_[A-Za-z0-9_]{30,}\b/.test(text)) {
@@ -265,7 +312,11 @@ export function verifyZipArchive(app, zipPath) {
   return zipEntries;
 }
 
-export function scanBuiltDist(app, overrideDistDir) {
+export function scanBuiltDist(
+  app,
+  overrideDistDir,
+  { expectedRazorpayKeyId = '', expectedRazorpayKeyIdSha256 = '' } = {}
+) {
   const distDir = overrideDistDir ?? path.join(app.dir, 'dist');
   if (!fs.existsSync(distDir)) {
     throw new Error(`[${app.id}] Missing build directory: ${distDir}`);
@@ -349,8 +400,16 @@ export function scanBuiltDist(app, overrideDistDir) {
     if (!isText) continue;
 
     const text = fs.readFileSync(file.abs, 'utf8');
-    const allowLiveRazorpayKeyId = paymentsEnabled && app.id === 'web' && !file.rel.startsWith('version.');
-    for (const secretFinding of scanTextForSecretLeaks(text, `dist/${file.rel}`, { allowLiveRazorpayKeyId })) {
+    const isJsBundle = file.rel.startsWith('assets/') && /\.(?:js|mjs)$/i.test(file.rel);
+    const allowLiveRazorpayKeyId = paymentsEnabled && app.id === 'web' && isJsBundle;
+    const scanOpts = allowLiveRazorpayKeyId
+      ? {
+          allowLiveRazorpayKeyId: true,
+          expectedRazorpayKeyId,
+          expectedRazorpayKeyIdSha256,
+        }
+      : { allowLiveRazorpayKeyId: false };
+    for (const secretFinding of scanTextForSecretLeaks(text, `dist/${file.rel}`, scanOpts)) {
       issues.push(secretFinding.message);
     }
 

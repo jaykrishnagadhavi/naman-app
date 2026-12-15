@@ -8,7 +8,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { scanTextForSecretLeaks } from './release-security.mjs';
+import { hashRazorpayKeyId, scanTextForSecretLeaks } from './release-security.mjs';
 
 export const PRODUCTION_LANDING_DOMAIN = 'abrainoconscious.com';
 export const TEMPORARY_LANDING_DOMAIN = 'winged-blue-lion-59.hostingersite.com';
@@ -201,6 +201,170 @@ export function resolveExpectedFeatureFlags({
   }
 
   return perTarget;
+}
+
+/**
+ * Resolves strict per-target Razorpay live Key ID policy from trusted build metadata
+ * (--manifest, --version-json) and explicit CLI flags without trusting live HTTP responses.
+ *
+ * Security policy:
+ *  - Only the Student Portal (`web`) JS bundle with `paymentsEnabled === true` permits a live Key ID.
+ *  - Landing, Admin Studio, and payments-disabled builds strictly reject any `rzp_live_*` token.
+ *  - When an expected Key ID or SHA-256 digest is present, all configured sources must agree
+ *    and any mismatched or extra `rzp_live_*` key in the JS bundle is rejected.
+ */
+export function resolveExpectedRazorpayPolicy({
+  activeTargets,
+  expectedFlagsByTarget,
+  manifestPath = '',
+  versionJsonPath = '',
+  expectedRazorpayKeyId = '',
+  expectedRazorpayKeySha256 = '',
+}) {
+  const cleanKeyArg = typeof expectedRazorpayKeyId === 'string' ? expectedRazorpayKeyId.trim() : '';
+  let cliKeySha = '';
+  if (cleanKeyArg) {
+    if (cleanKeyArg.startsWith('rzp_test_')) {
+      throw new Error(
+        '--expected-razorpay-key-id must never contain a test key (rzp_test_*) in production smoke verification.'
+      );
+    }
+    cliKeySha = hashRazorpayKeyId(cleanKeyArg);
+  }
+
+  const cleanShaArg =
+    typeof expectedRazorpayKeySha256 === 'string'
+      ? expectedRazorpayKeySha256.trim().toLowerCase()
+      : '';
+  if (cleanShaArg && !SHA256_HEX_RE.test(cleanShaArg)) {
+    throw new Error(
+      'Invalid --expected-razorpay-key-sha256: expected 64-character hex SHA-256 digest.'
+    );
+  }
+  if (cliKeySha && cleanShaArg && cliKeySha !== cleanShaArg) {
+    throw new Error(
+      'Conflict between --expected-razorpay-key-id and --expected-razorpay-key-sha256.'
+    );
+  }
+  const explicitCliSha = cliKeySha || cleanShaArg || '';
+
+  if (explicitCliSha && !activeTargets.includes('web')) {
+    throw new Error(
+      `Razorpay Live Key ID expectation is only valid for Student Portal ("web"/"student"); active targets: ${activeTargets.join(', ')}.`
+    );
+  }
+
+  let manifestWebSha = '';
+  if (manifestPath) {
+    const manifest = readJsonFile(manifestPath, '--manifest');
+    if (Array.isArray(manifest?.artifacts)) {
+      for (const artifact of manifest.artifacts) {
+        if (!artifact || typeof artifact !== 'object') continue;
+        const appId = artifact.app;
+        const rawArtSha =
+          artifact.razorpayKeyIdSha256 ?? artifact.envSummary?.razorpayKeyIdSha256 ?? null;
+        const rawArtKey =
+          artifact.razorpayKeyId ?? artifact.envSummary?.razorpayKeyId ?? null;
+
+        if (appId !== 'web') {
+          if (rawArtSha || rawArtKey) {
+            throw new Error(
+              `Security violation: manifest artifact "${appId}" must not declare a Razorpay Key ID.`
+            );
+          }
+          continue;
+        }
+
+        let derivedKeySha = '';
+        if (typeof rawArtKey === 'string' && rawArtKey.trim()) {
+          if (rawArtKey.trim().startsWith('rzp_test_')) {
+            throw new Error('Manifest web artifact contains forbidden rzp_test_* key.');
+          }
+          derivedKeySha = hashRazorpayKeyId(rawArtKey.trim());
+        }
+        let explicitArtSha = '';
+        if (typeof rawArtSha === 'string' && rawArtSha.trim()) {
+          explicitArtSha = rawArtSha.trim().toLowerCase();
+          if (!SHA256_HEX_RE.test(explicitArtSha)) {
+            throw new Error(`Invalid razorpayKeyIdSha256 in manifest artifact "${appId}".`);
+          }
+        }
+        if (derivedKeySha && explicitArtSha && derivedKeySha !== explicitArtSha) {
+          throw new Error(
+            'Manifest web artifact razorpayKeyId and razorpayKeyIdSha256 do not match.'
+          );
+        }
+        manifestWebSha = explicitArtSha || derivedKeySha || '';
+
+        const artifactPaymentsFlag =
+          artifact.featureFlags?.paymentsEnabled ?? artifact.envSummary?.paymentsEnabled;
+        if (artifactPaymentsFlag === false && manifestWebSha) {
+          throw new Error(
+            'Manifest web artifact declares razorpayKeyId while paymentsEnabled=false.'
+          );
+        }
+      }
+    }
+  }
+
+  let versionWebSha = '';
+  if (versionJsonPath && activeTargets.length === 1) {
+    const singleTarget = activeTargets[0];
+    const verData = readJsonFile(versionJsonPath, '--version-json');
+    if (typeof verData?.razorpayKeyIdSha256 === 'string' && verData.razorpayKeyIdSha256.trim()) {
+      if (singleTarget !== 'web') {
+        throw new Error(
+          `Security violation: non-web version.json (${singleTarget}) must not declare razorpayKeyIdSha256.`
+        );
+      }
+      const sha = verData.razorpayKeyIdSha256.trim().toLowerCase();
+      if (!SHA256_HEX_RE.test(sha)) {
+        throw new Error('Invalid razorpayKeyIdSha256 in --version-json.');
+      }
+      versionWebSha = sha;
+    }
+  }
+
+  const distinctWebShas = [
+    ...new Set([explicitCliSha, manifestWebSha, versionWebSha].filter(Boolean)),
+  ];
+  if (distinctWebShas.length > 1) {
+    throw new Error(
+      'Conflict between configured expected Razorpay Key ID values across manifest, version.json, and CLI arguments.'
+    );
+  }
+  const resolvedWebSha = distinctWebShas[0] || '';
+
+  const policyByTarget = {};
+  for (const target of activeTargets) {
+    if (target !== 'web') {
+      policyByTarget[target] = {
+        allowLiveRazorpayKeyId: false,
+        expectedRazorpayKeyIdSha256: '',
+      };
+      continue;
+    }
+
+    const webPaymentsEnabled = Boolean(expectedFlagsByTarget?.web?.paymentsEnabled);
+    if (!webPaymentsEnabled) {
+      if (resolvedWebSha) {
+        throw new Error(
+          'Expected Razorpay Live Key ID was provided while expected paymentsEnabled=false for Student Portal (web).'
+        );
+      }
+      policyByTarget.web = {
+        allowLiveRazorpayKeyId: false,
+        expectedRazorpayKeyIdSha256: '',
+      };
+    } else {
+      policyByTarget.web = {
+        allowLiveRazorpayKeyId: true,
+        expectedRazorpayKeyIdSha256: resolvedWebSha,
+      };
+    }
+  }
+
+  return policyByTarget;
 }
 
 function stripUnsafeControlChars(input) {

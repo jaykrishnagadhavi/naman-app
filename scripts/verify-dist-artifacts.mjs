@@ -60,8 +60,25 @@ function main() {
 
   console.log('🔍 Verifying production SEO assets, static 404 pages, .htaccess security, HSTS & secret hygiene...');
 
+  const manifestPath = path.join(RELEASE_DIR, 'release-manifest.json');
+  let manifestArtifacts = [];
+  if (fs.existsSync(manifestPath)) {
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    if (Array.isArray(manifest?.artifacts)) {
+      manifestArtifacts = manifest.artifacts;
+    }
+  }
+
   for (const app of selectedApps) {
-    const builtFiles = scanBuiltDist(app, opts.distDir ?? undefined);
+    const manifestArtifact = manifestArtifacts.find((item) => item?.app === app.id);
+    const artifactKeySha =
+      manifestArtifact?.razorpayKeyIdSha256 ?? manifestArtifact?.envSummary?.razorpayKeyIdSha256 ?? '';
+    if (app.id !== 'web' && artifactKeySha) {
+      throw new Error(`[${app.id}] Manifest artifact must not specify a Razorpay Key ID`);
+    }
+    const builtFiles = scanBuiltDist(app, opts.distDir ?? undefined, {
+      expectedRazorpayKeyIdSha256: app.id === 'web' && typeof artifactKeySha === 'string' ? artifactKeySha : '',
+    });
     console.log(`  ✅ [${app.id}] dist checks passed (${builtFiles.length} files: SEO, 404.html, .htaccess, HSTS, zero secret leaks)`);
 
     if (opts.verifyZips) {

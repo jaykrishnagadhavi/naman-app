@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   EXPECTED_REF,
+  hashRazorpayKeyId,
   scanTextForSecretLeaks,
   verifyHtaccessSecurity,
   scanBuiltDist,
@@ -160,6 +161,133 @@ describe('Production Release Credential & Bundle Security Scanner', () => {
         `const leaked="${['sb_secret', 'ActualSecretTokenValue99999'].join('_')}";`
       );
       expect(() => scanBuiltDist(landingApp, distDir)).toThrow(/supabase_secret_key/);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it('allows configured public rzp_live_* exclusively in payments-enabled web JS bundles and rejects unexpected or non-web live keys', () => {
+    const configuredLiveKey = ['rzp_live', 'ConfiguredPublic123'].join('_');
+    const rogueLiveKey = ['rzp_live', 'RoguePublicKey9999'].join('_');
+    const testKey = ['rzp_test', 'TestModeLeak123456'].join('_');
+    const expectedSha = hashRazorpayKeyId(configuredLiveKey);
+
+    expect(
+      scanTextForSecretLeaks(`const k="${configuredLiveKey}";`, 'dist/assets/index.js', {
+        allowLiveRazorpayKeyId: true,
+        expectedRazorpayKeyIdSha256: expectedSha,
+      })
+    ).toEqual([]);
+
+    const mismatchFindings = scanTextForSecretLeaks(`const k="${rogueLiveKey}";`, 'dist/assets/index.js', {
+      allowLiveRazorpayKeyId: true,
+      expectedRazorpayKeyIdSha256: expectedSha,
+    });
+    expect(mismatchFindings.some((f) => f.category === 'unexpected_razorpay_live_key')).toBe(true);
+    expect(JSON.stringify(mismatchFindings)).not.toContain(rogueLiveKey);
+
+    const dualKeyFindings = scanTextForSecretLeaks(
+      `const k="${configuredLiveKey}"; const rogue="${rogueLiveKey}";`,
+      'dist/assets/index.js',
+      {
+        allowLiveRazorpayKeyId: true,
+        expectedRazorpayKeyId: configuredLiveKey,
+      }
+    );
+    expect(dualKeyFindings.some((f) => f.category === 'unexpected_razorpay_live_key')).toBe(true);
+
+    const testKeyWithLiveAllowed = scanTextForSecretLeaks(
+      `const k="${configuredLiveKey}"; const t="${testKey}";`,
+      'dist/assets/index.js',
+      {
+        allowLiveRazorpayKeyId: true,
+        expectedRazorpayKeyId: configuredLiveKey,
+      }
+    );
+    expect(testKeyWithLiveAllowed.some((f) => f.category === 'razorpay_test_key')).toBe(true);
+
+    expect(() =>
+      scanTextForSecretLeaks('const ok=1;', 'dist/assets/index.js', {
+        allowLiveRazorpayKeyId: true,
+        expectedRazorpayKeyId: testKey,
+      })
+    ).toThrow(/expectedRazorpayKeyId/);
+
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'abraino-dist-rzp-'));
+    try {
+      const buildFixtureDist = (
+        appId: 'web' | 'admin' | 'landing',
+        paymentsEnabled: boolean,
+        jsContent: string,
+        extraHtml = '<!doctype html><html><body>OK</body></html>'
+      ) => {
+        const distDir = path.join(tmpRoot, `${appId}-${paymentsEnabled}-${Math.random().toString(36).slice(2, 7)}`);
+        fs.mkdirSync(path.join(distDir, 'assets'), { recursive: true });
+        fs.mkdirSync(path.join(distDir, 'img'), { recursive: true });
+        const htaccess =
+          appId === 'web'
+            ? 'Options -Indexes\nErrorDocument 404 /404.html\n<FilesMatch "^\\.env">\nRequire all denied\n</FilesMatch>\nHeader always set Strict-Transport-Security "max-age=31536000"\n# https://checkout.razorpay.com https://api.razorpay.com\n'
+            : 'Options -Indexes\nErrorDocument 404 /404.html\n<FilesMatch "^\\.env">\nRequire all denied\n</FilesMatch>\nHeader always set Strict-Transport-Security "max-age=31536000"\n';
+        fs.writeFileSync(path.join(distDir, '.htaccess'), htaccess);
+        fs.writeFileSync(path.join(distDir, 'index.html'), extraHtml);
+        fs.writeFileSync(path.join(distDir, '404.html'), '<!doctype html><html><body>404</body></html>');
+        fs.writeFileSync(
+          path.join(distDir, 'version.json'),
+          JSON.stringify({
+            app: appId,
+            featureFlags: { emailAuthEnabled: true, paymentsEnabled, videoCoursesEnabled: false },
+          })
+        );
+        fs.writeFileSync(
+          path.join(distDir, 'robots.txt'),
+          appId === 'landing' ? 'Sitemap: https://abrainoconscious.com/sitemap.xml\n' : 'User-agent: *\nDisallow: /\n'
+        );
+        if (appId === 'landing') {
+          fs.writeFileSync(path.join(distDir, 'sitemap.xml'), '<urlset><url><loc>https://abrainoconscious.com/</loc></url></urlset>');
+        }
+        fs.writeFileSync(path.join(distDir, 'site.webmanifest'), '{}');
+        fs.writeFileSync(path.join(distDir, 'favicon.ico'), 'ico');
+        fs.writeFileSync(path.join(distDir, 'img', 'hero.webp'), 'img');
+        fs.writeFileSync(path.join(distDir, 'assets', 'index.css'), 'body{}');
+        fs.writeFileSync(path.join(distDir, 'assets', 'index.js'), jsContent);
+        return distDir;
+      };
+
+      const webApp = APPS.find((a) => a.id === 'web')!;
+      const adminApp = APPS.find((a) => a.id === 'admin')!;
+      const landingApp = APPS.find((a) => a.id === 'landing')!;
+
+      // Student web with payments enabled allows matching live Key ID in JS
+      const validWebDist = buildFixtureDist('web', true, `const rzpKey="${configuredLiveKey}";`);
+      expect(scanBuiltDist(webApp, validWebDist, { expectedRazorpayKeyIdSha256: expectedSha }).length).toBeGreaterThan(0);
+
+      // Student web with payments enabled rejects wrong live Key ID in JS
+      const wrongKeyWebDist = buildFixtureDist('web', true, `const rzpKey="${rogueLiveKey}";`);
+      expect(() =>
+        scanBuiltDist(webApp, wrongKeyWebDist, { expectedRazorpayKeyIdSha256: expectedSha })
+      ).toThrow(/unexpected_razorpay_live_key/);
+
+      // Student web with payments enabled rejects live Key ID leaked into HTML
+      const htmlKeyWebDist = buildFixtureDist(
+        'web',
+        true,
+        `const rzpKey="${configuredLiveKey}";`,
+        `<!doctype html><html><body>${configuredLiveKey}</body></html>`
+      );
+      expect(() =>
+        scanBuiltDist(webApp, htmlKeyWebDist, { expectedRazorpayKeyIdSha256: expectedSha })
+      ).toThrow(/razorpay_live_key/);
+
+      // Student web with payments disabled rejects live Key ID in JS
+      const disabledWebDist = buildFixtureDist('web', false, `const rzpKey="${configuredLiveKey}";`);
+      expect(() => scanBuiltDist(webApp, disabledWebDist)).toThrow(/razorpay_live_key/);
+
+      // Admin and Landing reject live Key ID even when paymentsEnabled=true
+      const adminWithLive = buildFixtureDist('admin', true, `const rzpKey="${configuredLiveKey}";`);
+      expect(() => scanBuiltDist(adminApp, adminWithLive)).toThrow(/razorpay_live_key/);
+
+      const landingWithLive = buildFixtureDist('landing', true, `const rzpKey="${configuredLiveKey}";`);
+      expect(() => scanBuiltDist(landingApp, landingWithLive)).toThrow(/razorpay_live_key/);
     } finally {
       fs.rmSync(tmpRoot, { recursive: true, force: true });
     }

@@ -398,9 +398,14 @@ jobs:
           EXPECTED_EMAIL_AUTH: ${{ needs.build-and-verify.outputs.email_auth_enabled }}
           EXPECTED_PAYMENTS: ${{ needs.build-and-verify.outputs.payments_enabled }}
           EXPECTED_VIDEO_COURSES: ${{ needs.build-and-verify.outputs.video_courses_enabled }}
+          EXPECTED_RAZORPAY_KEY_ID: ${{ vars.VITE_RAZORPAY_KEY_ID || '' }}
         run: |
           SMOKE_WARNING_FILE="${RUNNER_TEMP}/smoke-warnings-${SMOKE_TARGET}.json"
           rm -f "$SMOKE_WARNING_FILE"
+          EXTRA_SMOKE_ARGS=()
+          if [ "$SMOKE_TARGET" = "student" ] && [ -n "${EXPECTED_RAZORPAY_KEY_ID:-}" ]; then
+            EXTRA_SMOKE_ARGS+=(--expected-razorpay-key-id "$EXPECTED_RAZORPAY_KEY_ID")
+          fi
           node scripts/smoke-test-prod.mjs \
             --target "$SMOKE_TARGET" \
             "$SMOKE_FLAG" "$SMOKE_URL" \
@@ -413,7 +418,8 @@ jobs:
             --version-json "downloaded-artifact/dist/version.json" \
             --expected-email-auth "$EXPECTED_EMAIL_AUTH" \
             --expected-payments "$EXPECTED_PAYMENTS" \
-            --expected-video-courses "$EXPECTED_VIDEO_COURSES"
+            --expected-video-courses "$EXPECTED_VIDEO_COURSES" \
+            "${EXTRA_SMOKE_ARGS[@]}"
 
           if [ -s "$SMOKE_WARNING_FILE" ]; then
             node -e '

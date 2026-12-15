@@ -23,6 +23,7 @@ import path from 'node:path';
 import { scanTextForSecretLeaks } from './lib/release-security.mjs';
 import {
   resolveExpectedFeatureFlags,
+  resolveExpectedRazorpayPolicy,
   extractRobotsMetadataFromFiles,
   resolveLandingVerificationConfig,
   evaluateLandingRobotsResponse,
@@ -59,6 +60,8 @@ function parseArgs(argv) {
     expectedEmailAuth: undefined,
     expectedPayments: undefined,
     expectedVideoCourses: undefined,
+    expectedRazorpayKeyId: '',
+    expectedRazorpayKeySha256: '',
     hostingMode: 'production',
     temporaryDomain: '',
     originRobotsSha256: '',
@@ -81,6 +84,8 @@ function parseArgs(argv) {
     else if (a === '--expected-email-auth') opts.expectedEmailAuth = takeFlagValue(argv, i++, a);
     else if (a === '--expected-payments') opts.expectedPayments = takeFlagValue(argv, i++, a);
     else if (a === '--expected-video-courses') opts.expectedVideoCourses = takeFlagValue(argv, i++, a);
+    else if (a === '--expected-razorpay-key-id') opts.expectedRazorpayKeyId = takeFlagValue(argv, i++, a).trim();
+    else if (a === '--expected-razorpay-key-sha256') opts.expectedRazorpayKeySha256 = takeFlagValue(argv, i++, a).trim();
     else if (a === '--hosting-mode') opts.hostingMode = takeFlagValue(argv, i++, a).trim();
     else if (a === '--temporary-domain') opts.temporaryDomain = takeFlagValue(argv, i++, a).trim();
     else if (a === '--origin-robots-sha256') opts.originRobotsSha256 = takeFlagValue(argv, i++, a).trim();
@@ -297,7 +302,16 @@ async function checkHeadersAndRoutes(runner, name, baseUrl, options) {
       `${name} hashed JS uses long-term immutable Cache-Control`,
       `got ${assetRes.headers['cache-control']}`
     );
-    const secretFindings = scanTextForSecretLeaks(assetRes.body, jsMatch[1]);
+    const razorpayPolicy = options.expectedRazorpayPolicyByTarget?.[name];
+    const allowLiveRazorpayKeyId = Boolean(razorpayPolicy?.allowLiveRazorpayKeyId);
+    const expectedRazorpayKeyIdSha256 = razorpayPolicy?.expectedRazorpayKeyIdSha256 || '';
+    const secretFindings = scanTextForSecretLeaks(
+      assetRes.body,
+      jsMatch[1],
+      allowLiveRazorpayKeyId
+        ? { allowLiveRazorpayKeyId: true, expectedRazorpayKeyIdSha256 }
+        : { allowLiveRazorpayKeyId: false }
+    );
     runner.assert(
       !/localhost:8090|pvmbqcyodkqaplivbxiq|tuvwzmlmykbsnvmlkydo/i.test(assetRes.body) &&
         secretFindings.length === 0,
@@ -834,6 +848,15 @@ async function main() {
     hasExpectedCommit: Boolean(opts.expectedCommit),
   });
 
+  const expectedRazorpayPolicyByTarget = resolveExpectedRazorpayPolicy({
+    activeTargets,
+    expectedFlagsByTarget,
+    manifestPath: opts.manifestPath,
+    versionJsonPath: opts.versionJsonPath,
+    expectedRazorpayKeyId: opts.expectedRazorpayKeyId,
+    expectedRazorpayKeySha256: opts.expectedRazorpayKeySha256,
+  });
+
   const expectedBuildRobotsSha256 = activeTargets.includes('landing')
     ? extractRobotsMetadataFromFiles({
         manifestPath: opts.manifestPath,
@@ -856,6 +879,7 @@ async function main() {
   const routeOpts = {
     ...opts,
     expectedFlagsByTarget,
+    expectedRazorpayPolicyByTarget,
     landingConfig,
     onRobotsEvaluation: (ev) => {
       landingRobotsEval = ev;
