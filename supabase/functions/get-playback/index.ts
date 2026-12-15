@@ -3,7 +3,7 @@
 // creates video_sessions row (hashed IP only), and mints 10-minute student playback token.
 
 import { serve } from "https://deno.land/std@0.208.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
+import { createClient } from "npm:@supabase/supabase-js@2.39.0";
 import {
   buildCorsHeaders,
   checkMemoryRateLimit,
@@ -360,7 +360,7 @@ serve(async (req: Request) => {
           opacity: Number(settings?.watermark_opacity) || 0.35,
           interval_seconds: Number(settings?.watermark_interval_seconds) || 5,
         },
-        subtitles: resolvedSubtitles.filter((s) => Boolean(s.url)),
+        subtitles: resolvedSubtitles.filter((s: { url?: string }) => Boolean(s.url)),
       },
       200,
       corsHeaders

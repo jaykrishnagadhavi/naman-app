@@ -1,5 +1,5 @@
-import { z } from "https://esm.sh/zod@3.22.4";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
+import { z } from "npm:zod@3.22.4";
+import { createClient } from "npm:@supabase/supabase-js@2.39.0";
 import { isAllowedTeamOrigin } from "./team-cors.ts";
 
 export type RazorpayMode = "test" | "live";

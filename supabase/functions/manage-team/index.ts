@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.39.0";
+import { createClient } from "npm:@supabase/supabase-js@2.39.0";
 import { buildTeamCorsHeaders, isAllowedTeamOrigin } from "../_shared/team-cors.ts";
 import {
   TeamStrongPasswordSchema,
@@ -294,7 +294,21 @@ if (import.meta.main) {
           const authUsers = await listAllAuthUsers(supabase);
           const authMap = new Map(authUsers.map((u) => [u.id, u]));
 
-          const team = (teamProfiles || []).map((p) => {
+          const team = (teamProfiles || []).map((p: {
+            id: string;
+            full_name?: string | null;
+            role?: string;
+            avatar_url?: string | null;
+            is_blocked?: boolean;
+            blocked_at?: string | null;
+            blocked_reason?: string | null;
+            must_change_password?: boolean;
+            temp_password_issued_at?: string | null;
+            password_changed_at?: string | null;
+            invited_at?: string | null;
+            created_at?: string | null;
+            last_seen_at?: string | null;
+          }) => {
             const authUser = authMap.get(p.id);
             const emailConfirmedAt = authUser?.email_confirmed_at || authUser?.confirmed_at || null;
             const providers = Array.isArray(authUser?.app_metadata?.providers)

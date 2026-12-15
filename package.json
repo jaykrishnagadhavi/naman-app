@@ -23,7 +23,7 @@
     "seed:admin": "node scripts/seed-admin.cjs",
     "fn:serve": "supabase functions serve",
     "fn:deploy": "supabase functions deploy",
-    "fn:test": "deno test --config supabase/functions/deno.json supabase/functions",
+    "fn:test": "deno test --frozen --config supabase/functions/deno.json supabase/functions",
     "video:up": "docker compose -f services/video/docker-compose.yml up -d --build",
     "video:build": "docker compose -f services/video/docker-compose.yml build",
     "video:down": "docker compose -f services/video/docker-compose.yml down",
@@ -45,5 +45,6 @@
     "supabase": "^2.122.0",
     "typescript": "^5.7.2",
     "vitest": "^5.1.0"
-  }
+  },
+  "workspaces": ["apps/*", "packages/*", "services/*"]
 }

@@ -67,8 +67,24 @@ jobs:
           cache: true
           cache-hash: ${{ hashFiles('supabase/functions/deno.lock') }}
 
-      - name: Run Edge Function Tests
-        run: pnpm fn:test
+      - name: Run Edge Function Typecheck & Tests (Frozen Lockfile)
+        run: |
+          deno check --frozen --config supabase/functions/deno.json \
+            supabase/functions/create-order/index.ts \
+            supabase/functions/verify-payment/index.ts \
+            supabase/functions/reconcile-orders/index.ts \
+            supabase/functions/reconcile-scheduled-payments/index.ts \
+            supabase/functions/create-refund/index.ts \
+            supabase/functions/razorpay-webhook/index.ts \
+            supabase/functions/manage-team/index.ts \
+            supabase/functions/admin-preview-token/index.ts \
+            supabase/functions/create-video-upload/index.ts \
+            supabase/functions/delete-video/index.ts \
+            supabase/functions/end-playback/index.ts \
+            supabase/functions/get-playback/index.ts \
+            supabase/functions/report-flag/index.ts \
+            supabase/functions/video-heartbeat/index.ts
+          pnpm fn:test
 
       - name: Cache Playwright Chromium Browser
         id: playwright-cache
