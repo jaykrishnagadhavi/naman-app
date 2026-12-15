@@ -21,11 +21,14 @@ import {
   fetchAdminReconciliationOverview,
   fetchAdminRevenueStats,
   fetchPublicSiteSettings,
+  formatAdminRefundNotice,
   formatDateIST,
   formatInrFromPaise,
   getOrderCapturedAmountPaise,
+  hasPendingOrderRefund,
   reconcileStudentOrAdminOrders,
   type AdminOrderRecord,
+  type AdminRefundNoticeTone,
 } from '@abrainoconscious/shared';
 import { isAdminPaymentsEnabled } from '../lib/env';
 import {
@@ -76,6 +79,7 @@ export const AdminPaymentsPage: React.FC = () => {
   const [refundConfirmed, setRefundConfirmed] = useState<boolean>(false);
   const [refundError, setRefundError] = useState<string | null>(null);
   const [reconcileNotice, setReconcileNotice] = useState<string | null>(null);
+  const [reconcileTone, setReconcileTone] = useState<AdminRefundNoticeTone>('warning');
 
   const isAdmin = profile?.role === 'admin';
 
@@ -175,10 +179,12 @@ export const AdminPaymentsPage: React.FC = () => {
       reconcileStudentOrAdminOrders(supabase, orderId ? { order_id: orderId } : { limit: 20 }),
     onSuccess: async (res, orderId) => {
       if (!res.ok) {
+        setReconcileTone('error');
         setReconcileNotice(res.message || 'Gateway reconciliation failed.');
         return;
       }
       if (res.skipped) {
+        setReconcileTone('warning');
         setReconcileNotice(
           `Another reconciliation run is currently executing (${res.reason || 'locked'}). Please retry in a few seconds.`
         );
@@ -195,6 +201,7 @@ export const AdminPaymentsPage: React.FC = () => {
             ? ` Disputes updated: ${res.disputes_updated}.`
             : '';
       const targetNote = orderId ? `Order ${orderId.slice(0, 8)}: ` : '';
+      setReconcileTone('success');
       setReconcileNotice(
         `${targetNote}Checked ${res.checked || 0} order(s) and reconciled ${res.refunds_reconciled || 0} refund update(s). Newly fulfilled: ${fulfilled}.${disputesNote}`
       );
@@ -224,8 +231,12 @@ export const AdminPaymentsPage: React.FC = () => {
       });
     },
     onSuccess: async (res) => {
+      const notice = formatAdminRefundNotice(res);
       if (!res.ok) {
-        setRefundError(res.message || 'Refund failed at Razorpay.');
+        const detail = res.message ? `${notice.message} (${res.message})` : notice.message;
+        setRefundError(detail);
+        setReconcileTone('error');
+        setReconcileNotice(notice.message);
         return;
       }
       setRefundTargetOrder(null);
@@ -233,18 +244,19 @@ export const AdminPaymentsPage: React.FC = () => {
       setRefundReason('');
       setRefundConfirmed(false);
       setRefundError(null);
-      setReconcileNotice(
-        res.is_full_refund
-          ? 'Full refund recorded. Paid enrollment access has been revoked automatically.'
-          : 'Partial refund recorded. Order flagged for administrator review.'
-      );
+      setReconcileTone(notice.tone);
+      setReconcileNotice(notice.message);
       await queryClient.invalidateQueries({ queryKey: ['admin-orders-ledger'] });
       await queryClient.invalidateQueries({ queryKey: ['admin-revenue-stats'] });
       await queryClient.invalidateQueries({ queryKey: ['admin-overview-stats'] });
       await queryClient.invalidateQueries({ queryKey: ['admin-reconciliation-overview'] });
     },
     onError: (err: any) => {
-      setRefundError(err?.message || 'Unable to process refund.');
+      const message = err?.message || '';
+      const notice = formatAdminRefundNotice({ ok: false, message });
+      setRefundError(message ? `${notice.message} (${message})` : notice.message);
+      setReconcileTone('error');
+      setReconcileNotice(notice.message);
     },
   });
 
@@ -309,8 +321,17 @@ export const AdminPaymentsPage: React.FC = () => {
   };
 
   const getOrderStatusBadge = (o: AdminOrderRecord) => {
+    const pendingRefund = hasPendingOrderRefund(o);
     if (o.status === 'paid' && o.refund_status === 'partial') {
-      return <Badge variant="amber">Partial Refund</Badge>;
+      return (
+        <div className="flex flex-wrap items-center gap-1">
+          <Badge variant="amber">Partial Refund</Badge>
+          {pendingRefund && <Badge variant="amber">Refund Pending</Badge>}
+        </div>
+      );
+    }
+    if (o.status === 'paid' && pendingRefund) {
+      return <Badge variant="amber">Refund Pending</Badge>;
     }
     switch (o.status) {
       case 'paid':
@@ -441,7 +462,17 @@ export const AdminPaymentsPage: React.FC = () => {
       </div>
 
       {reconcileNotice && (
-        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200 flex items-center justify-between gap-3">
+        <div
+          role={reconcileTone === 'error' ? 'alert' : 'status'}
+          data-testid="admin-reconcile-notice"
+          className={`rounded-xl border p-3.5 text-xs flex items-center justify-between gap-3 ${
+            reconcileTone === 'success'
+              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
+              : reconcileTone === 'error'
+                ? 'border-rose-500/30 bg-rose-500/10 text-rose-200'
+                : 'border-amber-500/30 bg-amber-500/10 text-amber-200'
+          }`}
+        >
           <span>{reconcileNotice}</span>
           <button
             type="button"

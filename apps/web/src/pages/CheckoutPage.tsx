@@ -7,6 +7,7 @@ import {
   calculateOrderBreakdown,
   createCheckoutOrder,
   enrollInFreeProgramOrThrow,
+  fetchProgramEnrolled,
   fetchProgramPublicDetail,
   fetchPublicSiteSettings,
   formatInrFromPaise,
@@ -158,6 +159,15 @@ export const CheckoutPage: React.FC = () => {
   });
 
   const {
+    data: enrolledProgram,
+    isLoading: enrolledProgramLoading,
+  } = useQuery({
+    queryKey: ['checkout-program-enrolled', slug, user?.id],
+    queryFn: () => fetchProgramEnrolled(supabase, slug!),
+    enabled: Boolean(slug) && itemType === 'program' && Boolean(user),
+  });
+
+  const {
     data: bundle,
     isLoading: bundleLoading,
     isError: bundleError,
@@ -195,7 +205,10 @@ export const CheckoutPage: React.FC = () => {
     enabled: Boolean(slug) && itemType === 'bundle',
   });
 
-  const isLoading = itemType === 'program' ? programLoading : bundleLoading;
+  const isLoading =
+    itemType === 'program'
+      ? programLoading || (Boolean(user) && enrolledProgramLoading)
+      : bundleLoading;
   const isError = itemType === 'program' ? programError : bundleError;
   const errorObj = itemType === 'program' ? programErrObj : bundleErrObj;
   const item = itemType === 'program' ? program : bundle;
@@ -268,6 +281,9 @@ export const CheckoutPage: React.FC = () => {
   const hasProgramEnded = programAvailability.reason === 'program_ended';
   const isProgramClosed = itemType === 'program' && !programAvailability.open;
   const isEnrolled = itemType === 'program' && Boolean(program?.is_enrolled);
+  const enrolledStatus = itemType === 'program' ? enrolledProgram?.enrollment?.status : undefined;
+  const isManuallyRevoked = itemType === 'program' && enrolledStatus === 'revoked';
+  const isPreviouslyRefunded = itemType === 'program' && enrolledStatus === 'refunded';
 
   const backendPaymentsEnabled = siteSettings?.payments_enabled ?? false;
   const canProcessOnlinePayments = paymentsFlagEnabled && backendPaymentsEnabled;
@@ -292,6 +308,8 @@ export const CheckoutPage: React.FC = () => {
     await queryClient.invalidateQueries({ queryKey: ['student-orders'] });
     await queryClient.invalidateQueries({ queryKey: ['public-program'] });
     await queryClient.invalidateQueries({ queryKey: ['enrolled-program'] });
+    await queryClient.invalidateQueries({ queryKey: ['checkout-program'] });
+    await queryClient.invalidateQueries({ queryKey: ['checkout-program-enrolled'] });
   };
 
   const handleApplyCoupon = async (e: React.FormEvent) => {
@@ -774,6 +792,30 @@ export const CheckoutPage: React.FC = () => {
                   Open Learning Dashboard &rarr;
                 </Button>
               </div>
+            ) : /* Case 1b: Manually Revoked Access */ isManuallyRevoked ? (
+              <div
+                data-testid="checkout-revoked-block"
+                className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-6 text-center space-y-4"
+              >
+                <AlertCircle className="h-10 w-10 text-rose-400 mx-auto" />
+                <div className="space-y-1">
+                  <h2 className="font-serif text-lg font-bold text-white">
+                    Access Has Been Revoked
+                  </h2>
+                  <p className="text-xs text-[#A0B1B5]">
+                    Your previous enrollment in {item.title} was manually revoked. Please contact
+                    support if you believe this is an error.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  <Button variant="outline" size="sm" onClick={() => navigate('/my-programs')}>
+                    Return to My Programs
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => navigate('/support')}>
+                    Contact Support
+                  </Button>
+                </div>
+              </div>
             ) : /* Case 2: Enrollment Closed (Ended, Deadline Passed, Full, or Not Open) */ isProgramClosed ? (
               <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-6 text-center space-y-3">
                 <AlertCircle className="h-10 w-10 text-red-400 mx-auto" />
@@ -860,6 +902,15 @@ export const CheckoutPage: React.FC = () => {
               </div>
             ) : /* Case 4: Live/Test Razorpay Checkout */ canProcessOnlinePayments ? (
               <div className="space-y-6">
+                {isPreviouslyRefunded && (
+                  <div
+                    data-testid="checkout-refunded-repurchase-notice"
+                    className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-amber-200 leading-relaxed"
+                  >
+                    Your previous enrollment in {item.title} was refunded. Completing checkout
+                    below creates a new order and restores access once payment is verified.
+                  </div>
+                )}
                 {/* Coupon Entry */}
                 <form onSubmit={handleApplyCoupon} className="space-y-2">
                   <label className="block text-xs font-semibold text-[#8D9FA4]">

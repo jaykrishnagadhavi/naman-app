@@ -1,7 +1,7 @@
 -- Migration Test: 20261214000001_razorpay_payments_and_strict_course_auth.test.sql
 BEGIN;
 
-SELECT plan(26);
+SELECT plan(33);
 
 -- Fixtures using valid UUID hex values
 INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, raw_app_meta_data, raw_user_meta_data)
@@ -366,6 +366,106 @@ SELECT is(
   )).source::text,
   'coupon_free',
   '100%-coupon zero-value order fulfills atomically as coupon_free without Razorpay payment'
+);
+
+-- 27-33: Refunded student repurchases single programme cleanly; prior records kept & old refund replay cannot revoke new access; manual revocation still blocks
+RESET ROLE;
+RESET request.jwt.claim.sub;
+RESET request.jwt.claim.role;
+
+INSERT INTO public.orders (
+  id, user_id, program_id, subtotal_paise, discount_paise, amount_paise,
+  razorpay_order_id, razorpay_mode, status, item_snapshot
+) VALUES (
+  'eeeeeeee-0000-0000-0000-000000000004',
+  'aaaaaaaa-0000-0000-0000-000000000003',
+  'bbbbbbbb-0000-0000-0000-000000000001',
+  199900, 0, 199900,
+  'order_Repurchase01',
+  'test',
+  'created',
+  '{"type":"program","id":"bbbbbbbb-0000-0000-0000-000000000001","title":"Paid Mastery A"}'::jsonb
+);
+
+SELECT is(
+  (public.grant_enrollment(
+    'eeeeeeee-0000-0000-0000-000000000004'::uuid,
+    'pay_Repurchase01',
+    'sig_repurchase_01',
+    199900,
+    'upi',
+    '{"verified_via":"callback"}'::jsonb
+  )).status::text,
+  'active',
+  'Repurchasing a previously refunded program reactivates the enrollment via the new paid order'
+);
+
+SELECT is(
+  (SELECT COUNT(*)::int FROM public.enrollments
+   WHERE user_id = 'aaaaaaaa-0000-0000-0000-000000000003'
+     AND program_id = 'bbbbbbbb-0000-0000-0000-000000000001'),
+  1,
+  'Repurchase reuses the user-program enrollment row without creating duplicate enrollments'
+);
+
+SELECT lives_ok(
+  $$ SELECT public.apply_razorpay_refund(
+       'eeeeeeee-0000-0000-0000-000000000001'::uuid,
+       (SELECT id FROM public.payments WHERE razorpay_payment_id = 'pay_BundleTest01'),
+       'rfnd_Full002',
+       'reconcile:rfnd_Full002',
+       169900,
+       'full',
+       'Delayed reconciliation replay on old refunded order',
+       'processed',
+       'aaaaaaaa-0000-0000-0000-000000000001'::uuid
+     ) $$,
+  'Idempotent reconciliation replay on previously refunded order succeeds cleanly'
+);
+
+SELECT is(
+  (SELECT status::text FROM public.enrollments
+   WHERE user_id = 'aaaaaaaa-0000-0000-0000-000000000003'
+     AND program_id = 'bbbbbbbb-0000-0000-0000-000000000001'),
+  'active',
+  'Reconciling an older refunded order does NOT revoke the newly repurchased active enrollment'
+);
+
+SELECT is(
+  (SELECT COUNT(*)::int FROM public.orders
+   WHERE user_id = 'aaaaaaaa-0000-0000-0000-000000000003'
+     AND id IN ('eeeeeeee-0000-0000-0000-000000000001', 'eeeeeeee-0000-0000-0000-000000000004')),
+  2,
+  'Both the original refunded order and the new paid order are preserved in financial history'
+);
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-0000-0000-000000000003', true);
+SELECT set_config('request.jwt.claim.role', 'authenticated', true);
+
+SELECT is(
+  public.can_view_lesson('bbbbbbbb-2222-0000-0000-000000000001'::uuid),
+  true,
+  'Repurchased active enrollment restores lesson playback authorization'
+);
+
+RESET ROLE;
+RESET request.jwt.claim.sub;
+RESET request.jwt.claim.role;
+SELECT set_config('app.trusted_enrollment', 'true', true);
+UPDATE public.enrollments
+SET status = 'revoked', updated_at = NOW()
+WHERE user_id = 'aaaaaaaa-0000-0000-0000-000000000003'
+  AND program_id = 'bbbbbbbb-0000-0000-0000-000000000001';
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'aaaaaaaa-0000-0000-0000-000000000003', true);
+SELECT set_config('request.jwt.claim.role', 'authenticated', true);
+
+SELECT is(
+  (public.get_program_enrolled('paid-mastery-a')->'enrollment'->>'status'),
+  'revoked',
+  'Manual revocation preserves revoked status for UI/API repurchase blocking'
 );
 
 SELECT * FROM finish();

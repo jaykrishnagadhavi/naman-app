@@ -114,7 +114,7 @@ export const ProgramPage: React.FC = () => {
   );
   const isRefunded = enrollmentStatus === 'refunded';
   const isRevoked = Boolean(
-    enrolledData?.enrollment && (enrollmentStatus === 'revoked' || isRefunded)
+    enrolledData?.enrollment && enrollmentStatus === 'revoked'
   );
 
   // 3. Fetch lesson progress & drip metadata for enrolled course student
@@ -351,7 +351,7 @@ export const ProgramPage: React.FC = () => {
           </div>
           <p className="text-xs text-[#A0B1B5] leading-relaxed">
             Your enrollment in <strong>{program.title}</strong> has{' '}
-            {isExpired ? 'expired' : isRefunded ? 'been refunded and access has ended' : 'ended or been revoked'}.
+            {isExpired ? 'expired' : 'ended or been revoked'}.
             Course lessons and downloads are no longer active for this account.
           </p>
           <div className="flex items-center gap-3 pt-2">
@@ -1136,6 +1136,19 @@ export const ProgramPage: React.FC = () => {
               <span className="text-xs text-[#8D9FA4] block">All-inclusive cohort tuition & materials</span>
             </div>
 
+            {/* Optional subtle notice for refunded students */}
+            {user && isRefunded && (
+              <div
+                data-testid="refunded-repurchase-notice"
+                className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200 leading-relaxed"
+              >
+                Your previous enrollment in this programme was refunded.{' '}
+                {!isEnrollmentClosed && program.price_paise > 0 && paymentsEnabled
+                  ? 'You can purchase again below to restore full access.'
+                  : 'Complete programme details and current availability are shown below.'}
+              </div>
+            )}
+
             {/* CTA Button */}
             <Button
               size="lg"
@@ -1156,6 +1169,8 @@ export const ProgramPage: React.FC = () => {
                 'JOIN FOR FREE →'
               ) : !paymentsEnabled ? (
                 'NOTIFY ME WHEN PAYMENTS OPEN →'
+              ) : user && isRefunded ? (
+                'Purchase Again →'
               ) : user ? (
                 'PROCEED TO ENROLLMENT →'
               ) : (

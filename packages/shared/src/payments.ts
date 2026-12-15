@@ -325,6 +325,84 @@ export interface CreateRefundResponse {
   refund?: AdminOrderRefund;
 }
 
+export type AdminRefundNoticeTone = 'success' | 'warning' | 'error';
+
+export interface AdminRefundNotice {
+  status: 'pending' | 'processed_full' | 'processed_partial' | 'failed';
+  tone: AdminRefundNoticeTone;
+  message: string;
+}
+
+/**
+ * Classifies an Admin Studio create-refund response strictly by refund status
+ * so pending and failed refunds are never mislabelled as partial refunds.
+ */
+export function formatAdminRefundNotice(res: CreateRefundResponse): AdminRefundNotice {
+  if (!res.ok) {
+    return {
+      status: 'failed',
+      tone: 'error',
+      message: 'Refund failed. Please review the gateway response.',
+    };
+  }
+
+  const refundStatus = String(res.refund?.status || '').toLowerCase();
+  if (refundStatus === 'failed') {
+    return {
+      status: 'failed',
+      tone: 'error',
+      message: 'Refund failed. Please review the gateway response.',
+    };
+  }
+
+  // Must evaluate pending before is_full_refund (which is false while un-processed).
+  if (refundStatus === 'pending') {
+    return {
+      status: 'pending',
+      tone: 'warning',
+      message: 'Refund initiated. Awaiting Razorpay confirmation.',
+    };
+  }
+
+  const isProcessedFull =
+    res.is_full_refund === true ||
+    (res.is_full_refund !== false && res.refund?.refund_type === 'full');
+
+  if (refundStatus === 'processed' || refundStatus === '') {
+    if (isProcessedFull) {
+      return {
+        status: 'processed_full',
+        tone: 'success',
+        message: 'Full refund successful. Enrollment access revoked.',
+      };
+    }
+    if (
+      refundStatus === 'processed' ||
+      res.is_full_refund === false ||
+      res.refund?.refund_type === 'partial'
+    ) {
+      return {
+        status: 'processed_partial',
+        tone: 'warning',
+        message: 'Partial refund processed. Administrator review required.',
+      };
+    }
+  }
+
+  return {
+    status: 'pending',
+    tone: 'warning',
+    message: 'Refund initiated. Awaiting Razorpay confirmation.',
+  };
+}
+
+export function hasPendingOrderRefund(
+  order: Pick<AdminOrderRecord, 'refund_status' | 'refunds'>
+): boolean {
+  if (order.refund_status === 'pending') return true;
+  return Boolean(order.refunds?.some((r) => String(r.status || '').toLowerCase() === 'pending'));
+}
+
 export function getOrderCapturedAmountPaise(order: {
   amount_paise: number;
   captured_amount_paise?: number | null;

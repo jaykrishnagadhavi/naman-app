@@ -27,7 +27,18 @@ interface ScenarioState {
   currentUserKey: 'studentA' | 'studentB' | 'admin' | 'staff';
   studentAPurchasedCourse: boolean;
   studentARefundedCourse: boolean;
+  studentAManuallyRevoked?: boolean;
   studentAEnrolledFree?: boolean;
+  repurchaseMode?: boolean;
+  repurchaseCompleted?: boolean;
+  courseClosedReason?: 'deadline_passed' | 'seats_full' | 'program_ended' | null;
+  refundGatewayOutcome?:
+    | 'processed_full'
+    | 'processed_partial'
+    | 'pending_full'
+    | 'pending_partial'
+    | 'failed_record'
+    | 'failed_error';
   paymentsEnabledOverride?: boolean;
   enrollFreeOutcome?: 'succeed' | 'deadline_passed' | 'full' | 'auth_failed' | 'network_error';
   pendingCaptureMode: boolean;
@@ -69,6 +80,7 @@ const FREE_CHALLENGE_ID = 'f2222222-2222-2222-2222-222222222222';
 const BUNDLE_ID = 'b2222222-2222-2222-2222-222222222222';
 const LESSON_ID = 'l2222222-2222-2222-2222-222222222222';
 const ORDER_UUID = '0ad22222-2222-2222-2222-222222222222';
+const ORDER_2_UUID = '0ad33333-3333-3333-3333-333333333333';
 
 async function installMockBackend(page: Page, state: ScenarioState) {
   await page.route('https://checkout.razorpay.com/v1/checkout.js', async (route) => {
@@ -204,14 +216,17 @@ async function installMockBackend(page: Page, state: ScenarioState) {
       const base = isBundle ? 249900 : 199900;
       const discount = body.coupon_code === 'SAVE20' ? Math.round(base * 0.2) : 0;
       const finalAmt = base - discount;
+      const createdOrderId = state.repurchaseMode ? ORDER_2_UUID : ORDER_UUID;
+      const createdRzpOrderId = state.repurchaseMode ? 'order_MockRzpE2E02' : 'order_MockRzpE2E01';
+      state.lastOrderId = createdOrderId;
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
           ok: true,
           free_via_coupon: false,
-          order_id: ORDER_UUID,
-          razorpay_order_id: 'order_MockRzpE2E01',
+          order_id: createdOrderId,
+          razorpay_order_id: createdRzpOrderId,
           key_id: 'rzp_test_MockKeyId001',
           razorpay_mode: 'test',
           amount_paise: finalAmt,
@@ -252,13 +267,16 @@ async function installMockBackend(page: Page, state: ScenarioState) {
         });
       }
       state.studentAPurchasedCourse = true;
+      if (state.repurchaseMode) {
+        state.repurchaseCompleted = true;
+      }
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
           ok: true,
           verified: true,
-          order_id: ORDER_UUID,
+          order_id: state.lastOrderId || ORDER_UUID,
           status: 'paid',
           fulfillment_status: 'fulfilled',
         }),
@@ -277,19 +295,39 @@ async function installMockBackend(page: Page, state: ScenarioState) {
             mode: 'batch',
             run_id: 'run-e2e-manual-1',
             checked: 1,
-            fulfilled: 1,
+            fulfilled: state.repurchaseCompleted ? 0 : 1,
             pending: 0,
             failed: 0,
             mismatch: 0,
             refunds_checked: 1,
-            refunds_reconciled: 0,
+            refunds_reconciled: state.repurchaseCompleted ? 1 : 0,
             refunds_revoked: 0,
             disputes_checked: 0,
             disputes_updated: 0,
             disputes_api_status: 'supported',
             disputes_api_message: null,
             api_errors_count: 0,
-            results: [{ order_id: ORDER_UUID, outcome: 'fulfilled' }],
+            results: [
+              {
+                order_id: ORDER_UUID,
+                outcome: state.repurchaseCompleted
+                  ? 'refund_already_settled_new_order_active'
+                  : 'fulfilled',
+              },
+            ],
+          }),
+        });
+      }
+      if (state.repurchaseCompleted && body.order_id === ORDER_UUID) {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            checked: 1,
+            refunds_reconciled: 1,
+            refunds_revoked: 0,
+            results: [{ order_id: ORDER_UUID, outcome: 'refund_already_settled_new_order_active' }],
           }),
         });
       }
@@ -303,12 +341,93 @@ async function installMockBackend(page: Page, state: ScenarioState) {
           ok: true,
           checked: 1,
           refunds_reconciled: 0,
-          results: [{ order_id: ORDER_UUID, outcome: 'fulfilled' }],
+          results: [{ order_id: body.order_id || ORDER_UUID, outcome: 'fulfilled' }],
         }),
       });
     }
 
     if (u.pathname.endsWith('/functions/v1/create-refund')) {
+      const outcome = state.refundGatewayOutcome || 'processed_full';
+      if (outcome === 'failed_error') {
+        return route.fulfill({
+          status: 502,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: false,
+            error: 'GATEWAY_REFUND_FAILED',
+            message: 'Bank declined refund settlement',
+          }),
+        });
+      }
+      if (outcome === 'failed_record') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            is_full_refund: false,
+            total_refunded_paise: 0,
+            revoked_enrollments: 0,
+            refund: {
+              id: 'rf-e2e-failed',
+              razorpay_refund_id: 'rfnd_Failed01',
+              amount_paise: 159920,
+              refund_type: 'full',
+              reason: 'Gateway rejected refund',
+              status: 'failed',
+              failure_reason: 'Gateway rejected settlement',
+              processed_at: null,
+              created_at: '2026-12-15T10:05:00Z',
+            },
+          }),
+        });
+      }
+      if (outcome === 'pending_full' || outcome === 'pending_partial') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            is_full_refund: false,
+            total_refunded_paise: 0,
+            revoked_enrollments: 0,
+            refund: {
+              id: 'rf-e2e-pending',
+              razorpay_refund_id: 'rfnd_Pending01',
+              amount_paise: outcome === 'pending_partial' ? 50000 : 159920,
+              refund_type: outcome === 'pending_partial' ? 'partial' : 'full',
+              reason: 'Awaiting bank processing',
+              status: 'pending',
+              failure_reason: null,
+              processed_at: null,
+              created_at: '2026-12-15T10:05:00Z',
+            },
+          }),
+        });
+      }
+      if (outcome === 'processed_partial') {
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            ok: true,
+            is_full_refund: false,
+            total_refunded_paise: 50000,
+            revoked_enrollments: 0,
+            refund: {
+              id: 'rf-e2e-partial',
+              razorpay_refund_id: 'rfnd_Partial01',
+              amount_paise: 50000,
+              refund_type: 'partial',
+              reason: 'Goodwill partial credit',
+              status: 'processed',
+              failure_reason: null,
+              processed_at: '2026-12-15T10:05:00Z',
+              created_at: '2026-12-15T10:04:00Z',
+            },
+          }),
+        });
+      }
       state.studentARefundedCourse = true;
       state.studentAPurchasedCourse = false;
       return route.fulfill({
@@ -319,6 +438,17 @@ async function installMockBackend(page: Page, state: ScenarioState) {
           is_full_refund: true,
           total_refunded_paise: 159920,
           revoked_enrollments: 1,
+          refund: {
+            id: 'rf-e2e-full',
+            razorpay_refund_id: 'rfnd_Full01',
+            amount_paise: 159920,
+            refund_type: 'full',
+            reason: 'Full cancellation',
+            status: 'processed',
+            failure_reason: null,
+            processed_at: '2026-12-15T10:05:00Z',
+            created_at: '2026-12-15T10:04:00Z',
+          },
         }),
       });
     }
@@ -400,7 +530,8 @@ async function installMockBackend(page: Page, state: ScenarioState) {
       const hasCourse =
         state.currentUserKey === 'studentA' &&
         state.studentAPurchasedCourse &&
-        !state.studentARefundedCourse;
+        (!state.studentARefundedCourse || Boolean(state.repurchaseCompleted)) &&
+        !state.studentAManuallyRevoked;
       const hasFree = state.currentUserKey === 'studentA' && Boolean(state.studentAEnrolledFree);
       const list = [];
       if (hasCourse) {
@@ -511,7 +642,8 @@ async function installMockBackend(page: Page, state: ScenarioState) {
       const hasCourse =
         state.currentUserKey === 'studentA' &&
         state.studentAPurchasedCourse &&
-        !state.studentARefundedCourse;
+        (!state.studentARefundedCourse || Boolean(state.repurchaseCompleted)) &&
+        !state.studentAManuallyRevoked;
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -528,8 +660,16 @@ async function installMockBackend(page: Page, state: ScenarioState) {
           status: 'published',
           promo_video_url: 'https://youtube.com/watch?v=dQw4w9WgXcQ',
           is_enrolled: hasCourse,
-          max_seats: null,
-          seats_left: null,
+          max_seats: state.courseClosedReason === 'seats_full' ? 25 : null,
+          seats_left: state.courseClosedReason === 'seats_full' ? 0 : null,
+          ends_at:
+            state.courseClosedReason === 'program_ended'
+              ? new Date(Date.now() - 3600000).toISOString()
+              : null,
+          enrollment_deadline:
+            state.courseClosedReason === 'deadline_passed'
+              ? new Date(Date.now() - 3600000).toISOString()
+              : new Date(Date.now() + 7 * 86400000).toISOString(),
           sessions: [],
           modules: [
             {
@@ -557,15 +697,42 @@ async function installMockBackend(page: Page, state: ScenarioState) {
     }
 
     if (u.pathname.includes('/rest/v1/rpc/get_program_enrolled')) {
+      const isEnrolled =
+        state.currentUserKey === 'studentA' &&
+        state.studentAPurchasedCourse &&
+        (!state.studentARefundedCourse || Boolean(state.repurchaseCompleted)) &&
+        !state.studentAManuallyRevoked;
+      const enrollmentStatus = state.studentAManuallyRevoked
+        ? 'revoked'
+        : isEnrolled
+          ? 'active'
+          : state.studentARefundedCourse
+            ? 'refunded'
+            : null;
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          is_enrolled:
-            state.currentUserKey === 'studentA' &&
-            state.studentAPurchasedCourse &&
-            !state.studentARefundedCourse,
+          is_enrolled: isEnrolled,
+          enrollment: enrollmentStatus
+            ? {
+                id: 'enr-mock-1',
+                status: enrollmentStatus,
+                enrolled_at: '2026-12-14T10:00:00Z',
+                access_until: null,
+                source: 'paid',
+              }
+            : null,
+          program: {
+            id: COURSE_ID,
+            slug: 'deep-focus-course',
+            type: 'course',
+            category: 'mental',
+            title: 'Deep Focus Course',
+            status: 'published',
+          },
           sessions: [],
+          today_session: null,
           stats: { total_sessions: 0, completed_tasks: 0, attended_sessions: 0, progress_pct: 0 },
         }),
       });
@@ -636,6 +803,127 @@ async function installMockBackend(page: Page, state: ScenarioState) {
       });
     }
 
+    if (u.pathname.includes('/rest/v1/rpc/get_catalog')) {
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          total_count: 1,
+          items: [
+            {
+              id: COURSE_ID,
+              slug: 'deep-focus-course',
+              type: 'course',
+              category: 'mental',
+              title: 'Deep Focus Course',
+              short_description: 'Structured deep focus training.',
+              price_paise: 199900,
+              compare_at_price_paise: 299900,
+              status: 'published',
+              enrollment_deadline:
+                state.courseClosedReason === 'deadline_passed'
+                  ? new Date(Date.now() - 3600000).toISOString()
+                  : new Date(Date.now() + 7 * 86400000).toISOString(),
+              max_seats: state.courseClosedReason === 'seats_full' ? 25 : null,
+              seats_left: state.courseClosedReason === 'seats_full' ? 0 : null,
+            },
+          ],
+        }),
+      });
+    }
+
+    if (u.pathname.includes('/rest/v1/orders')) {
+      const baseOrders = [
+        {
+          id: ORDER_UUID,
+          user_id: USERS.studentA.id,
+          program_id: COURSE_ID,
+          bundle_id: null,
+          razorpay_order_id: 'order_MockRzpE2E01',
+          subtotal_paise: 199900,
+          discount_paise: 0,
+          gst_paise: 0,
+          gst_rate_percent: 0,
+          amount_paise: 199900,
+          refunded_amount_paise: state.studentARefundedCourse ? 199900 : 0,
+          status: state.studentARefundedCourse ? 'refunded' : 'paid',
+          fulfillment_status: state.studentARefundedCourse ? 'revoked' : 'fulfilled',
+          refund_status: state.studentARefundedCourse ? 'full' : 'none',
+          failure_reason: null,
+          razorpay_mode: 'test',
+          item_snapshot: { type: 'program', id: COURSE_ID, title: 'Deep Focus Course' },
+          paid_at: '2026-12-14T10:00:00Z',
+          created_at: '2026-12-14T10:00:00Z',
+          programs: { id: COURSE_ID, title: 'Deep Focus Course', slug: 'deep-focus-course' },
+          bundles: null,
+          payments: [
+            {
+              id: 'pay-row-1',
+              razorpay_payment_id: 'pay_MockE2E001',
+              method: 'upi',
+              amount_paise: 199900,
+              status: state.studentARefundedCourse ? 'refunded' : 'captured',
+              captured_at: '2026-12-14T10:00:00Z',
+            },
+          ],
+          payment_refunds: state.studentARefundedCourse
+            ? [
+                {
+                  id: 'rf-1',
+                  razorpay_refund_id: 'rfnd_1',
+                  amount_paise: 199900,
+                  refund_type: 'full',
+                  status: 'processed',
+                  reason: 'E2E Refund',
+                  created_at: '2026-12-14T10:05:00Z',
+                },
+              ]
+            : [],
+        },
+      ];
+      if (state.repurchaseCompleted) {
+        baseOrders.unshift({
+          id: ORDER_2_UUID,
+          user_id: USERS.studentA.id,
+          program_id: COURSE_ID,
+          bundle_id: null,
+          razorpay_order_id: 'order_MockRzpE2E02',
+          subtotal_paise: 199900,
+          discount_paise: 0,
+          gst_paise: 0,
+          gst_rate_percent: 0,
+          amount_paise: 199900,
+          refunded_amount_paise: 0,
+          status: 'paid',
+          fulfillment_status: 'fulfilled',
+          refund_status: 'none',
+          failure_reason: null,
+          razorpay_mode: 'test',
+          item_snapshot: { type: 'program', id: COURSE_ID, title: 'Deep Focus Course' },
+          paid_at: '2026-12-15T10:00:00Z',
+          created_at: '2026-12-15T10:00:00Z',
+          programs: { id: COURSE_ID, title: 'Deep Focus Course', slug: 'deep-focus-course' },
+          bundles: null,
+          payments: [
+            {
+              id: 'pay-row-2',
+              razorpay_payment_id: 'pay_MockE2E002',
+              method: 'upi',
+              amount_paise: 199900,
+              status: 'captured',
+              captured_at: '2026-12-15T10:00:00Z',
+            },
+          ],
+          payment_refunds: [],
+        });
+      }
+      return route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(baseOrders),
+      });
+    }
+
     if (u.pathname.includes('/rest/v1/bundles')) {
       const accept = req.headers()['accept'] || '';
       const row = {
@@ -696,52 +984,89 @@ async function installMockBackend(page: Page, state: ScenarioState) {
 
     if (u.pathname.includes('/rest/v1/rpc/admin_list_orders')) {
       const refunded = state.studentARefundedCourse;
+      const isPending =
+        state.refundGatewayOutcome === 'pending_full' ||
+        state.refundGatewayOutcome === 'pending_partial';
+      const isPartialProcessed = state.refundGatewayOutcome === 'processed_partial';
+      const orders = [
+        {
+          id: ORDER_UUID,
+          user_id: USERS.studentA.id,
+          student_name: USERS.studentA.full_name,
+          student_email: USERS.studentA.email,
+          program_id: COURSE_ID,
+          program_title: 'Deep Focus Course',
+          bundle_id: null,
+          bundle_title: null,
+          item_type: 'program',
+          item_title: 'Deep Focus Course',
+          razorpay_order_id: 'order_MockRzpE2E01',
+          razorpay_payment_id: 'pay_MockE2E001',
+          payment_method: 'upi',
+          verified_via: 'callback',
+          receipt: 'abc_mock01',
+          currency: 'INR',
+          subtotal_paise: 199900,
+          discount_paise: 39980,
+          gst_paise: 0,
+          gst_rate_percent: 0,
+          amount_paise: 159920,
+          refunded_amount_paise: refunded ? 159920 : isPartialProcessed ? 50000 : 0,
+          razorpay_fee_paise: 3200,
+          razorpay_tax_paise: 574,
+          razorpay_mode: 'test',
+          status: refunded ? 'refunded' : 'paid',
+          fulfillment_status: refunded ? 'revoked' : isPartialProcessed ? 'refund_review' : 'fulfilled',
+          reconciliation_status: 'reconciled',
+          refund_status: refunded ? 'full' : isPending ? 'pending' : isPartialProcessed ? 'partial' : 'none',
+          dispute_status: 'none',
+          failure_reason: null,
+          item_snapshot: { title: 'Deep Focus Course' },
+          paid_at: '2026-12-14T10:00:00Z',
+          reconciled_at: '2026-12-14T10:00:00Z',
+          created_at: '2026-12-14T10:00:00Z',
+          payments: [
+            {
+              id: 'pay-row-1',
+              razorpay_payment_id: 'pay_MockE2E001',
+              method: 'upi',
+              amount_paise: 159920,
+              status: refunded ? 'refunded' : isPartialProcessed ? 'partially_refunded' : 'captured',
+            },
+          ],
+          refunds: refunded
+            ? [
+                {
+                  id: 'rf-1',
+                  razorpay_refund_id: 'rfnd_1',
+                  amount_paise: 159920,
+                  refund_type: 'full',
+                  reason: 'E2E Refund',
+                  status: 'processed',
+                  created_at: '2026-12-14T10:05:00Z',
+                },
+              ]
+            : isPending
+              ? [
+                  {
+                    id: 'rf-pending-1',
+                    razorpay_refund_id: 'rfnd_Pending01',
+                    amount_paise: 159920,
+                    refund_type: 'full',
+                    reason: 'Awaiting Razorpay settlement',
+                    status: 'pending',
+                    created_at: '2026-12-14T10:05:00Z',
+                  },
+                ]
+              : [],
+        },
+      ];
       return route.fulfill({
         status: 200,
         contentType: 'application/json',
         body: JSON.stringify({
-          total_count: 1,
-          orders: [
-            {
-              id: ORDER_UUID,
-              user_id: USERS.studentA.id,
-              student_name: USERS.studentA.full_name,
-              student_email: USERS.studentA.email,
-              program_id: COURSE_ID,
-              program_title: 'Deep Focus Course',
-              bundle_id: null,
-              bundle_title: null,
-              item_type: 'program',
-              item_title: 'Deep Focus Course',
-              razorpay_order_id: 'order_MockRzpE2E01',
-              razorpay_payment_id: 'pay_MockE2E001',
-              payment_method: 'upi',
-              verified_via: 'callback',
-              receipt: 'abc_mock01',
-              currency: 'INR',
-              subtotal_paise: 199900,
-              discount_paise: 39980,
-              gst_paise: 0,
-              gst_rate_percent: 0,
-              amount_paise: 159920,
-              refunded_amount_paise: refunded ? 159920 : 0,
-              razorpay_fee_paise: 3200,
-              razorpay_tax_paise: 574,
-              razorpay_mode: 'test',
-              status: refunded ? 'refunded' : 'paid',
-              fulfillment_status: refunded ? 'revoked' : 'fulfilled',
-              reconciliation_status: 'reconciled',
-              refund_status: refunded ? 'full' : 'none',
-              dispute_status: 'none',
-              failure_reason: null,
-              item_snapshot: { title: 'Deep Focus Course' },
-              paid_at: '2026-12-14T10:00:00Z',
-              reconciled_at: '2026-12-14T10:00:00Z',
-              created_at: '2026-12-14T10:00:00Z',
-              payments: [{ id: 'pay-row-1', razorpay_payment_id: 'pay_MockE2E001', method: 'upi', amount_paise: 159920, status: refunded ? 'refunded' : 'captured' }],
-              refunds: refunded ? [{ id: 'rf-1', razorpay_refund_id: 'rfnd_1', amount_paise: 159920, refund_type: 'full', reason: 'E2E Refund', status: 'processed', created_at: '2026-12-14T10:05:00Z' }] : [],
-            },
-          ],
+          total_count: orders.length,
+          orders,
           limit: 20,
           offset: 0,
         }),
@@ -1032,7 +1357,9 @@ test.describe('Razorpay Checkout, Strict Course Authorization & Admin Payments E
     await dialog.locator('input[type="checkbox"]').check();
     await dialog.getByRole('button', { name: /Confirm & Issue Refund/i }).click();
 
-    await expect(adminPage.getByText(/Full refund recorded/i)).toBeVisible({ timeout: 10000 });
+    await expect(adminPage.getByText(/Full refund successful\. Enrollment access revoked\./i)).toBeVisible({
+      timeout: 10000,
+    });
     await expect(adminPage.getByText('Refunded').first()).toBeVisible();
     await adminCtx.close();
   });
@@ -1173,5 +1500,197 @@ test.describe('Razorpay Checkout, Strict Course Authorization & Admin Payments E
     await expect(page.getByText('21-Day Free Focus Challenge').first()).toBeVisible();
 
     await ctx.close();
+  });
+
+  test('6. Refunded students can view public details and repurchase programmes cleanly while manual revocation, expired/sold-out cohorts remain blocked', async ({
+    browser,
+  }) => {
+    const state: ScenarioState = {
+      currentUserKey: 'studentA',
+      studentAPurchasedCourse: false,
+      studentARefundedCourse: true,
+      studentAManuallyRevoked: false,
+      repurchaseMode: true,
+      repurchaseCompleted: false,
+      courseClosedReason: null,
+      pendingCaptureMode: false,
+      createOrderPayloads: [],
+      lastOrderId: ORDER_UUID,
+    };
+
+    const studentCtx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const studentPage = await studentCtx.newPage();
+    await installMockBackend(studentPage, state);
+    await seedMockSession(studentPage, 'studentA', 'sb-web-auth', WEB_URL);
+
+    // 1. Navigate from Explore -> public programme page -> subtle refunded notice + Purchase Again CTA, NO protected dashboard content
+    await studentPage.goto(`${WEB_URL}/explore`);
+    await expect(studentPage.getByText('Deep Focus Course').first()).toBeVisible({ timeout: 15000 });
+    await studentPage.getByText('Deep Focus Course').first().click();
+    await studentPage.waitForURL(/\/programs\/deep-focus-course/, { timeout: 10000 });
+
+    await expect(studentPage.getByTestId('refunded-repurchase-notice')).toBeVisible({ timeout: 10000 });
+    await expect(studentPage.getByText(/Your Access Has Ended/i)).toHaveCount(0);
+    await expect(studentPage.getByRole('button', { name: /Purchase Again/i })).toBeVisible();
+
+    // 2. Expired deadline and sold-out cohorts prevent repurchase even for refunded students
+    state.courseClosedReason = 'deadline_passed';
+    await studentPage.reload();
+    await expect(studentPage.getByRole('button', { name: /ENROLLMENT CLOSED/i })).toBeDisabled({
+      timeout: 15000,
+    });
+    await expect(studentPage.getByRole('button', { name: /Purchase Again/i })).toHaveCount(0);
+    await studentPage.goto(`${WEB_URL}/checkout/deep-focus-course`);
+    await expect(studentPage.getByRole('heading', { name: /Enrollment Deadline Passed/i })).toBeVisible({
+      timeout: 15000,
+    });
+
+    state.courseClosedReason = 'seats_full';
+    await studentPage.goto(`${WEB_URL}/programs/deep-focus-course`);
+    await expect(studentPage.getByRole('button', { name: /COHORT SOLD OUT/i })).toBeDisabled({
+      timeout: 15000,
+    });
+    await expect(studentPage.getByRole('button', { name: /Purchase Again/i })).toHaveCount(0);
+    await studentPage.goto(`${WEB_URL}/checkout/deep-focus-course`);
+    await expect(studentPage.getByRole('heading', { name: /Cohort Seats Are Full/i })).toBeVisible({
+      timeout: 15000,
+    });
+
+    // 3. Reopen cohort -> Purchase Again -> Checkout creates NEW order and restores enrollment
+    state.courseClosedReason = null;
+    await studentPage.goto(`${WEB_URL}/programs/deep-focus-course`);
+    await studentPage.getByRole('button', { name: /Purchase Again/i }).click();
+    await studentPage.waitForURL(/\/checkout\/deep-focus-course/, { timeout: 10000 });
+    await expect(studentPage.getByTestId('checkout-refunded-repurchase-notice')).toBeVisible({
+      timeout: 15000,
+    });
+
+    await studentPage.evaluate(() => {
+      (window as unknown as { __RZP_ACTION__: string }).__RZP_ACTION__ = 'succeed';
+    });
+    await studentPage.getByRole('button', { name: /Pay .* Securely with Razorpay/i }).click();
+    await expect(studentPage.getByText(/Payment Verified & Enrolled/i)).toBeVisible({ timeout: 15000 });
+    expect(state.lastOrderId).toBe(ORDER_2_UUID);
+
+    // 4. Student Orders history preserves both prior refunded order and new paid order
+    await studentPage.goto(`${WEB_URL}/orders`);
+    await expect(studentPage.getByText(/order_MockRzpE2E01/i)).toBeVisible({ timeout: 15000 });
+    await expect(studentPage.getByText(/order_MockRzpE2E02/i)).toBeVisible();
+
+    // 5. Repurchased access is active on ProgramPage
+    await studentPage.goto(`${WEB_URL}/programs/deep-focus-course`);
+    await expect(studentPage.getByTestId('refunded-repurchase-notice')).toHaveCount(0);
+    await expect(studentPage.getByRole('button', { name: /Purchase Again/i })).toHaveCount(0);
+    await expect(studentPage.getByText(/Course Curriculum|Lesson 1: Cognitive Reset/i).first()).toBeVisible({
+      timeout: 15000,
+    });
+
+    // 6. Admin runs reconciliation against the account; old refunded order reconciliation does NOT revoke new enrollment
+    state.currentUserKey = 'admin';
+    const adminCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const adminPage = await adminCtx.newPage();
+    await installMockBackend(adminPage, state);
+    await seedMockSession(adminPage, 'admin', 'sb-admin-auth', ADMIN_URL);
+    await adminPage.goto(`${ADMIN_URL}/payments`);
+    await expect(adminPage.getByText(/Payments & Orders Ledger/i)).toBeVisible({ timeout: 15000 });
+    await adminPage.getByRole('button', { name: /Run Full Reconciliation/i }).click();
+    await expect(adminPage.getByText(/Checked 1 order/i)).toBeVisible({ timeout: 10000 });
+    await adminCtx.close();
+
+    state.currentUserKey = 'studentA';
+    await studentPage.reload();
+    await expect(studentPage.getByText(/Lesson 1: Cognitive Reset/i).first()).toBeVisible({
+      timeout: 15000,
+    });
+    await expect(studentPage.getByText(/Your Access Has Ended/i)).toHaveCount(0);
+
+    // 7. Manual revocation remains strictly blocked on both ProgramPage and CheckoutPage
+    state.studentAPurchasedCourse = false;
+    state.studentARefundedCourse = false;
+    state.studentAManuallyRevoked = true;
+    await studentPage.goto(`${WEB_URL}/programs/deep-focus-course`);
+    await expect(studentPage.getByText(/Your Access Has Ended/i)).toBeVisible({ timeout: 15000 });
+    await expect(studentPage.getByRole('button', { name: /Purchase Again/i })).toHaveCount(0);
+
+    await studentPage.goto(`${WEB_URL}/checkout/deep-focus-course`);
+    await expect(studentPage.getByTestId('checkout-revoked-block')).toBeVisible({ timeout: 15000 });
+
+    await studentCtx.close();
+  });
+
+  test('7. Admin Studio refund notifications distinguish pending, processed full, processed partial, and failed without misclassifying pending as partial', async ({
+    browser,
+  }) => {
+    const state: ScenarioState = {
+      currentUserKey: 'admin',
+      studentAPurchasedCourse: true,
+      studentARefundedCourse: false,
+      refundGatewayOutcome: 'pending_full',
+      pendingCaptureMode: false,
+      createOrderPayloads: [],
+      lastOrderId: ORDER_UUID,
+    };
+
+    const adminCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const adminPage = await adminCtx.newPage();
+    await installMockBackend(adminPage, state);
+    await seedMockSession(adminPage, 'admin', 'sb-admin-auth', ADMIN_URL);
+    await adminPage.goto(`${ADMIN_URL}/payments`);
+    await expect(adminPage.getByText(/Payments & Orders Ledger/i)).toBeVisible({ timeout: 15000 });
+
+    const submitRefund = async (reason: string, partialAmount?: string) => {
+      await adminPage.getByRole('button', { name: 'Refund' }).first().click();
+      const dialog = adminPage.getByRole('dialog');
+      await expect(dialog.getByText(/Issue Razorpay Refund/i)).toBeVisible();
+      if (partialAmount) {
+        await dialog.getByRole('button', { name: /Partial Refund/i }).click();
+        await dialog.locator('input[type="number"]').fill(partialAmount);
+      }
+      await dialog.locator('textarea').fill(reason);
+      await dialog.locator('input[type="checkbox"]').check();
+      await dialog.getByRole('button', { name: /Confirm & Issue Refund/i }).click();
+    };
+
+    // 1. Pending refund -> NOT misclassified as Partial Refund; table badge shows Refund Pending
+    state.refundGatewayOutcome = 'pending_full';
+    await submitRefund('Bank processing pending refund');
+    const notice = adminPage.getByTestId('admin-reconcile-notice');
+    await expect(notice).toHaveText(/Refund initiated\. Awaiting Razorpay confirmation\./i, {
+      timeout: 10000,
+    });
+    await expect(adminPage.getByText('Refund Pending').first()).toBeVisible();
+
+    // 2. Processed partial refund
+    state.refundGatewayOutcome = 'processed_partial';
+    await submitRefund('Partial fee adjustment', '500');
+    await expect(notice).toHaveText(/Partial refund processed\. Administrator review required\./i, {
+      timeout: 10000,
+    });
+
+    // 3. Gateway-recorded failed refund
+    state.refundGatewayOutcome = 'failed_record';
+    await submitRefund('Simulate gateway failed status');
+    await expect(notice).toHaveText(/Refund failed\. Please review the gateway response\./i, {
+      timeout: 10000,
+    });
+
+    // 4. Gateway API error refund keeps error visible cleanly
+    state.refundGatewayOutcome = 'failed_error';
+    await submitRefund('Simulate gateway HTTP error');
+    await expect(
+      adminPage.getByRole('dialog').getByText(/Refund failed\. Please review the gateway response\./i)
+    ).toBeVisible({
+      timeout: 10000,
+    });
+    await adminPage.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+
+    // 5. Processed full refund
+    state.refundGatewayOutcome = 'processed_full';
+    await submitRefund('Full refund processed cleanly');
+    await expect(notice).toHaveText(/Full refund successful\. Enrollment access revoked\./i, {
+      timeout: 10000,
+    });
+
+    await adminCtx.close();
   });
 });

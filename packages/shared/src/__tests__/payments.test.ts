@@ -6,8 +6,10 @@ import {
   calculateOrderBreakdown,
   createCheckoutOrder,
   fetchAdminReconciliationOverview,
+  formatAdminRefundNotice,
   formatInrFromPaise,
   getOrderCapturedAmountPaise,
+  hasPendingOrderRefund,
   reconcileStudentOrAdminOrders,
   verifyCheckoutPayment,
   type AdminOrderRecord,
@@ -331,5 +333,197 @@ describe('Razorpay shared helpers', () => {
       rpc: vi.fn().mockResolvedValue({ data: null, error: { message: 'Only administrators can inspect payment reconciliation health' } }),
     } as unknown as SupabaseClient;
     await expect(fetchAdminReconciliationOverview(failClient)).rejects.toThrow(/Only administrators/);
+  });
+
+  it('distinguishes pending, processed full, processed partial, and failed admin refund notifications accurately', () => {
+    expect(
+      formatAdminRefundNotice({
+        ok: true,
+        is_full_refund: false,
+        total_refunded_paise: 0,
+        revoked_enrollments: 0,
+        refund: {
+          id: 'rf-pending-full',
+          razorpay_refund_id: 'rfnd_pending_1',
+          amount_paise: 199900,
+          refund_type: 'full',
+          reason: 'Customer cancellation',
+          status: 'pending',
+          failure_reason: null,
+          processed_at: null,
+          created_at: '2026-12-15T10:00:00Z',
+        },
+      })
+    ).toEqual({
+      status: 'pending',
+      tone: 'warning',
+      message: 'Refund initiated. Awaiting Razorpay confirmation.',
+    });
+
+    expect(
+      formatAdminRefundNotice({
+        ok: true,
+        is_full_refund: false,
+        refund: {
+          id: 'rf-pending-partial',
+          razorpay_refund_id: 'rfnd_pending_2',
+          amount_paise: 50000,
+          refund_type: 'partial',
+          reason: 'Partial fee adjustment',
+          status: 'pending',
+          failure_reason: null,
+          processed_at: null,
+          created_at: '2026-12-15T10:00:00Z',
+        },
+      })
+    ).toEqual({
+      status: 'pending',
+      tone: 'warning',
+      message: 'Refund initiated. Awaiting Razorpay confirmation.',
+    });
+
+    expect(
+      formatAdminRefundNotice({
+        ok: true,
+        is_full_refund: true,
+        total_refunded_paise: 199900,
+        revoked_enrollments: 1,
+        refund: {
+          id: 'rf-processed-full',
+          razorpay_refund_id: 'rfnd_full_1',
+          amount_paise: 199900,
+          refund_type: 'full',
+          reason: 'Full cancellation',
+          status: 'processed',
+          failure_reason: null,
+          processed_at: '2026-12-15T10:01:00Z',
+          created_at: '2026-12-15T10:00:00Z',
+        },
+      })
+    ).toEqual({
+      status: 'processed_full',
+      tone: 'success',
+      message: 'Full refund successful. Enrollment access revoked.',
+    });
+
+    expect(
+      formatAdminRefundNotice({
+        ok: true,
+        duplicate: true,
+        refund: {
+          id: 'rf-dup-full',
+          razorpay_refund_id: 'rfnd_full_dup',
+          amount_paise: 199900,
+          refund_type: 'full',
+          reason: 'Retry same idempotency key',
+          status: 'processed',
+          failure_reason: null,
+          processed_at: '2026-12-15T10:01:00Z',
+          created_at: '2026-12-15T10:00:00Z',
+        },
+      })
+    ).toEqual({
+      status: 'processed_full',
+      tone: 'success',
+      message: 'Full refund successful. Enrollment access revoked.',
+    });
+
+    expect(
+      formatAdminRefundNotice({
+        ok: true,
+        is_full_refund: false,
+        total_refunded_paise: 50000,
+        revoked_enrollments: 0,
+        refund: {
+          id: 'rf-processed-partial',
+          razorpay_refund_id: 'rfnd_part_1',
+          amount_paise: 50000,
+          refund_type: 'partial',
+          reason: 'Goodwill partial credit',
+          status: 'processed',
+          failure_reason: null,
+          processed_at: '2026-12-15T10:01:00Z',
+          created_at: '2026-12-15T10:00:00Z',
+        },
+      })
+    ).toEqual({
+      status: 'processed_partial',
+      tone: 'warning',
+      message: 'Partial refund processed. Administrator review required.',
+    });
+
+    expect(
+      formatAdminRefundNotice({
+        ok: true,
+        is_full_refund: false,
+        refund: {
+          id: 'rf-failed-row',
+          razorpay_refund_id: 'rfnd_fail_1',
+          amount_paise: 199900,
+          refund_type: 'full',
+          reason: 'Attempted refund',
+          status: 'failed',
+          failure_reason: 'Gateway rejected refund request',
+          processed_at: null,
+          created_at: '2026-12-15T10:00:00Z',
+        },
+      })
+    ).toEqual({
+      status: 'failed',
+      tone: 'error',
+      message: 'Refund failed. Please review the gateway response.',
+    });
+
+    expect(
+      formatAdminRefundNotice({
+        ok: false,
+        error: 'GATEWAY_REFUND_FAILED',
+        message: 'Razorpay returned 502',
+      })
+    ).toEqual({
+      status: 'failed',
+      tone: 'error',
+      message: 'Refund failed. Please review the gateway response.',
+    });
+  });
+
+  it('detects pending order refunds without misclassifying failed or processed refunds', () => {
+    expect(hasPendingOrderRefund({ refund_status: 'pending', refunds: [] })).toBe(true);
+    expect(
+      hasPendingOrderRefund({
+        refund_status: 'none',
+        refunds: [
+          {
+            id: 'rf-1',
+            razorpay_refund_id: 'rfnd_1',
+            amount_paise: 1000,
+            refund_type: 'full',
+            reason: 'Pending gateway settlement',
+            status: 'pending',
+            failure_reason: null,
+            processed_at: null,
+            created_at: '2026-12-15T10:00:00Z',
+          },
+        ],
+      })
+    ).toBe(true);
+    expect(
+      hasPendingOrderRefund({
+        refund_status: 'failed',
+        refunds: [
+          {
+            id: 'rf-2',
+            razorpay_refund_id: 'rfnd_2',
+            amount_paise: 1000,
+            refund_type: 'full',
+            reason: 'Failed settlement',
+            status: 'failed',
+            failure_reason: 'Declined',
+            processed_at: null,
+            created_at: '2026-12-15T10:00:00Z',
+          },
+        ],
+      })
+    ).toBe(false);
   });
 });
