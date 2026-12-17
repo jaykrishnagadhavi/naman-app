@@ -1,5 +1,14 @@
 import { test, expect, type Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
+import http from 'node:http';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { execFile as execFileCb } from 'node:child_process';
+import { promisify } from 'node:util';
+
+const execFile = promisify(execFileCb);
 
 const LANDING_URL = 'http://127.0.0.1:5175';
 const WEB_URL = 'http://127.0.0.1:5173';
@@ -290,5 +299,167 @@ test.describe('Pre-Launch Security, Accessibility, Navbar & Stats Regression Sui
     await page.evaluate(() => window.dispatchEvent(new Event('offline')));
     await expect(page.getByText(/You appear to be offline/i)).toBeVisible();
     await context.setOffline(false);
+  });
+
+  test('7. smoke-test-prod.mjs executes full browser canonical checks without --skip-browser', async () => {
+    test.setTimeout(60000);
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'abraino-smoke-browser-e2e-'));
+    const jsSha = 'deadbeef';
+    const canonicalRobots = [
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /preview',
+      'Disallow: /design-system',
+      '',
+      'Sitemap: https://abrainoconscious.com/sitemap.xml',
+      '',
+    ].join('\n');
+    const validSitemap = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      '  <url><loc>https://abrainoconscious.com/</loc></url>',
+      '</urlset>',
+    ].join('\n');
+    const versionJson = {
+      app: 'landing',
+      commit: 'abc1234',
+      fullCommit: 'abc1234deadbeef',
+      entryScript: `assets/index-${jsSha}.js`,
+      robotsSha256: crypto.createHash('sha256').update(canonicalRobots).digest('hex'),
+      featureFlags: {
+        emailAuthEnabled: true,
+        paymentsEnabled: false,
+        videoCoursesEnabled: false,
+      },
+    };
+    const versionPath = path.join(tmpDir, 'version.json');
+    fs.writeFileSync(versionPath, JSON.stringify(versionJson), 'utf8');
+
+    let canonicalOverrideHost = 'abrainoconscious.com';
+    const server = http.createServer((req, res) => {
+      const reqPath = new URL(req.url || '/', 'http://127.0.0.1').pathname;
+      if (reqPath === '/robots.txt') {
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end(canonicalRobots);
+        return;
+      }
+      if (reqPath === '/sitemap.xml') {
+        res.writeHead(200, { 'Content-Type': 'application/xml' });
+        res.end(validSitemap);
+        return;
+      }
+      if (reqPath === '/version.json') {
+        res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-cache' });
+        res.end(JSON.stringify(versionJson));
+        return;
+      }
+      if (reqPath === `/assets/index-${jsSha}.js`) {
+        res.writeHead(200, {
+          'Content-Type': 'application/javascript',
+          'Cache-Control': 'public, max-age=31536000, immutable',
+        });
+        res.end('console.log("landing ok");');
+        return;
+      }
+      if (reqPath === `/assets/index-${jsSha}.css`) {
+        res.writeHead(200, {
+          'Content-Type': 'text/css',
+          'Cache-Control': 'public, max-age=31536000, immutable',
+        });
+        res.end('body{margin:0}');
+        return;
+      }
+      if (
+        reqPath.startsWith('/assets/') ||
+        reqPath.startsWith('/img/') ||
+        ['/'.concat('.env'), '/.htaccess', '/package.json', '/.git/config'].includes(reqPath)
+      ) {
+        res.writeHead(404, { 'Content-Type': 'text/html' });
+        res.end('<h1>404</h1>');
+        return;
+      }
+
+      const canonicalPath = reqPath === '/' ? '/' : reqPath;
+      const headers: Record<string, string> = {
+        'x-content-type-options': 'nosniff',
+        'x-frame-options': 'SAMEORIGIN',
+        'content-security-policy': "default-src 'self'",
+        'cross-origin-opener-policy': 'same-origin-allow-popups',
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-cache',
+        ...(reqPath === '/preview' ? { 'X-Robots-Tag': 'noindex, nofollow' } : {}),
+      };
+      res.writeHead(200, headers);
+      res.end(
+        `<!DOCTYPE html><html><head><link rel="stylesheet" href="/assets/index-${jsSha}.css"><link rel="canonical" href="https://${canonicalOverrideHost}${canonicalPath}"></head><body><div id="root"><main><h1>Master Your Mind, Emotions, Studies &amp; Habits</h1><p>Structured educational live cohorts and focused courses across emotional, mental, academic, and personal growth.</p></main></div><script src="/assets/index-${jsSha}.js"></script></body></html>`
+      );
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
+    try {
+      const address = server.address();
+      if (!address || typeof address === 'string') throw new Error('Unexpected server address');
+      const baseUrl = `http://127.0.0.1:${address.port}`;
+
+      const { stdout } = await execFile(
+        process.execPath,
+        [
+          'scripts/smoke-test-prod.mjs',
+          '--target',
+          'landing',
+          '--landing',
+          baseUrl,
+          '--hosting-mode',
+          'production',
+          '--allow-http',
+          '--version-json',
+          versionPath,
+          '--expected-commit',
+          'abc1234',
+          '--expected-entry',
+          `assets/index-${jsSha}.js`,
+          '--expected-email-auth',
+          'true',
+          '--expected-payments',
+          'false',
+          '--expected-video-courses',
+          'false',
+        ],
+        { encoding: 'utf8' }
+      );
+      expect(stdout).toContain('Landing / canonical URL valid (https://abrainoconscious.com/)');
+      expect(stdout).toContain('Landing /support canonical URL valid (https://abrainoconscious.com/support)');
+      expect(stdout).toContain('0 warnings, 0 failed');
+
+      // Also verify production mode rejects a canonical tag pointing at staging domain during browser checks
+      canonicalOverrideHost = 'winged-blue-lion-59.hostingersite.com';
+      let badCanonicalFailed = false;
+      try {
+        await execFile(
+          process.execPath,
+          [
+            'scripts/smoke-test-prod.mjs',
+            '--target',
+            'landing',
+            '--landing',
+            baseUrl,
+            '--hosting-mode',
+            'production',
+            '--allow-http',
+            '--version-json',
+            versionPath,
+          ],
+          { encoding: 'utf8' }
+        );
+      } catch (err: unknown) {
+        badCanonicalFailed = true;
+        const e = err as { stderr?: string };
+        expect(String(e.stderr || '')).toContain('must not target staging or www host');
+      }
+      expect(badCanonicalFailed).toBe(true);
+    } finally {
+      server.close();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
   });
 });

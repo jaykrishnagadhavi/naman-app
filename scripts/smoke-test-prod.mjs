@@ -445,7 +445,10 @@ async function checkHeadersAndRoutes(runner, name, baseUrl, options) {
   }
 }
 
-async function runBrowserChecks(runner, opts, activeTargets, expectedFlagsByTarget) {
+async function runBrowserChecks(runner, opts, activeTargets, expectedFlagsByTarget, landingConfig) {
+  if (activeTargets.includes('landing') && !landingConfig?.hostingMode) {
+    throw new Error('Internal smoke-test error: landingConfig.hostingMode is required for landing browser checks.');
+  }
   console.log('\n🧭 Running headless Chromium runtime, feature-flag & OAuth URL construction audit...');
   const { chromium } = await import('@playwright/test');
   const browser = await chromium.launch({ headless: true });
@@ -525,10 +528,13 @@ async function runBrowserChecks(runner, opts, activeTargets, expectedFlagsByTarg
           `Landing remains accessible on host (${landingHost}) without unintended redirect`,
           `landed on ${currentHost}`
         );
-        const h1 = await page.locator('h1').first().textContent();
+        const h1 = await page.locator('h1').first().textContent({ timeout: 5000 }).catch(() => null);
         runner.assert(Boolean(h1 && h1.trim().length > 5), 'Landing renders hero heading');
-        await page.locator('link[rel="canonical"]').waitFor({ state: 'attached', timeout: 5000 }).catch(() => {});
-        const canonicalHref = await page.locator('link[rel="canonical"]').getAttribute('href').catch(() => null);
+        await page.locator('link[rel="canonical"]').first().waitFor({ state: 'attached', timeout: 5000 }).catch(() => {});
+        const canonicalHref =
+          (await page.locator('link[rel="canonical"]').count()) > 0
+            ? await page.locator('link[rel="canonical"]').first().getAttribute('href')
+            : null;
         const canonicalEval = evaluateLandingCanonicalUrl({
           canonicalHref,
           routePath: '/',
@@ -536,9 +542,12 @@ async function runBrowserChecks(runner, opts, activeTargets, expectedFlagsByTarg
           pageUrl: page.url(),
         });
         runner.assert(canonicalEval.ok, canonicalEval.message, canonicalEval.detail);
-        const metaRobots = await page.locator('meta[name="robots"]').getAttribute('content').catch(() => null);
+        const metaRobotsValues = await page
+          .locator('meta[name="robots"]')
+          .evaluateAll((els) => els.map((el) => el.getAttribute('content') || ''));
+        const metaRobots = metaRobotsValues.join(', ') || null;
         runner.assert(
-          !metaRobots || !/noindex/i.test(metaRobots),
+          metaRobotsValues.every((v) => !/noindex/i.test(v)),
           'Landing / is indexable (no noindex meta robots tag)',
           `metaRobots=${metaRobots}`
         );
@@ -554,8 +563,11 @@ async function runBrowserChecks(runner, opts, activeTargets, expectedFlagsByTarg
           await page.locator('body').waitFor({ state: 'visible' });
           const text = await page.locator('body').innerText();
           runner.assert(text.length > 80, `Landing ${routePath} renders content cleanly`);
-          await page.locator('link[rel="canonical"]').waitFor({ state: 'attached', timeout: 5000 }).catch(() => {});
-          const routeCanonical = await page.locator('link[rel="canonical"]').getAttribute('href').catch(() => null);
+          await page.locator('link[rel="canonical"]').first().waitFor({ state: 'attached', timeout: 5000 }).catch(() => {});
+          const routeCanonical =
+            (await page.locator('link[rel="canonical"]').count()) > 0
+              ? await page.locator('link[rel="canonical"]').first().getAttribute('href')
+              : null;
           const routeCanonicalEval = evaluateLandingCanonicalUrl({
             canonicalHref: routeCanonical,
             routePath,
@@ -926,7 +938,7 @@ async function main() {
   }
 
   if (!opts.skipBrowser) {
-    await runBrowserChecks(runner, opts, activeTargets, expectedFlagsByTarget);
+    await runBrowserChecks(runner, opts, activeTargets, expectedFlagsByTarget, landingConfig);
   }
 
   if (activeTargets.includes('landing') && landingConfig.hostingMode === 'production') {
