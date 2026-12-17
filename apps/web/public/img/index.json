@@ -6,7 +6,7 @@
     "originalHeight": 720,
     "aspectRatio": 1.7778,
     "focalPoint": "50% 50%",
-    "alt": "ABrainoConscious emblem featuring Naman with a vibrant saffron circular badge",
+    "alt": "ABrainoConscious emblem featuring Naman with a vibrant saffron circular halo",
     "placeholder": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAABQAwCdASoUAAsAPzmEuVOvKKWisAgB4CcJZgC/OBi9dGLMcAD+6+UmaTNViD9i3v2VY7uK/RNe/Dx0ZZmXXDZr2DFT9ycDB4Fost6Njr8MEzVRT0AAAA==",
     "renditions": [
       {
@@ -42,40 +42,40 @@
   "naman/naman-header": {
     "id": "naman/naman-header",
     "filename": "naman-header.jpg",
-    "originalWidth": 1280,
-    "originalHeight": 720,
+    "originalWidth": 1024,
+    "originalHeight": 576,
     "aspectRatio": 1.7778,
     "focalPoint": "50% 32%",
     "alt": "Naman, creator of ABrainoConscious, holding a marker ready to teach against a dark studio background",
-    "placeholder": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAABQAwCdASoUAAsAPzmEuVOvKKWisAgB4CcJZQAAWlxsx8DiAAD+6+Ii9qbRmkNfR2hONYO1wxK8s0dh+ooOpbBbZbIAAA==",
+    "placeholder": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAACQAwCdASoUAAsAPzmEuVOvKKWisAgB4CcJZQDCgCFsh8/KjLkAAP7o25/s/E4z8FAZHj/4bSpSWM2JWXEd0xM5srbOm7XeJ+6iJQ8AAAA=",
     "renditions": [
       {
         "width": 480,
         "height": 270,
         "format": "avif",
         "src": "/img/naman/naman-header-480.avif",
-        "sizeBytes": 6210
+        "sizeBytes": 8904
       },
       {
         "width": 480,
         "height": 270,
         "format": "webp",
         "src": "/img/naman/naman-header-480.webp",
-        "sizeBytes": 4762
+        "sizeBytes": 6984
       },
       {
         "width": 960,
         "height": 540,
         "format": "avif",
         "src": "/img/naman/naman-header-960.avif",
-        "sizeBytes": 15206
+        "sizeBytes": 22783
       },
       {
         "width": 960,
         "height": 540,
         "format": "webp",
         "src": "/img/naman/naman-header-960.webp",
-        "sizeBytes": 12070
+        "sizeBytes": 18508
       }
     ]
   }

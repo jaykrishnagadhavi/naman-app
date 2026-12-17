@@ -1,0 +1,31 @@
+warning: in the working copy of '.github/workflows/ci.yml', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'package.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'supabase/functions/_shared/razorpay.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'supabase/functions/_shared/team-validation.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'supabase/functions/admin-preview-token/index.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'supabase/functions/create-video-upload/index.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'supabase/functions/delete-video/index.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'supabase/functions/deno.json', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'supabase/functions/deno.lock', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'supabase/functions/end-playback/index.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'supabase/functions/manage-team/index.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'supabase/functions/razorpay-webhook/index.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'supabase/functions/reconcile-scheduled-payments/index.ts', LF will be replaced by CRLF the next time Git touches it
+warning: in the working copy of 'supabase/functions/report-flag/index.ts', LF will be replaced by CRLF the next time Git touches it
+ .github/workflows/ci.yml                           |  20 [32m+++[m[31m-[m
+ package.json                                       |   5 [32m+[m[31m-[m
+ supabase/functions/_shared/razorpay.ts             |   4 [32m+[m[31m-[m
+ supabase/functions/_shared/team-validation.ts      |   2 [32m+[m[31m-[m
+ supabase/functions/admin-preview-token/index.ts    |   2 [32m+[m[31m-[m
+ supabase/functions/create-video-upload/index.ts    |   2 [32m+[m[31m-[m
+ supabase/functions/delete-video/index.ts           |   4 [32m+[m[31m-[m
+ supabase/functions/deno.json                       |   1 [32m+[m
+ supabase/functions/deno.lock                       | 118 [32m++++++++++++++[m[31m-------[m
+ supabase/functions/end-playback/index.ts           |   2 [32m+[m[31m-[m
+ supabase/functions/get-playback/index.ts           |   4 [32m+[m[31m-[m
+ supabase/functions/manage-team/index.ts            |  18 [32m+++[m[31m-[m
+ supabase/functions/razorpay-webhook/index.ts       |   2 [32m+[m[31m-[m
+ .../reconcile-scheduled-payments/index.ts          |   4 [32m+[m[31m-[m
+ supabase/functions/report-flag/index.ts            |   2 [32m+[m[31m-[m
+ supabase/functions/video-heartbeat/index.ts        |   2 [32m+[m[31m-[m
+ 16 files changed, 132 insertions(+), 60 deletions(-)

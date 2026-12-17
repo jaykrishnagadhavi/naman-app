@@ -10,7 +10,7 @@ const TARGET_WIDTHS = [480, 960, 1600, 2400];
 // Custom metadata / focal point / alt text overrides
 const METADATA_OVERRIDES = {
   'brand/logo': {
-    alt: 'ABrainoConscious emblem featuring Naman with a vibrant saffron circular badge',
+    alt: 'ABrainoConscious emblem featuring Naman with a vibrant saffron circular halo',
     focalPoint: '50% 50%',
     role: 'brand-logo'
   },
